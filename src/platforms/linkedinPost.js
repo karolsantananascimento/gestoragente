@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { config } from '../config.js';
 import { store } from '../store.js';
+import { chaveDe, clienteAtual, comCliente } from '../chaves.js';
 
 // LinkedIn: OAuth2 (produto "Compartilhar no LinkedIn", escopo w_member_social). A usuária autoriza no site do LinkedIn;
 // o sistema guarda só o token de acesso (válido por ~60 dias; depois é preciso reconectar).
@@ -9,8 +10,9 @@ const API = 'https://api.linkedin.com';
 const VERSION = () => process.env.LINKEDIN_API_VERSION || '202510';
 export const appConfigured = () => !!(process.env.LINKEDIN_CLIENT_ID && process.env.LINKEDIN_CLIENT_SECRET);
 const saved = () => { const t = store.integ('linkedin'); return t && t.expira && Date.parse(t.expira) > Date.now() ? t : null; };
-const token = () => saved()?.access_token || config.social.linkedinToken || '';
-export const conectado = () => !!token();
+// Com cliente em contexto, o token dele (aba Chaves) tem prioridade sobre o LinkedIn conectado no painel.
+const token = () => chaveDe(clienteAtual(), 'linkedin_token') || saved()?.access_token || config.social.linkedinToken || '';
+export const conectado = (clienteId) => (clienteId ? comCliente(clienteId, () => !!token()) : !!token());
 
 const nonces = new Map();
 export function authUrl(email, redirect, paginas = false) {
@@ -63,7 +65,8 @@ async function subirImagem(url, author) {
   return image;
 }
 
-export async function publicar(item, author) {
+export async function publicar(item, author) { return comCliente(item.cliente_id, () => publicarComo(item, author)); }
+async function publicarComo(item, author) {
   if (!author) throw new Error('Este cliente não tem o autor do LinkedIn cadastrado (aba Marca → Publicação).');
   if (!token()) throw new Error('LinkedIn não conectado. Em Marca → Publicação, clique em "Conectar LinkedIn".');
   const urls = (item.arte_urls?.length ? item.arte_urls : [item.arte_url]).filter(Boolean);

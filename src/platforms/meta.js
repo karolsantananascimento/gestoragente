@@ -4,17 +4,20 @@ import { contasDe } from './social.js';
 import fs from 'node:fs';
 import { store } from '../store.js';
 import { videoExiste, videoCaminho, videoTamanho, apagarVideo } from '../videos.js';
+import { chaveDe, clienteAtual, comCliente } from '../chaves.js';
 
 // Só o token é obrigatório. A conta de anúncio pode vir de META_AD_ACCOUNT_ID ou ser informada em cada chamada.
+// Com um cliente em contexto (parâmetro "cliente" das ferramentas), usa as chaves dele (aba Chaves); senão, as do Render.
 function requireMeta() {
-  const m = config.meta;
-  if (!m.token) throw new NotConfigured('Meta Ads', ['META_ACCESS_TOKEN']);
+  const cl = clienteAtual();
+  const m = { ...config.meta, token: chaveDe(cl, 'meta_token') || config.meta.token, adAccountId: chaveDe(cl, 'meta_ad_account_id') || config.meta.adAccountId, pixelId: chaveDe(cl, 'meta_pixel_id') || config.meta.pixelId };
+  if (!m.token) throw new NotConfigured('Meta Ads', ['META_ACCESS_TOKEN (ou o token da Meta na aba Chaves do cliente)']);
   return m;
 }
 
 const base = () => `https://graph.facebook.com/${config.meta.version}`;
 const acct = (id) => {
-  const v = String(id || config.meta.adAccountId || '').trim();
+  const v = String(id || chaveDe(clienteAtual(), 'meta_ad_account_id') || config.meta.adAccountId || '').trim();
   if (!v) throw new NotConfigured('Meta Ads', ['META_AD_ACCOUNT_ID (ou informe ad_account_id; use meta_listar_contas para descobrir)']);
   return v.startsWith('act_') ? v : `act_${v}`;
 };
@@ -50,7 +53,7 @@ async function currentDailyBudget(objectId) {
   return { brl: r.daily_budget ? Number(r.daily_budget) / 100 : 0, name: r.name };
 }
 
-export const metaTools = [
+const metaToolsBase = [
   {
     name: 'meta_listar_contas',
     platform: 'meta',
@@ -370,7 +373,7 @@ const midiaLocal = (url) => {
 };
 const CTAS = ['LEARN_MORE', 'SIGN_UP', 'SHOP_NOW', 'CONTACT_US', 'GET_QUOTE', 'SUBSCRIBE', 'DOWNLOAD', 'APPLY_NOW', 'BOOK_TRAVEL'];
 const httpsUrl = (u) => /^https:\/\/[^\s]+$/i.test(String(u || ''));
-const pixelDe = (a) => a.pixel_id || config.meta.pixelId || '';
+const pixelDe = (a) => a.pixel_id || chaveDe(clienteAtual() || a.cliente, 'meta_pixel_id') || config.meta.pixelId || '';
 const criativoDe = (a) => (a.video_ref ? 'video' : (a.imagens_urls || []).length ? 'carrossel' : 'imagem');
 const paginaDe = (a) => { const c = contasDe(a.cliente); return { page: a.page_id || c.fbPageId || '', ig: c.igUserId || '' }; };
 
@@ -413,7 +416,7 @@ function validarFluxo(a) {
   return '';
 }
 
-metaTools.push(
+metaToolsBase.push(
   {
     name: 'meta_subir_campanha_completa',
     platform: 'meta',
@@ -561,3 +564,10 @@ metaTools.push(
     },
   }
 );
+
+// Toda ferramenta de anúncios aceita "cliente": roda com o token, a conta de anúncios e o pixel daquele cliente (aba Chaves).
+export const metaTools = metaToolsBase.map((t) => ({
+  ...t,
+  params: { ...(t.params || {}), cliente: t.params?.cliente || { type: 'string', desc: 'Cliente (nome ou id): usa o token e a conta de anúncios cadastrados na aba Chaves dele' } },
+  handler: (a = {}) => comCliente(a.cliente, () => t.handler(a)),
+}));

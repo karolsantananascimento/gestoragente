@@ -26,6 +26,7 @@ import { allTools, callTool } from './tools.js';
 import { salvarVideo, limparVideos, MAX_VIDEO, TIPOS_VIDEO } from './videos.js';
 import { sugerirPublico } from './segmentacao.js';
 import { teamInfo } from './team.js';
+import { verChaves, salvarChaves } from './chaves.js';
 import { addSource, refreshSource, removeSource, listSources } from './sources.js';
 import { redesDe } from './platforms/social.js';
 import { kitCompleto, getCliente, createItem, listItems, editItem, editarLegenda, redistribuirDatas, submitArt, submitVideo, uploadSlides, guardarImagem, requestChanges, createRequest, listRequests, cancelRequest, approveItem, cancelItem, deleteItem, deleteItemsAntes, scheduleItem, tick, planoSemanas, importSeeds, STATUS } from './content.js';
@@ -451,6 +452,14 @@ app.put('/api/clients/:id', requireUser, requireAdmin, (req, res) => {
   store.saveClientes();
   store.log({ type: 'cliente_atualizado', id: c.id, by: req.user.email });
   res.json({ ...clientView(c), marca: c.marca });
+});
+// Chaves de acesso por cliente (tokens de API). Só administradores; o valor dos segredos nunca volta para o navegador.
+app.get('/api/clients/:id/chaves', requireUser, requireAdmin, (req, res) => out(res, verChaves(req.params.id)));
+app.put('/api/clients/:id/chaves', requireUser, requireAdmin, (req, res) => out(res, salvarChaves(req.params.id, { definir: req.body?.definir, remover: Array.isArray(req.body?.remover) ? req.body.remover : [] }, req.user.email)));
+// Testa o token da Meta do cliente (ou o do Render, se ele não tiver um próprio) sem publicar nada.
+app.post('/api/clients/:id/chaves/testar', requireUser, requireAdmin, async (req, res) => {
+  const c = getCliente(req.params.id); if (!c) return res.status(404).json({ error: 'Cliente não encontrado.' });
+  try { res.json(await diagnostico(c.id)); } catch (e) { res.status(400).json({ error: String(e.message).slice(0, 300) }); }
 });
 // Fontes de pauta (links de Google Docs/Sheets)
 app.get('/api/clients/:id/sources', requireUser, (req, res) => res.json({ fontes: listSources(req.params.id) }));

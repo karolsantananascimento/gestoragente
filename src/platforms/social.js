@@ -3,6 +3,7 @@ import { httpJson } from '../http.js';
 import { store } from '../store.js';
 import * as reddit from './reddit.js';
 import * as linkedin from './linkedinPost.js';
+import { chaveDe } from '../chaves.js';
 
 // Adaptadores das redes sociais usados pela Mariana. Cada um expõe:
 //   configured(): bool
@@ -10,7 +11,6 @@ import * as linkedin from './linkedinPost.js';
 //   publicar(item): { id }
 // ATENÇÃO: ainda não testados contra contas reais. Teste primeiro com um post inocente.
 const G = () => `https://graph.facebook.com/${config.meta.version}`;
-const pageToken = () => config.social.fbPageToken || config.meta.token;
 
 // Contas por cliente. O cliente padrão (Disco) usa as variáveis de ambiente; os demais usam os IDs cadastrados na área do cliente
 // e nunca herdam as contas da Disco (para não publicar post de um cliente no perfil de outro).
@@ -24,26 +24,32 @@ export function contasDe(clienteId) {
     redditSub: own.reddit_subreddit || '',
     linkedinAuthor: own.linkedin_author || (padrao ? config.social.linkedinAuthor : ''),
     padrao,
+    // Tokens: os do cliente (aba Chaves) têm prioridade; sem eles, o token do Usuário do Sistema do Render.
+    metaToken: chaveDe(c?.id, 'meta_token') || config.meta.token,
+    pageToken: chaveDe(c?.id, 'meta_page_token') || (padrao ? config.social.fbPageToken : ''),
+    tokenProprio: !!chaveDe(c?.id, 'meta_token'),
   };
 }
 const tokCache = new Map();
 async function fbTokenFor(contas) {
-  if (contas.fbPageId === config.social.fbPageId && config.social.fbPageToken) return config.social.fbPageToken;
-  const hit = tokCache.get(contas.fbPageId);
+  if (contas.pageToken) return contas.pageToken;
+  if (!contas.metaToken) throw new Error('Sem token da Meta para este cliente: cadastre na aba Chaves (ou META_ACCESS_TOKEN no Render).');
+  const ck = contas.fbPageId + ':' + contas.metaToken.slice(-8);
+  const hit = tokCache.get(ck);
   if (hit && hit.exp > Date.now()) return hit.v;
   // Token de página derivado do token do usuário do sistema (que enxerga as páginas dos clientes).
-  const r = await httpJson(`${G()}/${contas.fbPageId}?fields=access_token&access_token=${encodeURIComponent(config.meta.token)}`);
+  const r = await httpJson(`${G()}/${contas.fbPageId}?fields=access_token&access_token=${encodeURIComponent(contas.metaToken)}`);
   if (!r.access_token) throw new Error('Não foi possível obter o token da página (o usuário do sistema precisa ter acesso a ela).');
-  tokCache.set(contas.fbPageId, { v: r.access_token, exp: Date.now() + 3600e3 });
+  tokCache.set(ck, { v: r.access_token, exp: Date.now() + 3600e3 });
   return r.access_token;
 }
 export function redesDe(clienteId) {
   const c = contasDe(clienteId); const base = socialStatus();
-  const tok = !!(config.meta.token || config.social.fbPageToken);
+  const tok = !!(c.metaToken || c.pageToken);
   return {
     facebook: !!(c.fbPageId && (tok || (c.padrao && base.facebook))),
     instagram: !!(c.igUserId && tok),
-    linkedin: !!(c.linkedinAuthor && linkedin.conectado()), tiktok: false,
+    linkedin: !!(c.linkedinAuthor && linkedin.conectado(clienteId)), tiktok: false,
     reddit: !!(c.redditSub && reddit.conectado()), blog: false, youtube: false, google_ads: false,
   };
 }
@@ -124,7 +130,7 @@ export const adapters = {
     async publicar(item) {
       try {
         const c = contasDe(item.cliente_id); const ig = c.igUserId;
-        const token = c.padrao ? pageToken() : config.meta.token;
+        const token = c.pageToken || c.metaToken;
         const m = midia(item); const f = String(item.formato || '').toLowerCase();
         for (const u of m.urls) await arteAcessivel(u);
         const cria = (form) => httpJson(`${G()}/${ig}/media`, { method: 'POST', form: { ...form, access_token: token } });
@@ -188,14 +194,14 @@ export const adapters = {
 // ---------- diagnóstico e descoberta de contas ----------
 const NECESSARIAS = ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'instagram_basic', 'instagram_content_publish'];
 export async function diagnostico(clienteId) {
-  const tok = config.meta.token || config.social.fbPageToken;
-  const out = { token: { ok: false }, permissoes: { concedidas: [], faltam: [] }, paginas: [], cliente: {}, dicas: [] };
   const c = contasDe(clienteId);
+  const tok = c.metaToken || c.pageToken;
+  const out = { token: { ok: false, origem: c.tokenProprio ? 'aba Chaves do cliente' : 'Render (META_ACCESS_TOKEN)' }, permissoes: { concedidas: [], faltam: [] }, paginas: [], cliente: {}, dicas: [] };
   out.cliente = { nome: store.cliente(clienteId)?.nome || '', fb_page_id: c.fbPageId || '', ig_user_id: c.igUserId || '', padrao: c.padrao };
-  if (!tok) { out.dicas.push('Falta META_ACCESS_TOKEN no Render (token do usuário do sistema).'); return out; }
+  if (!tok) { out.dicas.push('Sem token da Meta: cadastre na aba Chaves do cliente ou META_ACCESS_TOKEN no Render.'); return out; }
   const q = (path) => httpJson(`${G()}/${path}${path.includes('?') ? '&' : '?'}access_token=${encodeURIComponent(tok)}`);
-  try { const me = await q('me?fields=id,name'); out.token = { ok: true, nome: me.name || me.id }; }
-  catch (e) { out.token = { ok: false, erro: e.message }; out.dicas.push(comDica(e).message); return out; }
+  try { const me = await q('me?fields=id,name'); out.token = { ...out.token, ok: true, nome: me.name || me.id }; }
+  catch (e) { out.token = { ...out.token, ok: false, erro: e.message }; out.dicas.push(comDica(e).message); return out; }
   try {
     const perms = await q('me/permissions');
     out.permissoes.concedidas = (perms.data || []).filter((p) => p.status === 'granted').map((p) => p.permission);

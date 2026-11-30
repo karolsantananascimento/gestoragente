@@ -179,6 +179,9 @@
   .form label { font-size:13px; color:var(--muted); display:flex; flex-direction:column; gap:5px; font-weight:500; }
   .form textarea { min-height:70px; }
   .sec { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:16px 18px; margin-bottom:14px; }
+  .chres { display:flex; flex-wrap:wrap; gap:8px; } .chk { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 10px; align-items:end; margin-top:10px; }
+  .chk .st { font-size:12px; color:var(--muted); margin-top:4px; } .chk .st.ok { color:var(--ok); } .chk .st.bad { color:var(--bad); }
+  @media (max-width:600px) { .chk { grid-template-columns:1fr; } }
   .sec h3 { font-size:15px; margin-bottom:2px; } .sec .sub { color:var(--muted); font-size:13px; margin-bottom:12px; }
   .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:12px; }
   .kit { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0 14px; }
@@ -231,6 +234,7 @@
   <button data-tab="vendas">💼 Vendas <span class="badge" id="bdgVendas"></span></button>
   <button data-tab="time">🤝 Time</button>
   <button data-tab="marca">🎨 Marca</button>
+  <button data-tab="chaves" id="tabChaves" class="hidden">🔑 Chaves</button>
 </nav>
 <main id="v-chat" class="hidden">
   <section id="chat">
@@ -395,6 +399,16 @@
       <label>Outros links (manual da marca, pasta de assets)<textarea name="links" rows="3"></textarea></label></div>
     <div class="savebar"><button id="brandSave" style="padding:10px 28px">Salvar marca</button><span class="err" id="brandErr"></span></div>
   </form>
+</div>
+
+<div class="view hidden" id="v-chaves">
+  <div class="pagehead"><div><h2 class="ptitle">Chaves · <span id="chName"></span></h2>
+    <div class="flow"><span>Cada cliente publica e anuncia com as chaves <b>dele</b>. Sem chave própria, o sistema usa a do Render. Só administradores veem esta aba.</span></div></div></div>
+  <div class="sec"><h3>Este cliente</h3><div class="sub">Padrão de marca e redes sociais próprios. Edite na aba Marca.</div><div id="chResumo" class="chres"></div></div>
+  <div id="chAviso"></div>
+  <form class="form" id="chForm" autocomplete="off" onsubmit="return false"></form>
+  <div class="savebar"><button id="chSave" style="padding:10px 28px">Salvar chaves</button><button type="button" class="ghost" id="chTest">🔎 Testar Meta</button><span class="err" id="chErr"></span></div>
+  <div id="chTestOut" class="meta" style="margin-top:8px;white-space:pre-line"></div>
 </div>
 
 <!-- Nova pauta / editar -->
@@ -737,7 +751,7 @@ async function boot() {
   show($('#login'), false);
   $('#who').textContent = `${me.email} · ${me.role === 'admin' ? 'administrador' : 'colaborador'}`;
   $('#whoBtn').textContent = (me.nome || me.email || '?').trim().charAt(0).toUpperCase();
-  show($('#teamBtn'), me.role === 'admin');
+  show($('#teamBtn'), me.role === 'admin'); show($('#tabChaves'), me.role === 'admin');
   history.replaceState(null, '', location.pathname);
   await loadCatalogo(); await loadClients(); await loadStatus(); await loadPending();
   if (liMsg) { openTab('marca'); toast(liMsg === 'ok' ? 'LinkedIn conectado! Clique em Verificar LinkedIn.' : 'LinkedIn: ' + liMsg, liMsg === 'ok' ? 'ok' : 'bad'); setTimeout(() => $('#liCheck')?.click(), 800); } else
@@ -1310,7 +1324,7 @@ $('#vCfgForm').onsubmit = async (e) => {
 };
 
 /* ---------- abas ---------- */
-const TABS = ['chat', 'trafego', 'conteudo', 'vendas', 'time', 'marca'];
+const TABS = ['chat', 'trafego', 'conteudo', 'vendas', 'time', 'marca', 'chaves'];
 function openTab(t) {
   for (const x of TABS) show($('#v-' + x), x === t);
   for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === t);
@@ -1320,7 +1334,60 @@ function openTab(t) {
   if (t === 'vendas') loadVendas().catch((e) => toast(e.message, 'bad'));
   if (t === 'time') loadAgents().catch(() => {});
   if (t === 'marca') loadBrand().catch(() => {});
+  if (t === 'chaves') loadChaves().catch((e) => toast(e.message, 'bad'));
 }
+
+/* ---------- chaves por cliente (só admin) ---------- */
+const chUrl = () => '/api/clients/' + encodeURIComponent(CUR) + '/chaves';
+async function loadChaves() {
+  if (me?.role !== 'admin') return openTab('conteudo');
+  const cl = CLIENTS.find((c) => c.id === CUR); $('#chName').textContent = cl?.nome || '';
+  $('#chTestOut').textContent = ''; $('#chErr').textContent = '';
+  const [r, info] = await Promise.all([api(chUrl()), api('/api/clients/' + encodeURIComponent(CUR))]);
+  const mk = (tag, txt, cls) => { const x = document.createElement(tag); x.textContent = txt; if (cls) x.className = cls; return x; };
+  const ct = info.contas || {}; const res = $('#chResumo'); res.innerHTML = '';
+  res.append(mk('span', info.kit_completo ? '🎨 Marca completa' : '🎨 Marca incompleta', 'chip'),
+    mk('span', ct.ig_user_id ? '📷 Instagram ' + ct.ig_user_id : '📷 Instagram não cadastrado', 'chip'),
+    mk('span', ct.fb_page_id ? '📘 Facebook ' + ct.fb_page_id : '📘 Facebook não cadastrado', 'chip'),
+    mk('span', ct.linkedin_author ? '💼 LinkedIn ' + ct.linkedin_author : '💼 LinkedIn não cadastrado', 'chip'),
+    mk('span', ct.reddit_subreddit ? '👽 r/' + ct.reddit_subreddit : '👽 Reddit não cadastrado', 'chip'));
+  const av = $('#chAviso'); av.innerHTML = '';
+  if (r.campos.some((c) => c.ilegivel)) av.appendChild(mk('div', 'Algumas chaves ficaram ilegíveis (o segredo de criptografia do servidor mudou). Cadastre-as de novo.', 'alert'));
+  if (r.criptografia !== 'CHAVES_SECRET') av.appendChild(mk('div', 'Dica: defina CHAVES_SECRET no Render. Sem ela, trocar APP_PASSWORD ou MCP_TOKEN torna as chaves salvas ilegíveis.', 'alert'));
+  const form = $('#chForm'); form.innerHTML = ''; let grupo = null, sec = null;
+  for (const c of r.campos) {
+    if (c.grupo !== grupo) { grupo = c.grupo; sec = document.createElement('div'); sec.className = 'sec'; sec.append(mk('h3', grupo)); form.appendChild(sec); }
+    const row = document.createElement('div'); row.className = 'chk';
+    const lab = document.createElement('label'); lab.append(c.nome);
+    const inp = document.createElement('input'); inp.name = c.id; inp.type = c.segredo ? 'password' : 'text'; inp.autocomplete = 'new-password'; inp.spellcheck = false;
+    if (c.segredo) inp.placeholder = c.definida ? 'Cole um novo valor para trocar' : 'Cole a chave'; else { inp.value = c.valor || ''; inp.placeholder = 'Vazio = usa o do Render'; }
+    lab.appendChild(inp);
+    lab.appendChild(mk('div', c.ilegivel ? '⚠ ilegível: cadastre de novo' : c.definida ? '✓ ' + (c.segredo ? 'definida ' + c.final : 'definida') + ' · ' + fmt(c.atualizado_em) : 'não definida (usa a do Render)', 'st' + (c.ilegivel ? ' bad' : c.definida ? ' ok' : '')));
+    const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'no'; rm.textContent = 'Remover'; rm.disabled = !c.definida;
+    rm.onclick = async () => { if (!confirm('Remover "' + c.nome + '" de ' + r.cliente + '? O sistema volta a usar a chave do Render.')) return; try { await api(chUrl(), { method: 'PUT', body: JSON.stringify({ remover: [c.id] }) }); toast('Chave removida.', 'ok'); loadChaves(); } catch (e) { toast(e.message, 'bad'); } };
+    row.append(lab, rm); sec.append(row, mk('div', c.dica, 'note'));
+  }
+}
+$('#chSave').onclick = async () => {
+  $('#chErr').textContent = ''; const definir = {};
+  for (const el of $('#chForm').elements) if (el.name && el.value.trim()) definir[el.name] = el.value.trim();
+  if (!Object.keys(definir).length) return ($('#chErr').textContent = 'Nada para salvar: cole ao menos uma chave.');
+  $('#chSave').disabled = true;
+  try { await api(chUrl(), { method: 'PUT', body: JSON.stringify({ definir }) }); toast('Chaves salvas (criptografadas).', 'ok'); await loadChaves(); }
+  catch (e) { $('#chErr').textContent = e.message; }
+  $('#chSave').disabled = false;
+};
+$('#chTest').onclick = async () => {
+  const o = $('#chTestOut'); o.textContent = 'Testando…';
+  try {
+    const r = await api(chUrl() + '/testar', { method: 'POST' });
+    const l = ['Token: ' + (r.token?.ok ? '✓ válido' : '✗ inválido ou ausente') + (r.token?.origem ? ' (' + r.token.origem + ')' : '') + (r.token?.nome ? ' · ' + r.token.nome : '')];
+    if (r.permissoes?.faltam?.length) l.push('Faltam permissões: ' + r.permissoes.faltam.join(', '));
+    if (r.paginas?.length) l.push('Páginas visíveis: ' + r.paginas.map((p) => p.nome || p.name || p.id).join(', '));
+    for (const d of r.dicas || []) l.push('• ' + d);
+    o.textContent = l.join('\n');
+  } catch (e) { o.textContent = e.message; }
+};
 for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => openTab(b.dataset.tab);
 
 /* ---------- time ---------- */
