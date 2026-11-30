@@ -18,7 +18,7 @@ import { revisar } from './revisao.js';
 import { runTrafego } from './trafegoCmd.js';
 import * as linkedin from './platforms/linkedinPost.js';
 import { importarPautasDeArquivo, aplicarArtesDeArquivo } from './planilha.js';
-import { chat, resetSession, atenderPedidos, autoDisponivel, autoRodando, rodarTodos, iaStatus, iaComProblema, msgIA, marcarIA } from './agent.js';
+import { chat, resetSession, atenderPedidos, criarCriativos, autoDisponivel, autoRodando, rodarTodos, iaStatus, iaComProblema, msgIA, marcarIA } from './agent.js';
 import { runCommand } from './commands.js';
 import { criarRascunhoDoPedido } from './rascunho.js';
 import { verifyGoogleIdToken } from './googleAuth.js';
@@ -382,14 +382,17 @@ function dispararPedido(pedido) {
       // IA falhou (sem crédito, chave inválida): todos os pedidos abertos do cliente viram rascunho. Se rodou mas este pedido seguiu aberto, só ele.
       const abertos = listRequests('aberto', pedido.cliente_id).filter((p) => r?.status === 'erro' || p.id === pedido.id);
       if (r?.status === 'ja_rodando') return;
-      for (const p of abertos) { const d = criarRascunhoDoPedido(p); store.log({ type: 'pedido_rascunho_fallback', id: p.id, motivo: r?.erro || r?.status, ok: !d.error }); }
+      const ids = [];
+      for (const p of abertos) { const d = criarRascunhoDoPedido(p); if (d.item) ids.push(d.item.id); store.log({ type: 'pedido_rascunho_fallback', id: p.id, motivo: r?.erro || r?.status, ok: !d.error }); }
+      return criarCriativos(ids);
     }).catch(() => {});
-    return { modo: 'ia', texto: 'O Hugo está escrevendo a pauta: ela aparece em "Em arte" em até 1–2 minutos. Se a IA falhar, o sistema cria um rascunho no lugar.' };
+    return { modo: 'ia', texto: 'O Hugo está escrevendo a pauta e o criativo é gerado em seguida: o post aparece em "Para aprovação" em alguns minutos. Se a IA falhar, o sistema cria um rascunho no lugar.' };
   }
   const aviso = iaComProblema() ? ` (IA indisponível: ${iaStatus.erro})` : '';
   const r = criarRascunhoDoPedido(pedido);
   if (r.error) return { modo: 'erro', texto: r.error };
-  return { modo: 'rascunho', item: r.item, texto: `Pauta criada agora em "Em arte" (rascunho automático${r.data ? `, data ${r.data.split('T')[0].split('-').reverse().join('/')}` : ''}). Revise e edite o texto; o Hugo com IA pode refinar depois.${aviso}` };
+  criarCriativos([r.item.id]).catch(() => {});
+  return { modo: 'rascunho', item: r.item, texto: `Pauta criada agora em "Para aprovação" (rascunho automático${r.data ? `, data ${r.data.split('T')[0].split('-').reverse().join('/')}` : ''}). Revise e edite o texto; o Hugo com IA pode refinar depois.${aviso}` };
 }
 
 // Pedidos ao time: comandos escritos no painel (criar pauta). O time os executa quando roda.

@@ -8,7 +8,8 @@ import { toJsonSchema } from './schema.js';
 import { pendingActions } from './guardrails.js';
 import { store } from './store.js';
 import { formatosGuia } from './formatos.js';
-import { listItems, kitCompleto, listRequests, planoSemanas } from './content.js';
+import { listItems, kitCompleto, listRequests, planoSemanas, submitArt, ehVideo } from './content.js';
+import { gerarImagem } from './images.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const prompt = (n) => fs.readFileSync(path.join(here, '..', 'prompts', `${n}.md`), 'utf8');
@@ -72,6 +73,7 @@ export async function atenderPedidos(clienteId, { completarMeta = false } = {}) 
   if (!listRequests('aberto', clienteId).length && !faltam) return { status: 'nada_a_fazer' };
   running.add(clienteId);
   const antes = listItems(null, clienteId).length;
+  const idsAntes = new Set(listItems(null, clienteId).map((i) => i.id));
   try {
     const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Recife', dateStyle: 'full' });
     const sys = `${prompt('hugo')}\n\n---\n${prompt('marketing')}\n\n---\n${prompt('squad')}\n\nHoje é ${hoje}. Você é o Hugo rodando automaticamente dentro do sistema. FORMATOS QUE VOCÊ DOMINA: respeite o formato_midia marcado em cada pedido (passe formato_midia e tamanhos em hugo_criar_pauta e escreva texto e briefing nas medidas e regras do formato; consulte formatos_ver):\n${formatosGuia()}\n Use só as ferramentas disponíveis. Nunca aprove nem publique nada.`;
@@ -91,12 +93,39 @@ export async function atenderPedidos(clienteId, { completarMeta = false } = {}) 
     const criadas = listItems(null, clienteId).length - antes;
     store.log({ type: 'auto_hugo', cliente: clienteId, pautas_criadas: criadas });
     marcarIA(null);
-    return { status: 'ok', criadas };
+    const novos = listItems(null, clienteId).filter((i) => !idsAntes.has(i.id)).map((i) => i.id);
+    const criativos = await criarCriativos(novos);
+    return { status: 'ok', criadas, criativos };
   } catch (e) {
     store.log({ type: 'auto_hugo_erro', cliente: clienteId, erro: String(e.message).slice(0, 200) });
     marcarIA(e);
     return { status: 'erro', erro: msgIA(e) };
   } finally { running.delete(clienteId); }
+}
+
+// Pauta solicitada já sai com o criativo: para cada pauta de imagem recém-criada, gera a arte (OpenAI, padrão da marca)
+// e registra no card, que vai direto para "Para aprovação". Sem OPENAI_API_KEY, em DRY_RUN ou se a geração falhar,
+// o card continua em produção (em_arte) na mesma coluna, e o Luiz/Canva pode entregar a arte depois. Vídeo segue com o Vítor.
+const FORMATO_IMG = { google_display: 'paisagem' };
+const textoArte = (it) => {
+  const s = Array.isArray(it.slides) && it.slides[0];
+  const t = s ? [s.titulo, s.texto].filter(Boolean).join('\n') : it.titulo;
+  return String(t || '').slice(0, 300);
+};
+export async function criarCriativos(ids = []) {
+  const out = [];
+  for (const id of ids) {
+    const it = listItems().find((c) => c.id === id);
+    if (!it || it.status !== 'em_arte' || ehVideo(it) || it.arte_url) continue;
+    try {
+      const g = await gerarImagem({ prompt: it.briefing_arte || it.titulo, formato: FORMATO_IMG[it.formato_midia] || 'retrato', modo: 'arte_completa', texto: textoArte(it), cliente: it.cliente_id });
+      if (g?.status !== 'ok') { out.push({ id, status: g?.status || 'erro', erro: g?.error || g?.aviso }); continue; }
+      const r = await submitArt(id, { arte_url: g.imagem_url, observacoes: 'Criativo gerado automaticamente junto com a pauta. Confira o texto da arte antes de aprovar.' }, 'auto:luiz');
+      out.push({ id, status: r.error ? 'erro' : 'ok', erro: r.error });
+    } catch (e) { out.push({ id, status: 'erro', erro: String(e.message || e).slice(0, 200) }); }
+  }
+  if (out.length) store.log({ type: 'auto_criativos', resultados: out });
+  return out;
 }
 
 export async function chat(sessionId, userMessage, who = 'chat', clienteNome = '') {

@@ -316,7 +316,7 @@
   <div class="pagehead">
     <div>
       <h2 class="ptitle">Conteúdo · <span id="curName"></span></h2>
-      <div class="flow"><span class="st">✍ Hugo escreve a pauta</span>→<span class="st">🎨 Luiz faz a arte</span>→<span class="st hu">✅ Você aprova</span>→<span class="st">📅 Mariana agenda</span></div>
+      <div class="flow"><span class="st">✍ Pauta + 🎨 criativo</span>→<span class="st hu">✅ Você aprova</span>→<span class="st">📅 Mariana agenda</span></div>
     </div>
     <div class="actions"><span class="note" id="contentNote"></span><button class="ghost" id="reloadItems" title="Atualizar">↻</button><button class="ghost" id="spreadItems" title="Reorganiza as datas deste cliente: 1 post por dia a partir de amanhã (mantém o horário; agendados na rede não mudam)">📅 1 post/dia</button><button class="ghost" id="cleanItems" title="Exclui as pautas deste cliente criadas antes de hoje (menos as aprovadas, agendadas e publicadas)">🗑 Limpar anteriores</button><button class="ghost" id="newItem">+ Nova pauta</button><button id="runTeam">▶ Rodar</button></div>
   </div>
@@ -1449,20 +1449,17 @@ $('#brandForm').onsubmit = async (e) => {
 };
 
 /* ---------- conteúdo ---------- */
+// Quadro enxuto: a pauta pedida já nasce com texto + criativo e cai direto em "Para aprovação".
+// Enquanto o criativo está sendo gerado (em_arte / em_video), o card fica na mesma coluna com o selo "Criando criativo".
+// Cancelados saem do quadro.
 const COLS = [
-  ['✍ Em arte', ['em_arte', 'ajustes'], '#7c5cff', 'Nada aqui. Peça uma pauta ao time ou clique em Rodar.'],
-  ['🎬 Em vídeo', ['em_video'], '#ff6a00', 'Pautas de vídeo (Reels, TikTok, Shorts, YouTube) aguardando o Vítor.'],
-  ['⏳ Aguardando aprovação', ['aguardando_aprovacao'], '#f0a13a', 'Quando o Luiz entregar a arte, ela aparece aqui para você aprovar.'],
-  ['📅 Aprovado / agendado', ['aprovado', 'agendado'], '#4f8cff', 'Os posts aprovados ficam aqui até a hora de publicar.'],
-  ['✅ Publicado / outros', ['publicado', 'erro', 'cancelado'], '#2fbf71', 'Publicados, com erro ou cancelados.'],
-  ['🚀 Prontas para publicar', [], '#e0457b', 'Quando texto e arte estiverem prontos, a pauta aparece aqui para você aprovar e agendar.'],
+  ['⏳ Para aprovação', ['em_arte', 'em_video', 'aguardando_aprovacao'], '#f0a13a', 'Nada para aprovar. Peça uma pauta ao time: texto e criativo chegam aqui prontos.'],
+  ['📅 Aprovados / agendados / postados', ['aprovado', 'agendado', 'publicado'], '#2fbf71', 'Os posts aprovados ficam aqui até publicar, e continuam aqui depois de postados.'],
+  ['↩ Em revisão', ['ajustes', 'erro'], '#7c5cff', 'Posts com ajustes pedidos ou com erro na publicação.'],
 ];
-// Pronta para publicar = texto e arte prontos (aguardando aprovação, aprovados, agendados ou já publicados). Fica na última coluna.
-// Pautas importadas de planilha (origem) seguem o fluxo normal: Em arte → Aguardando aprovação → ...; só as que já nasceram prontas vão para a última coluna.
-const isPronta = (i) => !i.origem && ['aguardando_aprovacao', 'aprovado', 'agendado', 'publicado'].includes(i.status) && !!String(i.legenda || '').trim() && !!(i.arte_url || i.arte_urls?.length);
 // Vídeo (Reels, TikTok, Shorts, YouTube) é do editor de vídeo; imagem é do designer.
 const isVid = (i) => catF(i.formato_midia)?.midia === 'video' || ['reels', 'tiktok', 'shorts', 'youtube'].includes(String(i.formato || '').toLowerCase());
-const colIdx = (i) => (isPronta(i) ? COLS.length - 1 : i.status === 'ajustes' && isVid(i) ? 1 : COLS.findIndex(([, sts], k) => k < COLS.length - 1 && sts.includes(i.status)));
+const colIdx = (i) => COLS.findIndex(([, sts]) => sts.includes(i.status));
 const FMT = { reels: '🎬 Reels', carrossel: '🖼 Carrossel', feed: '📷 Feed', story: '⭕ Story', tiktok: '🎵 TikTok', youtube: '▶️ YouTube 16:9', shorts: '📱 Shorts', display: '🖥 Google Display' };
 let CAT = { grupos: [], formatos: [] }; const catF = (id) => CAT.formatos.find((f) => f.id === id);
 const LEG2ID = { feed: 'ig_feed', carrossel: 'ig_carrossel', story: 'ig_story', reels: 'reels', tiktok: 'tiktok', youtube: 'yt_widescreen', shorts: 'yt_shorts', display: 'google_display' };
@@ -1507,7 +1504,7 @@ async function loadAuto() {
 }
 $('#runTeam').onclick = async () => {
   if ($('#runTeam').dataset.auto) {
-    try { const r = await api('/api/team/run', { method: 'POST', body: JSON.stringify({ cliente: CUR }) }); toast(r.status === 'ja_rodando' ? 'O Hugo já está trabalhando neste cliente.' : 'Hugo iniciou: as pautas aparecem em "Em arte" em 1–2 minutos.'); setTimeout(() => loadItems().catch(() => {}), 20000); loadAuto(); }
+    try { const r = await api('/api/team/run', { method: 'POST', body: JSON.stringify({ cliente: CUR }) }); toast(r.status === 'ja_rodando' ? 'O Hugo já está trabalhando neste cliente.' : 'Hugo iniciou: as pautas, já com o criativo, aparecem em "Para aprovação" em alguns minutos.'); setTimeout(() => loadItems().catch(() => {}), 20000); loadAuto(); }
     catch (e) { toast(e.message, 'bad'); }
     return;
   } const nome = CLIENTS.find((c) => c.id === CUR)?.nome; const cmd = runCmd(nome); try { await navigator.clipboard.writeText(cmd); toast(`Comando copiado (squad ${nome}). Cole numa conversa do Claude com o conector.`, 'ok'); } catch { prompt('Copie e cole no Claude:', cmd); } };
@@ -1632,6 +1629,10 @@ function itemCard(it, full, color) {
   const late = it.data_publicacao && Date.parse(it.data_publicacao) < Date.now() && !['publicado', 'cancelado'].includes(it.status);
   chips.append(mk('span', (catF(it.formato_midia)?.nome || FMT[it.formato] || it.formato || 'Feed') + (it.arte_urls?.length > 1 ? ' · ' + it.arte_urls.length : it.slides?.length > 1 ? ' · ' + it.slides.length : ''), 'chip fmt'), mk('span', '📅 ' + dia(it.data_publicacao), 'chip' + (late ? ' late' : '')));
   if (it.status === 'ajustes') chips.append(mk('span', '↩ Ajustes', 'chip late'));
+  if (it.status === 'erro') chips.append(mk('span', '⚠ Erro ao publicar', 'chip late'));
+  if (it.status === 'em_arte' || it.status === 'em_video') chips.append(mk('span', it.status === 'em_video' ? '🎬 Vídeo em produção' : '🎨 Criando criativo', 'chip'));
+  if (it.status === 'publicado') chips.append(mk('span', '✅ Postado', 'chip'));
+  else if (it.status === 'agendado') chips.append(mk('span', '📅 Agendado', 'chip'));
   const rv = it.revisao; const nAl = rv ? rv.altas + rv.medias : 0;
   if (nAl && !['publicado', 'cancelado'].includes(it.status)) chips.append(mk('span', `⚠ ${nAl} alerta${nAl > 1 ? 's' : ''}`, 'chip' + (rv.altas ? ' late' : '')));
   if (it.rascunho_auto) chips.append(mk('span', 'Rascunho', 'chip'));
