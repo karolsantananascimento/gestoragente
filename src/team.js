@@ -19,7 +19,7 @@ export const AGENTS = [
     integracoes: () => { const p = platformStatus(); return [{ nome: 'Google Ads', ok: p.google }, { nome: 'Meta Ads', ok: p.meta }]; },
   },
   {
-    id: 'hugo', nome: 'Hugo', cargo: 'Planejamento de conteúdo (IA)', emoji: '🗓️',
+    id: 'hugo', nome: 'Hugo', cargo: 'Planejamento e redação sênior (IA)', emoji: '🗓️',
     expertise: 'Domina os formatos: Instagram/Facebook (feed 4:5, carrossel, story), Reels, TikTok, YouTube (widescreen 16:9 e Shorts) e Google Display (todos os tamanhos IAB e responsivos). Escreve o texto, o roteiro e o briefing já nas medidas e regras do formato marcado no pedido.',
     funcao: 'Monta a pauta de conteúdos já decidindo o formato: feed/carrossel/story/Display seguem para o designer (Luiz) com o briefing da arte; Reels/TikTok/Shorts/YouTube seguem para o editor de vídeo (Vítor) com o roteiro cena a cena.',
     entrega: 'Pautas em "Em arte" (Luiz) ou "Em vídeo" (Vítor), conforme o formato',
@@ -27,7 +27,7 @@ export const AGENTS = [
     integracoes: () => [{ nome: 'Kit da marca', ok: true }],
   },
   {
-    id: 'luiz', nome: 'Luiz', cargo: 'Designer (IA)', emoji: '🎨',
+    id: 'luiz', nome: 'Luiz', cargo: 'Diretor de arte sênior (IA)', emoji: '🎨',
     expertise: 'Domina os formatos: Instagram/Facebook (feed 4:5, carrossel, story), Reels, TikTok, YouTube (widescreen 16:9 e Shorts) e Google Display (todos os tamanhos IAB e responsivos). Cria a arte exatamente nas medidas pedidas, respeitando zonas seguras (story, Reels, TikTok, Shorts) e uma arte por tamanho no Display.',
     funcao: 'Recebe o briefing das peças de imagem (feed, carrossel, story, Display) e cria a arte dentro dos padrões da marca. Registra o link da arte pronta. Vídeo é com o Vítor.',
     entrega: 'Arte pronta, que sobe para aprovação humana',
