@@ -87,11 +87,28 @@ export function cleanSlides(raw) {
   return { list };
 }
 
+// Termos que TODA legenda do cliente precisa ter (ex.: o bairro da loja). Um por linha ou separados por ";" (vírgula faz parte do termo).
+const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ');
+export const termosObrigatorios = (m = {}) => String(m.legenda_obrigatoria || '').split(/[;\n]+/).map((x) => x.trim()).filter((x) => x.length >= 2 && x.length <= 120);
+export const termosFaltando = (legenda, m) => termosObrigatorios(m).filter((t) => !semAcento(legenda).includes(semAcento(t)));
+// Acrescenta o que faltar numa linha própria, antes do bloco final de hashtags (se houver).
+export function garantirTermos(legenda, m) {
+  const falta = termosFaltando(legenda, m);
+  if (!falta.length) return legenda;
+  const linha = `📍 ${falta.join(' · ')}`;
+  const ls = String(legenda).replace(/\s+$/, '').split('\n');
+  let i = ls.length; while (i > 0 && /^\s*(#[\p{L}\p{N}_]+\s*)+$/u.test(ls[i - 1])) i--;
+  if (i === ls.length) return `${ls.join('\n')}\n\n${linha}`;
+  const antes = ls.slice(0, i).join('\n').replace(/\s+$/, ''); const tags = ls.slice(i).join('\n');
+  return `${antes}\n\n${linha}\n\n${tags}`;
+}
+
 export function createItem(p, by) {
   const cliente = getCliente(p.cliente || p.cliente_id);
   if (!cliente) return { error: `Cliente não encontrado: "${p.cliente || p.cliente_id}". Clientes: ${store.clientes().map((c) => c.nome).join(', ')}.` };
   const titulo = String(p.titulo || '').trim();
-  const legenda = String(p.legenda || '').trim();
+  const bruta = String(p.legenda || '').trim();
+  const legenda = bruta ? garantirTermos(bruta, cliente.marca) : '';
   const briefing = String(p.briefing_arte || '').trim();
   if (!titulo || !legenda || !briefing) return { error: 'Título, legenda e briefing da arte são obrigatórios.' };
   const ch = cleanChannels(p.canais);

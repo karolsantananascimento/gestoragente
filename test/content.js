@@ -399,5 +399,23 @@ fs.rmSync('./data/content-test', { recursive: true, force: true });
   ok(!r.error && r.item.status === 'aguardando_aprovacao' && r.item.video_url.endsWith(`/video/${bid}.mp4`), 'link /video/ do próprio servidor é aceito');
   ok(v.VIDEO_URL_RE.exec(r.item.video_url)?.[1] === bid, 'id do vídeo é reconhecido no link (para apagar o antigo ao trocar)');
 }
+{ // termos obrigatórios na legenda (ex.: Lumière precisa de "Jardim Atlântico, Olinda")
+  const { revisar } = await import('../src/revisao.js');
+  const m = { legenda_obrigatoria: 'Jardim Atlântico, Olinda' };
+  ok(c.termosObrigatorios(m).length === 1, 'vírgula faz parte do termo (não divide)');
+  ok(!c.termosFaltando('Visite nossa loja no jardim atlantico, olinda!', m).length, 'reconhece o termo sem acento e em minúsculas');
+  const g = c.garantirTermos('Óculos novos chegaram. Agende sua visita.\n\n#otica #olinda', m);
+  ok(/📍 Jardim Atlântico, Olinda\n\n#otica #olinda$/.test(g), 'termo entra antes das hashtags');
+  ok(c.garantirTermos('Texto sem hashtags.', m).endsWith('\n\n📍 Jardim Atlântico, Olinda'), 'sem hashtags, termo vai ao final');
+  ok(c.garantirTermos('Loja no Jardim Atlântico, Olinda.', m) === 'Loja no Jardim Atlântico, Olinda.', 'não duplica quando já tem');
+  const cl = store.cliente('lumiere'); const antes = cl.marca.legenda_obrigatoria; cl.marca.legenda_obrigatoria = m.legenda_obrigatoria;
+  const it = c.createItem({ cliente: 'lumiere', titulo: 'Óculos', legenda: 'Escolha seu óculos. Agende sua visita.', briefing_arte: 'b', canais: 'instagram' }, 'hugo').item;
+  ok(it.legenda.includes('Jardim Atlântico, Olinda'), 'pauta nova do cliente recebe o termo automaticamente');
+  ok(c.createItem({ cliente: 'lumiere', titulo: 'x', legenda: '', briefing_arte: 'b', canais: 'instagram' }, 'hugo').error, 'legenda vazia continua recusada');
+  it.legenda = 'Escolha seu óculos. Agende sua visita na loja, venha conhecer.';
+  ok(revisar(it).alertas.some((a) => a.sev === 'alta' && a.trecho === 'Jardim Atlântico, Olinda'), 'revisão acusa quando tiram o termo');
+  ok(!c.createItem({ cliente: 'Disco', titulo: 'x', legenda: 'Sem regra aqui. Comente!', briefing_arte: 'b', canais: 'instagram' }, 'hugo').item.legenda.includes('📍'), 'outros clientes não são afetados');
+  cl.marca.legenda_obrigatoria = antes;
+}
 console.log(fails ? `\n${fails} falha(s)` : '\nTodos os testes passaram');
 process.exit(fails ? 1 : 0);

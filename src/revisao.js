@@ -1,5 +1,5 @@
 import { store } from './store.js';
-import { getCliente } from './content.js';
+import { getCliente, termosFaltando } from './content.js';
 
 // Revisão de marca e conformidade da legenda (regras objetivas, sem IA). Só avisa: quem decide é a aprovação humana.
 const SUPERLATIVOS = /\b(o melhor|a melhor|os melhores|as melhores|o único|a única|n[ºo]\s?1|número um|100\s?%|garantid[oa]s?|resultado (?:certo|garantido)|sem riscos?|milagr\w+|imperd[ií]vel)\b/gi;
@@ -17,6 +17,7 @@ export function revisar(item) {
 
   for (const p of new Set((txt.match(PLACEHOLDER) || []).concat((/ATENÇÃO: há trecho \[PREENCHER\]/.test(item.briefing_arte || '') ? ['[PREENCHER]'] : [])))) add('alta', 'Pendência', 'Há um campo a preencher antes de publicar. Troque por informação real.', p);
   for (const s of new Set((txt.match(SUPERLATIVOS) || []).map((x) => x.toLowerCase()))) add('média', 'Alegação', 'Superlativo ou promessa sem prova. Qualifique ou use só se estiver confirmado.', s);
+  for (const t of termosFaltando(txt, m)) add('alta', 'Marca', 'Falta um termo obrigatório da marca na legenda.', t);
   if (PROMESSA.test(txt)) add('alta', 'Conformidade', 'Promessa de ganho financeiro: pode exigir aviso legal e revisão humana.');
   for (const termo of lista(m.proibido)) { const re = new RegExp(`\\b${termo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}\\b`, 'i'); if (re.test(txt) && termo.split(/\s+/).length <= 4) add('alta', 'Marca', 'Contém algo que o kit da marca proíbe.', termo); }
   if (/(?:\d[\d.,]*\s?(?:%|por cento)|\br\$\s?\d)/i.test(txt) && !/ilustrativ|hipot[eé]tic|exemplo/i.test(txt)) add('média', 'Alegação', 'Número ou valor na legenda: confirme a fonte (ou marque como exemplo ilustrativo).');
