@@ -179,7 +179,7 @@
   .form label { font-size:13px; color:var(--muted); display:flex; flex-direction:column; gap:5px; font-weight:500; }
   .form textarea { min-height:70px; }
   .sec { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:16px 18px; margin-bottom:14px; }
-  .chres { display:flex; flex-wrap:wrap; gap:8px; } .chk { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 10px; align-items:end; margin-top:10px; }
+  .chres { display:flex; flex-wrap:wrap; gap:8px; } #chFb, #chIg { display:block; width:100%; margin-top:4px; } .chk { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 10px; align-items:end; margin-top:10px; }
   .chk .st { font-size:12px; color:var(--muted); margin-top:4px; } .chk .st.ok { color:var(--ok); } .chk .st.bad { color:var(--bad); }
   @media (max-width:600px) { .chk { grid-template-columns:1fr; } }
   .sec h3 { font-size:15px; margin-bottom:2px; } .sec .sub { color:var(--muted); font-size:13px; margin-bottom:12px; }
@@ -408,6 +408,9 @@
   <div class="pagehead"><div><h2 class="ptitle">Chaves · <span id="chName"></span></h2>
     <div class="flow"><span>Cada cliente publica e anuncia com as chaves <b>dele</b>. Sem chave própria, o sistema usa a do Render. Só administradores veem esta aba.</span></div></div></div>
   <div class="sec"><h3>Este cliente</h3><div class="sub">Padrão de marca e redes sociais próprios. Edite na aba Marca.</div><div id="chResumo" class="chres"></div></div>
+  <div class="sec"><h3>Onde este cliente publica</h3><div class="sub">Escolha a página do Facebook e o Instagram. Salva na hora. A lista vem do token da Meta deste cliente (abaixo) ou, sem ele, do token do Render.</div>
+    <div class="grid2"><label>📘 Facebook (página)<select id="chFb"></select></label><label>📷 Instagram (conta profissional)<select id="chIg"></select></label></div>
+    <div class="row" style="margin:6px 0 0"><button type="button" class="ghost" id="chPagLoad">↻ Buscar páginas e Instagrams</button><span class="note grow" id="chPagOut"></span></div></div>
   <div id="chAviso"></div>
   <form class="form" id="chForm" autocomplete="off" onsubmit="return false"></form>
   <div class="savebar"><button id="chSave" style="padding:10px 28px">Salvar chaves</button><button type="button" class="ghost" id="chTest">🔎 Testar Meta</button><span class="err" id="chErr"></span></div>
@@ -1340,6 +1343,57 @@ function openTab(t) {
   if (t === 'chaves') loadChaves().catch((e) => toast(e.message, 'bad'));
 }
 
+/* ---------- Facebook e Instagram do cliente, escolhidos na aba Chaves ---------- */
+let CH_PAG = { cli: '', paginas: [] };
+function chContasRender(ct) {
+  if (CH_PAG.cli !== CUR) CH_PAG = { cli: CUR, paginas: [] };
+  const fb = $('#chFb'), ig = $('#chIg'); fb.innerHTML = ''; ig.innerHTML = '';
+  fb.add(new Option('— nenhuma página —', '')); ig.add(new Option('— nenhum Instagram —', ''));
+  for (const p of CH_PAG.paginas) {
+    fb.add(new Option(`${p.nome} (${p.id})${p.usada_por?.length ? ' · já usada por ' + p.usada_por.join(', ') : ''}`, p.id));
+    if (p.ig) ig.add(new Option(`@${p.ig.usuario} · ligado a ${p.nome}`, p.ig.id));
+  }
+  if (ct.fb_page_id && !CH_PAG.paginas.some((p) => p.id === ct.fb_page_id)) fb.add(new Option(`${ct.fb_page_nome || 'Página ' + ct.fb_page_id} (atual)`, ct.fb_page_id));
+  if (ct.ig_user_id && !CH_PAG.paginas.some((p) => p.ig?.id === ct.ig_user_id)) ig.add(new Option(`${ct.ig_usuario ? '@' + ct.ig_usuario : 'Instagram ' + ct.ig_user_id} (atual)`, ct.ig_user_id));
+  fb.value = ct.fb_page_id || ''; ig.value = ct.ig_user_id || '';
+  fb.dataset.atual = fb.value; ig.dataset.atual = ig.value;
+  if (!CH_PAG.paginas.length) $('#chPagOut').textContent = 'Clique em Buscar (ou abra uma das listas) para ver as contas que o token enxerga.';
+}
+async function chBuscarPaginas() {
+  const out = $('#chPagOut'); out.textContent = 'Buscando na Meta…'; $('#chPagLoad').disabled = true;
+  try {
+    const r = await api('/api/clients/' + encodeURIComponent(CUR) + '/paginas');
+    CH_PAG = { cli: CUR, paginas: r.paginas }; chContasRender(r.atual);
+    const nIg = r.paginas.filter((p) => p.ig).length;
+    out.textContent = !r.token?.ok ? `✗ Token da Meta com problema (${r.token?.origem || ''}). ${(r.dicas || [])[0] || ''}`
+      : r.paginas.length ? `✓ ${r.paginas.length} página(s) e ${nIg} Instagram(s) visíveis pelo token ${r.token.origem === 'aba Chaves do cliente' ? 'deste cliente' : 'do Render'}.`
+      : '✗ O token não enxerga nenhuma página. ' + (r.dicas || []).join(' ');
+  } catch (e) { out.textContent = e.message; }
+  $('#chPagLoad').disabled = false;
+}
+async function chSalvarContas(fbId, igId) {
+  const p = CH_PAG.paginas.find((x) => x.id === fbId); const pIg = CH_PAG.paginas.find((x) => x.ig?.id === igId);
+  const atual = (await api('/api/clients/' + encodeURIComponent(CUR))).contas || {};
+  const body = { fb_page_id: fbId, fb_page_nome: p?.nome || (fbId === atual.fb_page_id ? atual.fb_page_nome : '') || '', ig_user_id: igId, ig_usuario: pIg?.ig?.usuario || (igId === atual.ig_user_id ? atual.ig_usuario : '') || '' };
+  await api('/api/clients/' + encodeURIComponent(CUR) + '/pagina', { method: 'PUT', body: JSON.stringify(body) });
+  await loadClients(CUR); await loadChaves();
+}
+$('#chPagLoad').onclick = chBuscarPaginas;
+for (const id of ['#chFb', '#chIg']) $(id).addEventListener('focus', () => { if (!CH_PAG.paginas.length && !$('#chPagLoad').disabled) chBuscarPaginas(); });
+$('#chFb').onchange = async () => {
+  const fb = $('#chFb'), ig = $('#chIg'); const p = CH_PAG.paginas.find((x) => x.id === fb.value); const nome = CLIENTS.find((c) => c.id === CUR)?.nome || 'este cliente';
+  if (p?.usada_por?.length && !confirm(`A página "${p.nome}" já é usada por ${p.usada_por.join(', ')}. Usar também para ${nome}?`)) { fb.value = fb.dataset.atual; return; }
+  // Página com Instagram ligado: já sugere esse Instagram (dá para trocar na outra lista).
+  const igId = p?.ig ? p.ig.id : ig.value;
+  try { await chSalvarContas(fb.value, igId); toast(fb.value ? `Facebook salvo para ${nome}: ${p?.nome || fb.value}${p?.ig ? ' (Instagram @' + p.ig.usuario + ' junto)' : ''}.` : `${nome} não publica mais no Facebook.`, 'ok'); }
+  catch (e) { toast(e.message, 'bad'); fb.value = fb.dataset.atual; }
+};
+$('#chIg').onchange = async () => {
+  const fb = $('#chFb'), ig = $('#chIg'); const p = CH_PAG.paginas.find((x) => x.ig?.id === ig.value); const nome = CLIENTS.find((c) => c.id === CUR)?.nome || 'este cliente';
+  try { await chSalvarContas(fb.value, ig.value); toast(ig.value ? `Instagram salvo para ${nome}: @${p?.ig?.usuario || ig.value}.` : `${nome} não publica mais no Instagram.`, 'ok'); }
+  catch (e) { toast(e.message, 'bad'); ig.value = ig.dataset.atual; }
+};
+
 /* ---------- chaves por cliente (só admin) ---------- */
 const chUrl = () => '/api/clients/' + encodeURIComponent(CUR) + '/chaves';
 async function loadChaves() {
@@ -1354,6 +1408,7 @@ async function loadChaves() {
     mk('span', ct.fb_page_id ? '📘 Facebook ' + (ct.fb_page_nome || ct.fb_page_id) : '📘 Facebook não cadastrado', 'chip'),
     mk('span', ct.linkedin_author ? '💼 LinkedIn ' + ct.linkedin_author : '💼 LinkedIn não cadastrado', 'chip'),
     mk('span', ct.reddit_subreddit ? '👽 r/' + ct.reddit_subreddit : '👽 Reddit não cadastrado', 'chip'));
+  chContasRender(ct);
   const av = $('#chAviso'); av.innerHTML = '';
   if (r.campos.some((c) => c.ilegivel)) av.appendChild(mk('div', 'Algumas chaves ficaram ilegíveis (o segredo de criptografia do servidor mudou). Cadastre-as de novo.', 'alert'));
   if (r.criptografia !== 'CHAVES_SECRET') av.appendChild(mk('div', 'Dica: defina CHAVES_SECRET no Render. Sem ela, trocar APP_PASSWORD ou MCP_TOKEN torna as chaves salvas ilegíveis.', 'alert'));
