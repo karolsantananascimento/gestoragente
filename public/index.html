@@ -1480,6 +1480,7 @@ async function loadOverview() {
   const cl = CLIENTS.find((x) => x.id === CUR);
   if (st?.ia_erro) al.push(['bad', 'A IA do time está indisponível', st.ia_erro, null]);
   if (cl && !cl.kit_completo) al.push(['warn', 'Kit de marca incompleto', 'O time não cria conteúdo para este cliente até a marca estar completa.', ['Completar marca', () => openTab('marca')]]);
+  if (st?.rodando) al.push(['info', 'O time está trabalhando agora', textoExecucao(st.execucao), null]);
   if (st && !st.automacao) al.push(['warn', 'Execução automática desligada', 'Sem a chave da IA no servidor, os pedidos ficam na fila até alguém rodar o time.', null]);
   for (const i of items.filter((x) => x.status === 'erro')) al.push(['bad', 'Falha ao publicar', i.titulo, ['Revisar', () => openReview(i)]]);
   for (const i of items.filter((x) => x.status === 'aprovado' && x.data_publicacao && Date.parse(x.data_publicacao) < agora)) al.push(['warn', 'Aprovado, mas a data passou', i.titulo, ['Revisar', () => openReview(i)]]);
@@ -2378,23 +2379,44 @@ async function loadPlan() {
     if (v) { try { await api('/api/settings', { method: 'PUT', body: JSON.stringify({ meta_semanal: Number(v), cliente: CUR }) }); loadPlan(); } catch (e) { toast(e.message, 'bad'); } }
   };
 }
-const runCmd = (nome) => `Use o conector Agente de Tráfego: chame time_proximas_tarefas${nome ? ` com cliente="${nome}"` : ''} e execute as tarefas da squad: primeiro os pedidos e os ajustes pedidos nos criativos, depois as pautas que faltam (Hugo) e as artes no Canva (Luiz), sempre com a identidade (marca_ver) do cliente da vez. Deixe tudo aguardando aprovação.`;
+// Comando para rodar o time pelo Claude (quando o servidor não tem a chave da IA): mesma ordem da rodada automática.
+const runCmd = (nome) => `Use o conector Agente de Tráfego para o cliente "${nome}". 1) Chame marca_ver e siga só a identidade deste cliente. 2) Chame time_proximas_tarefas (cliente="${nome}") e pedidos_listar: atenda primeiro os ajustes pedidos nos criativos, depois TODOS os pedidos abertos e, por fim, crie as pautas que faltam para a meta das próximas 2 semanas, nas datas sugeridas, sem repetir temas (conteudo_listar). 3) Para cada pauta use hugo_criar_pauta com formato_midia, legenda completa com CTA, briefing_arte e texto_arte; peças de imagem seguem para o Luiz (arte no Canva, registrada com luiz_registrar_arte) e vídeos para o Vítor. 4) Nunca aprove nem publique: deixe tudo aguardando aprovação. 5) No início, diga quantas pautas vai criar e uma previsão de quando termina; ao final, liste uma linha por pauta criada.`;
 async function loadAuto() {
   const cli = CUR; const st = await api('/api/status?' + qc()); if (cli !== CUR) return; const cl = CLIENTS.find((c) => c.id === CUR);
   const n = $('#autoNote'); const parts = [];
   if (!st.automacao) parts.push('Execução automática desligada: o servidor não tem a chave da IA. Os pedidos ficam na fila até alguém rodar o time.');
   if (cl && !cl.kit_completo) parts.push(`${cl.nome} está com a marca incompleta: o time não cria pautas até você completar a aba Marca.`);
   n.className = 'alert';
-  if (st.rodando) { parts.length = 0; parts.push('O time está trabalhando neste cliente agora; os conteúdos aparecem em instantes.'); n.className = 'alert info'; }
+  if (st.rodando) { parts.length = 0; parts.push(textoExecucao(st.execucao)); n.className = 'alert info'; }
   n.textContent = parts.join(' ');
+  // avisa quando a rodada que estava em andamento termina
+  if (RODANDO[cli] && !st.rodando) toast('O time terminou a rodada: os conteúdos novos estão em Aprovação.', 'ok');
+  RODANDO[cli] = !!st.rodando;
   const b = $('#runTeam'); b.dataset.auto = st.automacao ? '1' : '';
   b.innerHTML = ''; b.append(icEl(st.automacao ? 'play' : 'external'), st.automacao ? 'Rodar time' : 'Copiar comando do time');
   b.disabled = !!st.rodando;
 }
+// Previsão de quando a rodada do time fica pronta (calculada no servidor a partir das rodadas anteriores)
+const RODANDO = {};
+const prontoEm = (p) => `por volta de ${hora(p.pronto_em)}${dKey(p.pronto_em) !== dKey(Date.now()) ? ' de ' + dia(p.pronto_em) : ''} (cerca de ${p.minutos} min)`;
+function textoExecucao(e) {
+  if (!e) return 'O time está trabalhando neste cliente agora; os conteúdos aparecem em instantes.';
+  const atrasou = Date.parse(e.pronto_em) < Date.now();
+  return `O time está criando ${e.pautas} conteúdo${e.pautas === 1 ? '' : 's'} com o criativo desde ${hora(e.inicio)}. ` +
+    (atrasou ? 'Está levando mais que o previsto; os conteúdos aparecem em Aprovação assim que ficarem prontos.' : `Previsão de ficar pronto: ${prontoEm(e)}.`);
+}
 $('#runTeam').onclick = async () => {
   if ($('#runTeam').dataset.auto) {
-    try { const r = await api('/api/team/run', { method: 'POST', body: JSON.stringify({ cliente: CUR }) }); toast(r.status === 'ja_rodando' ? 'O time já está trabalhando neste cliente.' : 'O time começou: os conteúdos, com o criativo, chegam para aprovação em alguns minutos.', 'ok'); setTimeout(() => loadItems().catch(() => {}), 20000); loadAuto(); }
-    catch (e) { toast(e.message, 'bad'); }
+    const b = $('#runTeam'); b.disabled = true;
+    try {
+      const r = await api('/api/team/run', { method: 'POST', body: JSON.stringify({ cliente: CUR }) });
+      const p = r.previsao;
+      if (r.status === 'nada_a_fazer') toast('Nada para rodar agora: não há pedidos abertos e a meta das próximas 2 semanas já está completa. Envie um pedido em Solicitações.', 'ok');
+      else if (r.status === 'ja_rodando') toast(textoExecucao(r.execucao));
+      else if (p) toast(`O time começou ${p.pautas} conteúdo${p.pautas === 1 ? '' : 's'} (${p.pedidos} pedido${p.pedidos === 1 ? '' : 's'} + ${p.meta} para a meta). Previsão: pronto ${prontoEm(p)}.`, 'ok');
+      await loadAuto();
+    } catch (e) { toast(e.message, 'bad'); }
+    b.disabled = false; loadAuto().catch(() => {});
     return;
   }
   const cmd = runCmd(cliNome()); try { await navigator.clipboard.writeText(cmd); toast(`Comando copiado. Cole numa conversa do Claude com o conector.`, 'ok'); } catch { prompt('Copie e cole no Claude:', cmd); }
@@ -2600,11 +2622,16 @@ function renderFeed(body, items) {
   body.append(mkEl('p', temRef && feedModo === 'hoje' ? 'Captura do Instagram (referência da marca).' : 'Simulação: os mais novos ficam no topo, na ordem das datas.', 'note')); body.lastChild.style.textAlign = 'center'; body.lastChild.style.marginTop = '12px';
 }
 const PIPE = [['Em produção', ['em_arte', 'em_video'], '#9CA3AF'], ['Ajustes pedidos', ['ajustes'], '#6555ED'], ['Aguardando aprovação', ['aguardando_aprovacao'], '#F59E0B'], ['Aprovado e agendado', ['aprovado', 'agendado'], '#22B978'], ['Publicado', ['publicado'], '#11774A'], ['Falha', ['erro'], '#E5484D']];
+// Disco: tudo o que ainda não foi publicado fica junto no "Banco de Posts" (só visualização; o status de cada post não muda).
+const NAO_PUBLICADOS = ['em_arte', 'em_video', 'ajustes', 'aguardando_aprovacao', 'aprovado', 'agendado', 'erro'];
+const PIPE_BANCO = [['Banco de Posts', NAO_PUBLICADOS, '#6555ED'], ['Publicado', ['publicado'], '#11774A']];
+const usaBanco = () => CUR === 'disco';
 function renderPipeline(body, items) {
   const board = mkEl('div', null, 'board');
-  for (const [title, sts, color] of PIPE) {
+  const banco = usaBanco();
+  for (const [title, sts, color] of banco ? PIPE_BANCO : PIPE) {
     const list = items.filter((i) => sts.includes(i.status)).sort(porData);
-    if (sts.includes('erro') && !list.length) continue;
+    if (!banco && sts.includes('erro') && !list.length) continue;
     const col = mkEl('div', null, 'col'); col.style.setProperty('--c', color);
     const h = mkEl('h3'); h.append(mkEl('span', null, 'd'), mkEl('span', title), mkEl('span', String(list.length), 'n')); col.append(h);
     if (!list.length) col.append(mkEl('div', 'Nada aqui.', 'vazio'));
@@ -2612,7 +2639,8 @@ function renderPipeline(body, items) {
       const c = mkEl('div', null, 'pcard'); c.tabIndex = 0; c.setAttribute('role', 'button');
       const m = mkEl('div'); m.style.minWidth = '0'; m.append(mkEl('div', it.titulo, 'pc-t'));
       const s = mkEl('div', null, 'pc-s'); s.append(netIcons(it.canais), mkEl('span', dia(it.data_publicacao)));
-      if (['em_arte', 'em_video', 'ajustes'].includes(it.status)) s.append(mkEl('span', etapaTxt(it)));
+      if (banco && it.status !== 'publicado') s.append(stTag(it.status));
+      else if (['em_arte', 'em_video', 'ajustes'].includes(it.status)) s.append(mkEl('span', etapaTxt(it)));
       m.append(s); c.append(itemThumb(it), m);
       c.onclick = () => openReview(it); c.onkeydown = (e) => { if (e.key === 'Enter') openReview(it); };
       col.append(c);

@@ -56,6 +56,26 @@ export const marcarIA = (e) => { if (!e) { iaStatus.erro = ''; return; } iaStatu
 // IA "com problema" só por 10 min: depois tenta de novo.
 export const iaComProblema = () => !!iaStatus.erro && Date.now() - iaStatus.at < 10 * 60e3;
 export const autoRodando = (id) => running.has(id);
+// Previsão de quando a rodada fica pronta: média real das últimas rodadas (tempo por pauta, já com o criativo);
+// sem histórico, usa uma estimativa inicial. É previsão, não garantia: depende da API da IA e da geração de imagem.
+const execucoes = new Map(); // clienteId -> { inicio, pautas, pronto_em }
+const SEG_POR_PAUTA_INICIAL = 75, SEG_FIXOS = 30;
+function segundosPorPauta() {
+  const r = store.audit().filter((a) => a.type === 'auto_hugo' && a.ms > 0 && a.pautas_criadas > 0).slice(0, 10);
+  if (!r.length) return { seg: SEG_POR_PAUTA_INICIAL, base: 'estimativa inicial' };
+  const seg = r.reduce((t, a) => t + Math.max(0, a.ms / 1000 - SEG_FIXOS) / a.pautas_criadas, 0) / r.length;
+  return { seg: Math.min(600, Math.max(20, Math.round(seg))), base: `média das últimas ${r.length} rodada(s)` };
+}
+// Quantas pautas a rodada vai criar (pedidos abertos + o que falta da meta) e quando deve terminar.
+export function estimarRodada(clienteId, { completarMeta = false } = {}) {
+  const pedidos = listRequests('aberto', clienteId).length;
+  const meta = completarMeta ? planoSemanas(2, clienteId).reduce((a, w) => a + w.faltam, 0) : 0;
+  const pautas = pedidos + meta;
+  const { seg, base } = segundosPorPauta();
+  const totalSeg = pautas ? SEG_FIXOS + pautas * seg : 0;
+  return { pedidos, meta, pautas, minutos: Math.max(1, Math.ceil(totalSeg / 60)), pronto_em: new Date(Date.now() + totalSeg * 1000).toISOString(), base };
+}
+export const execucaoDe = (id) => execucoes.get(id) || null;
 // Roda todos os clientes com kit completo (uso: início do servidor e rotina diária).
 export async function rodarTodos(opts) {
   const out = [];
@@ -72,6 +92,8 @@ export async function atenderPedidos(clienteId, { completarMeta = false } = {}) 
   const faltam = completarMeta ? planoSemanas(2, clienteId).reduce((a, w) => a + w.faltam, 0) : 0;
   if (!listRequests('aberto', clienteId).length && !faltam) return { status: 'nada_a_fazer' };
   running.add(clienteId);
+  const t0 = Date.now();
+  { const e = estimarRodada(clienteId, { completarMeta }); execucoes.set(clienteId, { inicio: new Date(t0).toISOString(), pautas: e.pautas, pronto_em: e.pronto_em, minutos: e.minutos, base: e.base }); }
   const antes = listItems(null, clienteId).length;
   const idsAntes = new Set(listItems(null, clienteId).map((i) => i.id));
   try {
@@ -91,16 +113,17 @@ export async function atenderPedidos(clienteId, { completarMeta = false } = {}) 
       history.push({ role: 'user', content: results });
     }
     const criadas = listItems(null, clienteId).length - antes;
-    store.log({ type: 'auto_hugo', cliente: clienteId, pautas_criadas: criadas });
     marcarIA(null);
     const novos = listItems(null, clienteId).filter((i) => !idsAntes.has(i.id)).map((i) => i.id);
     const criativos = await criarCriativos(novos);
+    // registra a duração total (texto + criativos) para melhorar a previsão das próximas rodadas
+    store.log({ type: 'auto_hugo', cliente: clienteId, pautas_criadas: criadas, ms: Date.now() - t0 });
     return { status: 'ok', criadas, criativos };
   } catch (e) {
     store.log({ type: 'auto_hugo_erro', cliente: clienteId, erro: String(e.message).slice(0, 200) });
     marcarIA(e);
     return { status: 'erro', erro: msgIA(e) };
-  } finally { running.delete(clienteId); }
+  } finally { running.delete(clienteId); execucoes.delete(clienteId); }
 }
 
 // Pauta solicitada já sai com o criativo: para cada pauta de imagem recém-criada, gera a arte (OpenAI, padrão da marca)

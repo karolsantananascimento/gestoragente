@@ -18,7 +18,7 @@ import { revisar } from './revisao.js';
 import { runTrafego } from './trafegoCmd.js';
 import * as linkedin from './platforms/linkedinPost.js';
 import { importarPautasDeArquivo, aplicarArtesDeArquivo } from './planilha.js';
-import { chat, resetSession, atenderPedidos, criarCriativos, autoDisponivel, autoRodando, rodarTodos, iaStatus, iaComProblema, msgIA, marcarIA } from './agent.js';
+import { chat, resetSession, atenderPedidos, criarCriativos, autoDisponivel, autoRodando, rodarTodos, iaStatus, iaComProblema, msgIA, marcarIA, estimarRodada, execucaoDe } from './agent.js';
 import { runCommand } from './commands.js';
 import { criarRascunhoDoPedido } from './rascunho.js';
 import { verifyGoogleIdToken } from './googleAuth.js';
@@ -264,7 +264,7 @@ app.delete('/api/users/:email', requireUser, requireAdmin, (req, res) => {
 
 // --- Agente e fila de aprovação ---
 app.get('/api/status', requireUser, (req, res) =>
-  res.json({ modo: config.dryRun ? 'SIMULAÇÃO' : 'REAL', tetos: config.caps, plataformas: platformStatus(), redes: redesDe(req.query.cliente), armazenamento: store.mode(), chat: !!config.anthropicKey, automacao: autoDisponivel(), ia_erro: iaComProblema() ? iaStatus.erro : '', rodando: autoRodando(store.cliente(req.query.cliente)?.id) }));
+  res.json({ modo: config.dryRun ? 'SIMULAÇÃO' : 'REAL', tetos: config.caps, plataformas: platformStatus(), redes: redesDe(req.query.cliente), armazenamento: store.mode(), chat: !!config.anthropicKey, automacao: autoDisponivel(), ia_erro: iaComProblema() ? iaStatus.erro : '', rodando: autoRodando(store.cliente(req.query.cliente)?.id), execucao: execucaoDe(store.cliente(req.query.cliente)?.id) }));
 
 app.get('/api/social/check', requireUser, requireAdmin, async (req, res) => { try { res.json(await diagnostico(store.cliente(req.query.cliente)?.id)); } catch (e) { res.status(500).json({ error: e.message }); } });
 
@@ -411,9 +411,12 @@ app.post('/api/team/run', requireUser, async (req, res) => {
   if (!cl) return res.status(404).json({ error: 'Cliente não encontrado.' });
   if (!autoDisponivel()) return res.status(400).json({ status: 'sem_chave', error: 'A execução automática precisa de ANTHROPIC_API_KEY no Render.' });
   if (!kitCompleto(cl.marca)) return res.status(400).json({ status: 'bloqueado', error: `O kit de marca de ${cl.nome} está incompleto. Preencha identidade, tom de voz, estilo visual e estilo de comunicação na aba Marca.` });
-  if (autoRodando(cl.id)) return res.json({ status: 'ja_rodando' });
+  if (autoRodando(cl.id)) return res.json({ status: 'ja_rodando', execucao: execucaoDe(cl.id) });
+  // Confere antes de disparar: sem pedidos abertos e com a meta batida, não há o que rodar.
+  const previsao = estimarRodada(cl.id, { completarMeta: true });
+  if (!previsao.pautas) return res.json({ status: 'nada_a_fazer', previsao });
   atenderPedidos(cl.id, { completarMeta: true }).catch(() => {});
-  res.json({ status: 'iniciado' });
+  res.json({ status: 'iniciado', previsao });
 });
 
 app.get('/api/plan', requireUser, (req, res) => res.json({ semanas: planoSemanas(Math.min(Number(req.query.n) || 3, 8), req.query.cliente) }));
