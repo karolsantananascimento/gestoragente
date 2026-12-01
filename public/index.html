@@ -1795,7 +1795,7 @@ function itemCard(it, full, color) {
   chips.append(mk('span', (catF(it.formato_midia)?.nome || FMT[it.formato] || it.formato || 'Feed') + (it.arte_urls?.length > 1 ? ' · ' + it.arte_urls.length : it.slides?.length > 1 ? ' · ' + it.slides.length : ''), 'chip fmt'), mk('span', '📅 ' + dia(it.data_publicacao), 'chip' + (late ? ' late' : '')));
   if (it.status === 'ajustes') chips.append(mk('span', '↩ Ajustes', 'chip late'));
   if (it.status === 'erro') chips.append(mk('span', '⚠ Erro ao publicar', 'chip late'));
-  if (it.status === 'em_arte' || it.status === 'em_video') chips.append(mk('span', it.status === 'em_video' ? '🎬 Vídeo em produção' : '🎨 Criando criativo', 'chip'));
+  if (it.status === 'em_arte' || it.status === 'em_video') chips.append(mk('span', it.status === 'em_video' ? '🎬 Vídeo em produção' : '🎨 Aguardando criativo', 'chip'));
   if (it.status === 'publicado') chips.append(mk('span', '✅ Postado', 'chip'));
   else if (it.status === 'agendado') chips.append(mk('span', '📅 Agendado', 'chip'));
   const rv = it.revisao; const nAl = rv ? rv.altas + rv.medias : 0;

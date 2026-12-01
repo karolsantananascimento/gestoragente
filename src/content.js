@@ -113,6 +113,7 @@ export function createItem(p, by) {
   const item = {
     id: crypto.randomUUID().slice(0, 8),
     titulo, legenda, briefing_arte: briefing, roteiro,
+    texto_arte: String(p.texto_arte || '').trim().slice(0, 400),
     slides: sl.list,
     cliente_id: cliente.id,
     marca: cliente.nome,
@@ -142,7 +143,7 @@ export function editItem(id, patch, by) {
   const it = store.getContent(id);
   if (!it) return { error: 'Conteúdo não encontrado.' };
   if (!EDITABLE.includes(it.status)) return { error: `Não dá para editar um conteúdo "${STATUS[it.status]}".` };
-  for (const k of ['titulo', 'legenda', 'briefing_arte', 'formato', 'objetivo']) if (patch[k] !== undefined) it[k] = String(patch[k]).trim();
+  for (const k of ['titulo', 'legenda', 'briefing_arte', 'texto_arte', 'formato', 'objetivo']) if (patch[k] !== undefined) it[k] = String(patch[k]).trim();
   for (const k of ['roteiro', 'plano_video']) if (patch[k] !== undefined) it[k] = String(patch[k]).trim().slice(0, 4000);
   if (patch.formato_midia !== undefined) {
     const f = formatoPorId(patch.formato_midia); if (patch.formato_midia && !f) return { error: `Formato inválido: "${patch.formato_midia}".` };
@@ -303,6 +304,8 @@ export async function approveItem(id, by, opts = {}) {
   const agora = opts.modo === 'agora';
   if (opts.modo && !['agora', 'agendar'].includes(opts.modo)) return { error: 'Modo inválido. Use "agendar" ou "agora".' };
   if (!agora && !it.data_publicacao) return { error: 'Defina a data de publicação antes de aprovar (ou escolha publicar agora).' };
+  // Checa antes de marcar como aprovado: senão o post ficaria aprovado sem agendamento.
+  if (!agora && Date.parse(it.data_publicacao) < Date.now() - 60e3) return { error: 'A data deste post já passou. Edite a data ou escolha publicar agora.' };
   if (opts.canais !== undefined) {
     const ch = cleanChannels(opts.canais);
     if (ch.error) return ch;
@@ -452,7 +455,15 @@ export async function reagendarConectados(clienteId) {
 }
 
 // Agendador: roda a cada minuto, publica o que está "na fila" e vencido; marca como publicados os agendados na rede.
+// Uma rodada pode levar mais de 1 min (vídeo no Instagram espera até 2 min): sem a trava, a rodada seguinte
+// pegaria o mesmo post ainda "na fila" e publicaria em dobro.
+let tickRodando = false;
 export async function tick() {
+  if (tickRodando) return { status: 'ja_rodando' };
+  tickRodando = true;
+  try { return await tickUmaVez(); } finally { tickRodando = false; }
+}
+async function tickUmaVez() {
   try { await reagendarConectados(); } catch (e) { store.log({ type: 'reagendar_conectados_erro', erro: String(e.message).slice(0, 200) }); }
   const t = Date.now();
   for (const it of store.content()) {

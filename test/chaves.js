@@ -8,7 +8,7 @@ const DIR = './data/chaves-test';
 fs.rmSync(DIR, { recursive: true, force: true });
 
 const srv = spawn('node', ['src/server.js'], {
-  env: { ...process.env, PORT: String(PORT), DATA_DIR: DIR, DRY_RUN: 'true', APP_PASSWORD: 'senha-do-admin-1', MCP_TOKEN: 'tok', ADMIN_EMAIL: 'knasck@gmail.com', CHAVES_SECRET: 'segredo-de-teste', META_ACCESS_TOKEN: 'TOKEN-GLOBAL-RENDER' },
+  env: { ...process.env, PORT: String(PORT), DATA_DIR: DIR, DRY_RUN: 'true', APP_PASSWORD: 'senha-do-admin-1', MCP_TOKEN: 'tok', ADMIN_EMAIL: 'knasck@gmail.com', CHAVES_SECRET: 'segredo-de-teste', CHAVES_VALIDAR: 'false', META_ACCESS_TOKEN: 'TOKEN-GLOBAL-RENDER' },
   stdio: 'ignore',
 });
 const done = (code) => { srv.kill(); fs.rmSync(DIR, { recursive: true, force: true }); process.exit(code); };
@@ -92,6 +92,8 @@ try {
   ok(contasDe('beta').metaToken === 'TOKEN-GLOBAL-RENDER', 'Beta, sem chave própria, usa o token do Render');
   ok(comCliente('alfa', () => clienteAtual()) === 'alfa' && clienteAtual() === '', 'contexto de cliente vale só dentro da chamada');
   ok(chaveDe('beta', 'linkedin_token') === '', 'um cliente não enxerga a chave do outro');
+  salvarChaves(a.id, { definir: { meta_page_token: '"Bearer EAA-com-aspas"' } }, 'teste');
+  ok(chaveDe('alfa', 'meta_page_token') === 'EAA-com-aspas', 'aspas e "Bearer " coladas junto são removidas');
   fs.rmSync(DIR + '-unit', { recursive: true, force: true });
 } catch (e) {
   console.error('ERRO NO TESTE (unitário):', e);

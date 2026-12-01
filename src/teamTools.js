@@ -122,6 +122,7 @@ export const teamTools = [
       titulo: { type: 'string', desc: 'Título interno da pauta', required: true },
       legenda: { type: 'string', desc: 'Legenda completa do post, com hashtags e chamada para ação', required: true },
       briefing_arte: { type: 'string', desc: 'Imagem: briefing para o designer (mensagem central, texto na arte, estilo, referências). Vídeo: direção visual e briefing da capa.', required: true },
+      texto_arte: { type: 'string', desc: 'Imagem: o texto EXATO que vai escrito na arte (título curto + apoio + CTA), revisado em português. O criativo automático usa este texto; o título da pauta é interno e não aparece na arte.' },
       roteiro: { type: 'string', desc: 'OBRIGATÓRIO em vídeo (reels, tiktok, yt_shorts, yt_widescreen): roteiro cena a cena com tempos (0–3 s gancho…), falas, texto na tela, trilha/ritmo, duração total e CTA final.' },
       canais: { type: 'string[]', desc: 'Canais: instagram, facebook, linkedin, tiktok, reddit, blog', required: true },
       data_publicacao: { type: 'string', desc: 'Quando publicar, AAAA-MM-DD ou AAAA-MM-DDTHH:MM (horário de Recife)', required: true },
@@ -159,14 +160,15 @@ export const teamTools = [
       titulo: { type: 'string', desc: 'Novo título (opcional)' },
       legenda: { type: 'string', desc: 'Nova legenda completa (opcional)' },
       briefing_arte: { type: 'string', desc: 'Novo briefing da arte (opcional)' },
+      texto_arte: { type: 'string', desc: 'Novo texto exato da arte (opcional)' },
       slides: { type: 'string[]', desc: 'Novo roteiro do carrossel, "Título | texto" por lâmina (opcional)' },
       roteiro: { type: 'string', desc: 'Novo roteiro do vídeo, cena a cena (opcional)' },
       formato_midia: { type: 'string', desc: 'Novo formato (opcional). Trocar entre imagem e vídeo muda o card de fila (Luiz ↔ Vítor).' },
     },
-    handler: async ({ id, titulo, legenda, briefing_arte, slides, roteiro, formato_midia }) => {
+    handler: async ({ id, titulo, legenda, briefing_arte, texto_arte, slides, roteiro, formato_midia }) => {
       const it = listItems().find((c) => c.id === id);
       if (it) it.rascunho_auto = false;
-      return wrap(editItem(id, { titulo, legenda, briefing_arte, slides, roteiro, formato_midia }, 'hugo'));
+      return wrap(editItem(id, { titulo, legenda, briefing_arte, texto_arte, slides, roteiro, formato_midia }, 'hugo'));
     },
   },
   {

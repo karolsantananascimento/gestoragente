@@ -33,7 +33,8 @@ function decifrar(v) {
 }
 
 const limpar = (campo, v) => {
-  let s = String(v ?? '').trim().slice(0, 2000);
+  // Tira o que costuma vir junto ao copiar: aspas em volta, "Bearer ", "access_token=".
+  let s = String(v ?? '').trim().replace(/^["'“”‘’`]+|["'“”‘’`]+$/g, '').replace(/^(bearer\s+|access_token=)/i, '').trim().slice(0, 2000);
   if (campo === 'meta_ad_account_id') { s = s.replace(/\s/g, ''); if (s && !/^(act_)?\d{5,30}$/.test(s)) return { error: 'Conta de anúncios inválida: use act_123… ou só os números.' }; if (s && !s.startsWith('act_')) s = 'act_' + s; }
   else if (campo === 'meta_pixel_id') { s = s.replace(/\D/g, '').slice(0, 30); }
   else if (/\s/.test(s)) return { error: `${CAMPOS[campo].nome}: a chave não pode ter espaços.` };
@@ -65,6 +66,25 @@ export function verChaves(clienteRef) {
     };
   });
   return { cliente: c.nome, padrao: !!c.padrao, criptografia: process.env.CHAVES_SECRET ? 'CHAVES_SECRET' : 'segredo das sessões', campos };
+}
+
+// Pergunta à Meta se o token vale antes de salvar (evita guardar algo que nem é token e só descobrir na hora de publicar).
+// Só recusa quando a Meta responde que o token é inválido; se a Meta estiver fora do ar, salva mesmo assim.
+const TOKENS_META = ['meta_token', 'meta_page_token'];
+export async function validarChavesMeta(definir = {}) {
+  if (process.env.CHAVES_VALIDAR === 'false') return null;
+  for (const campo of TOKENS_META) {
+    const l = definir?.[campo] ? limpar(campo, definir[campo]) : null;
+    if (!l?.v) continue;
+    try {
+      const r = await fetch(`https://graph.facebook.com/${config.meta.version}/me?fields=id,name&access_token=${encodeURIComponent(l.v)}`, { signal: AbortSignal.timeout(15000) });
+      if (r.ok) continue;
+      const j = await r.json().catch(() => ({}));
+      const m = j.error?.message || `HTTP ${r.status}`;
+      if (j.error?.code === 190 || /access token|OAuth|parse/i.test(m)) return { error: `${CAMPOS[campo].nome}: a Meta recusou este valor (${m}). Confira se copiou o token inteiro (começa com EAA).` };
+    } catch { /* Meta inacessível: não bloqueia */ }
+  }
+  return null;
 }
 
 // definir: { campo: 'novo valor' } (vazio = mantém); remover: ['campo', …]

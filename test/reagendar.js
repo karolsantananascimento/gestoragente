@@ -44,6 +44,19 @@ try {
   outro.status = 'aprovado'; outro.canais_status.instagram = { status: 'data_passou' }; outro.data_publicacao = new Date(Date.now() - 86400e3).toISOString();
   s = await content.scheduleItem(outro.id, 'adm', { agora: true });
   ok(!s.error && s.item.status === 'publicado' && publicados.includes(outro.id), '"Publicar agora" publica na hora');
+
+  // Aprovar com data vencida: recusa antes de marcar como aprovado (não fica pela metade).
+  const atrasado = novo(3); atrasado.data_publicacao = new Date(Date.now() - 3600e3).toISOString();
+  s = await content.approveItem(atrasado.id, 'adm');
+  ok(/já passou/.test(s.error || '') && atrasado.status === 'aguardando_aprovacao', 'aprovar post com data vencida é recusado sem deixá-lo aprovado');
+
+  // Agendador: duas rodadas ao mesmo tempo não publicam o mesmo post duas vezes.
+  const lento = novo(3); await content.approveItem(lento.id, 'adm');
+  lento.data_publicacao = new Date(Date.now() - 60e3).toISOString();
+  let chamadas = 0;
+  adapters.instagram.publicar = async () => { chamadas++; await new Promise((r) => setTimeout(r, 300)); return { id: 'x' }; };
+  const [r1, r2] = await Promise.all([content.tick(), content.tick()]);
+  ok(chamadas === 1 && lento.status === 'publicado' && (r1?.status === 'ja_rodando' || r2?.status === 'ja_rodando'), 'rodadas sobrepostas do agendador não publicam em dobro');
 } catch (e) {
   console.error('ERRO NO TESTE:', e);
   fails++;

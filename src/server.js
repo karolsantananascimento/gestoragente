@@ -26,7 +26,7 @@ import { allTools, callTool } from './tools.js';
 import { salvarVideo, limparVideos, MAX_VIDEO, TIPOS_VIDEO } from './videos.js';
 import { sugerirPublico } from './segmentacao.js';
 import { teamInfo } from './team.js';
-import { verChaves, salvarChaves } from './chaves.js';
+import { verChaves, salvarChaves, validarChavesMeta } from './chaves.js';
 import { addSource, refreshSource, removeSource, listSources } from './sources.js';
 import { redesDe } from './platforms/social.js';
 import { kitCompleto, getCliente, createItem, listItems, editItem, editarLegenda, redistribuirDatas, submitArt, submitVideo, uploadSlides, guardarImagem, requestChanges, createRequest, listRequests, cancelRequest, approveItem, cancelItem, deleteItem, deleteItemsAntes, scheduleItem, tick, planoSemanas, importSeeds, STATUS, reagendarConectados } from './content.js';
@@ -462,7 +462,9 @@ app.put('/api/clients/:id', requireUser, requireAdmin, (req, res) => {
 });
 // Chaves de acesso por cliente (tokens de API). Só administradores; o valor dos segredos nunca volta para o navegador.
 app.get('/api/clients/:id/chaves', requireUser, requireAdmin, (req, res) => out(res, verChaves(req.params.id)));
-app.put('/api/clients/:id/chaves', requireUser, requireAdmin, (req, res) => {
+app.put('/api/clients/:id/chaves', requireUser, requireAdmin, async (req, res) => {
+  const inval = await validarChavesMeta(req.body?.definir);
+  if (inval) return res.status(400).json(inval);
   const r = salvarChaves(req.params.id, { definir: req.body?.definir, remover: Array.isArray(req.body?.remover) ? req.body.remover : [] }, req.user.email);
   if (!r.error) reagendarConectados(getCliente(req.params.id)?.id).catch(() => {});
   out(res, r);
