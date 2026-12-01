@@ -76,10 +76,16 @@ export function estimarRodada(clienteId, { completarMeta = false } = {}) {
   return { pedidos, meta, pautas, minutos: Math.max(1, Math.ceil(totalSeg / 60)), pronto_em: new Date(Date.now() + totalSeg * 1000).toISOString(), base };
 }
 export const execucaoDe = (id) => execucoes.get(id) || null;
+// Previsão só do criativo (rascunho sem IA de texto): média real das últimas imagens geradas; sem histórico, estimativa inicial.
+export function previsaoCriativo() {
+  const ms = store.audit().filter((a) => a.type === 'auto_criativos').flatMap((a) => (a.resultados || []).filter((x) => x.status === 'ok' && x.ms > 0).map((x) => x.ms)).slice(0, 10);
+  const seg = ms.length ? Math.round(ms.reduce((t, x) => t + x, 0) / ms.length / 1000) : 90;
+  return { pautas: 1, minutos: Math.max(1, Math.ceil(seg / 60)), pronto_em: new Date(Date.now() + seg * 1000).toISOString(), base: ms.length ? `média das últimas ${ms.length} imagem(ns)` : 'estimativa inicial' };
+}
 // Roda todos os clientes com kit completo (uso: início do servidor e rotina diária).
 export async function rodarTodos(opts) {
   const out = [];
-  for (const c of store.clientes()) out.push({ cliente: c.nome, ...(await atenderPedidos(c.id, opts)) });
+  for (const c of store.clientes()) { if (c.arquivado) continue; out.push({ cliente: c.nome, ...(await atenderPedidos(c.id, opts)) }); } // cliente arquivado fica fora das rodadas automáticas
   return out;
 }
 
@@ -142,11 +148,12 @@ export async function criarCriativos(ids = []) {
   for (const id of ids) {
     const it = listItems().find((c) => c.id === id);
     if (!it || it.status !== 'em_arte' || ehVideo(it) || it.arte_url) continue;
+    const t0 = Date.now();
     try {
       const g = await gerarImagem({ prompt: it.briefing_arte || it.titulo, formato: FORMATO_IMG[it.formato_midia] || 'retrato', modo: 'arte_completa', texto: textoArte(it), cliente: it.cliente_id });
       if (g?.status !== 'ok') { out.push({ id, status: g?.status || 'erro', erro: g?.error || g?.aviso }); continue; }
       const r = await submitArt(id, { arte_url: g.imagem_url, observacoes: 'Criativo gerado automaticamente junto com a pauta. Confira o texto da arte antes de aprovar.' }, 'auto:luiz');
-      out.push({ id, status: r.error ? 'erro' : 'ok', erro: r.error });
+      out.push({ id, status: r.error ? 'erro' : 'ok', erro: r.error, ms: Date.now() - t0 });
     } catch (e) { out.push({ id, status: 'erro', erro: String(e.message || e).slice(0, 200) }); }
   }
   if (out.length) store.log({ type: 'auto_criativos', resultados: out });

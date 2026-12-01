@@ -579,6 +579,7 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
       <button type="button" role="tab" data-v="calendario"><i data-i="calendar"></i> Calendário</button>
       <button type="button" role="tab" data-v="feed"><i data-i="grid"></i> Feed</button>
       <button type="button" role="tab" data-v="pipeline"><i data-i="kanban"></i> Pipeline</button>
+      <button type="button" role="tab" data-v="arquivados"><i data-i="archive"></i> Arquivados <span class="cnt" id="cntArq"></span></button>
     </div>
     <div class="filters" aria-label="Filtros">
       <select id="fRede" aria-label="Rede social"></select>
@@ -835,6 +836,10 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
 
     <section class="panel admin-only" id="cfgClientes">
       <div class="panel-h"><h2>Clientes</h2><button class="sm" type="button" id="newClient"><i data-i="plus"></i> Novo cliente</button></div>
+      <div class="seg" id="cliTabs" role="tablist" aria-label="Clientes" style="margin-bottom:8px">
+        <button type="button" role="tab" data-t="ativos" class="on">Ativos <span class="cnt" id="cntCliAt"></span></button>
+        <button type="button" role="tab" data-t="arquivados"><i data-i="archive"></i> Arquivados <span class="cnt" id="cntCliArq"></span></button>
+      </div>
       <div id="cliList"></div>
     </section>
 
@@ -1131,6 +1136,7 @@ const ICONS = {
   whatsapp: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
   megaphone: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
   loader: '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+  archive: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
 };
 const ic = (n, cls) => `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 const icEl = (n, cls) => { const t = document.createElement('span'); t.innerHTML = ic(n, cls); return t.firstChild; };
@@ -1258,11 +1264,14 @@ for (const id of ['agModal', 'viewModal']) $('#' + id).addEventListener('click',
    Sessão e clientes (isolamento: todo dado de cliente usa CUR)
    ========================================================= */
 let CLIENTS = [];
+let CLIENTS_ARQ = [];
 let CUR = '';
 const qc = () => 'cliente=' + enc(CUR);
 const cliNome = () => CLIENTS.find((c) => c.id === CUR)?.nome || '';
 async function loadClients(keep) {
-  const r = await api('/api/clients'); CLIENTS = r.clientes;
+  // Clientes arquivados ficam fora da lista principal (aparecem só em Configurações > Clientes > Arquivados).
+  const r = await api('/api/clients'); CLIENTS_ARQ = r.clientes.filter((c) => c.arquivado); CLIENTS = r.clientes.filter((c) => !c.arquivado);
+  if (!CLIENTS.length) CLIENTS = r.clientes;
   let saved = ''; try { saved = localStorage.getItem('cliente') || ''; } catch {}
   // Link direto (/disco, /operizy…): o endereço escolhe o cliente na primeira carga.
   const slugU = (x) => String(x).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -1922,13 +1931,33 @@ $('#inviteForm').onsubmit = async (e) => {
     $('#invEmail').value = ''; loadTeam();
   } catch (err) { $('#invErr').textContent = err.message; }
 };
+let CLI_ABA = 'ativos';
+for (const b of $$('#cliTabs button')) b.onclick = () => { CLI_ABA = b.dataset.t; renderClientes(); };
+async function arquivarCli(c, arquivar) {
+  if (arquivar && !confirm(`Arquivar ${c.nome}?\nO cliente sai da lista principal e das rodadas automáticas do time. Os dados ficam guardados e dá para restaurar quando quiser.`)) return;
+  try {
+    await api(`/api/clients/${enc(c.id)}/${arquivar ? 'arquivar' : 'restaurar'}`, { method: 'POST' });
+    toast(arquivar ? `${c.nome} arquivado.` : `${c.nome} restaurado para a lista principal.`, 'ok');
+    const era = CUR; await loadClients(arquivar && c.id === era ? '' : era);
+    if (arquivar && c.id === era) $('#clientSel').onchange(); else renderClientes();
+  } catch (e) { toast(e.message, 'bad'); }
+}
 function renderClientes() {
+  for (const b of $$('#cliTabs button')) b.classList.toggle('on', b.dataset.t === CLI_ABA);
+  $('#cntCliAt').textContent = CLIENTS.length || ''; $('#cntCliArq').textContent = CLIENTS_ARQ.length || '';
   const box = $('#cliList'); box.textContent = '';
-  for (const c of CLIENTS) {
+  const lista = CLI_ABA === 'arquivados' ? CLIENTS_ARQ : CLIENTS;
+  if (!lista.length) { box.append(emptyState('archive', CLI_ABA === 'arquivados' ? 'Nenhum cliente arquivado' : 'Nenhum cliente ativo', CLI_ABA === 'arquivados' ? 'Clientes arquivados saem da lista principal e das rodadas do time, mas os dados ficam guardados.' : '')); return; }
+  for (const c of lista) {
     const r = mkEl('div', null, 'lrow'); const av = mkEl('span', c.nome.charAt(0).toUpperCase(), 'cp-av');
-    const m = mkEl('div', null, 'lr-main'); m.append(mkEl('div', c.nome, 'lr-t'), mkEl('div', `${c.meta_semanal} posts por semana · /${c.id}`, 'lr-s'));
-    r.append(av, m, mkEl('span', c.kit_completo ? 'Marca completa' : 'Marca incompleta', 'tag ' + (c.kit_completo ? 'ok' : 'warn')));
-    if (c.id !== CUR) { const b = btnEl('Abrir', null, 'ghost xs'); b.onclick = () => { $('#clientSel').value = c.id; $('#clientSel').onchange(); }; r.append(b); }
+    const m = mkEl('div', null, 'lr-main'); m.append(mkEl('div', c.nome, 'lr-t'), mkEl('div', c.arquivado ? `Arquivado ${c.arquivado_em ? relativo(c.arquivado_em) : ''} · /${c.id}` : `${c.meta_semanal} posts por semana · /${c.id}`, 'lr-s'));
+    r.append(av, m);
+    if (c.arquivado) { const b = btnEl('Restaurar', 'undo', 'ghost xs'); b.onclick = () => arquivarCli(c, false); r.append(b); }
+    else {
+      r.append(mkEl('span', c.kit_completo ? 'Marca completa' : 'Marca incompleta', 'tag ' + (c.kit_completo ? 'ok' : 'warn')));
+      if (c.id !== CUR) { const b = btnEl('Abrir', null, 'ghost xs'); b.onclick = () => { $('#clientSel').value = c.id; $('#clientSel').onchange(); }; r.append(b); }
+      if (!c.padrao) { const a = btnEl('', 'archive', 'icon-btn'); a.title = 'Arquivar cliente'; a.setAttribute('aria-label', 'Arquivar ' + c.nome); a.style.cssText = 'width:30px;min-height:30px'; a.onclick = () => arquivarCli(c, true); r.append(a); }
+    }
     box.append(r);
   }
 }
@@ -2458,6 +2487,31 @@ async function loadRequests() {
     d.append(m, tag, b); box.appendChild(d);
   }
 }
+// Acompanha os pedidos enviados nesta sessão e avisa quando o post chega em Aprovação (com o criativo).
+let MEUS_PEDIDOS = (() => { try { return JSON.parse(sessionStorage.getItem('meusPedidos') || '[]'); } catch { return []; } })();
+const salvarMeus = () => { try { sessionStorage.setItem('meusPedidos', JSON.stringify(MEUS_PEDIDOS)); } catch {} };
+function vigiarPedido(id, cli, texto) { MEUS_PEDIDOS.push({ id, cli, texto: texto.slice(0, 80), at: Date.now() }); salvarMeus(); }
+function toastAcao(msg, label, fn) {
+  const t = mkEl('div', null, 'toast ok'); t.setAttribute('role', 'status'); t.append(icEl('checkc'), mkEl('span', msg));
+  const b = mkEl('button', label, 'link-btn'); b.type = 'button'; b.style.color = '#C4BCFF'; b.onclick = () => { t.remove(); fn(); }; t.append(b);
+  $('#toasts').appendChild(t); setTimeout(() => t.remove(), 20000);
+}
+async function checarPedidos() {
+  if (!MEUS_PEDIDOS.length) return;
+  for (const cli of [...new Set(MEUS_PEDIDOS.map((p) => p.cli))]) {
+    let peds, items;
+    try { [peds, items] = await Promise.all([api('/api/requests?cliente=' + enc(cli)).then((r) => r.pedidos), api('/api/content?cliente=' + enc(cli)).then((r) => r.items)]); } catch { continue; }
+    for (const m of MEUS_PEDIDOS.filter((x) => x.cli === cli)) {
+      const p = peds.find((x) => x.id === m.id); const it = p?.item_id && items.find((i) => i.id === p.item_id);
+      const nome = CLIENTS.find((c) => c.id === cli)?.nome || '';
+      const abrir = () => { if (cli !== CUR) { $('#clientSel').value = cli; $('#clientSel').onchange(); } openReview(it); };
+      if (!p || p.status === 'cancelado' || Date.now() - m.at > 3 * 3600e3) m.fim = true;
+      else if (it?.status === 'aguardando_aprovacao') { toastAcao(`Pronto para aprovação${nome ? ' (' + nome + ')' : ''}: ${it.titulo}`, 'Revisar', abrir); m.fim = true; }
+      else if (it && isVid(it) && !m.avisou) { toastAcao(`Pauta de vídeo criada: ${it.titulo}. O vídeo fica com o Vítor.`, 'Ver', abrir); m.avisou = true; m.fim = true; }
+    }
+  }
+  MEUS_PEDIDOS = MEUS_PEDIDOS.filter((m) => !m.fim); salvarMeus();
+}
 // Redes do pedido: botões liga/desliga (mesmas redes da pauta)
 function renderReqCanais(sel) { const b = $('#reqChPick'); b.innerHTML = ''; for (const k of Object.keys(CH_NAMES)) { const x = btnEl(CH_NAMES[k], CH_IC[k], 'ghost xs' + (sel.includes(k) ? ' on' : '')); x.dataset.canal = k; x.setAttribute('aria-pressed', sel.includes(k)); x.onclick = () => { x.classList.toggle('on'); x.setAttribute('aria-pressed', x.classList.contains('on')); }; b.appendChild(x); } }
 $('#reqFormato').onchange = () => { const f = catF($('#reqFormato').value); if (f) renderReqCanais(f.canais); };
@@ -2478,21 +2532,23 @@ $('#reqSend').onclick = async () => {
     toast(r.automatico === 'bloqueado' ? 'Pedido registrado, mas ainda não começou.' : 'Pedido enviado ao time.', ok ? 'ok' : 'bad');
     loadRequests().catch(() => {});
     if (r.item) badgeConteudo([...ITEMS_ATUAIS, r.item]);
+    if (ok && r.pedido?.id) vigiarPedido(r.pedido.id, CUR, texto);
   } catch (e) { note.className = 'err'; note.textContent = e.message; }
   b.disabled = false;
 };
 
 /* ---------- filtros e visões ---------- */
 const ST_GROUPS = { aprovacao: ['aguardando_aprovacao'], producao: ['em_arte', 'em_video'], ajustes: ['ajustes'], agendado: ['aprovado', 'agendado'], publicado: ['publicado'], erro: ['erro'] };
-const CVIEWS = ['aprovacao', 'calendario', 'feed', 'pipeline'];
+const CVIEWS = ['aprovacao', 'calendario', 'feed', 'pipeline', 'arquivados'];
+let ARQ_ATUAIS = [];
 let CVIEW = CVIEWS.includes(store_.get('cview')) ? store_.get('cview') : 'aprovacao';
 let CAL = null;
 function setCView(v) {
   if (!CVIEWS.includes(v)) return; CVIEW = v; store_.set('cview', v, true);
   for (const b of $$('#cViews button')) { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }
-  show($('#fPeriodo'), v !== 'calendario'); show($('#fStatus'), v !== 'aprovacao');
+  show($('#fPeriodo'), v !== 'calendario'); show($('#fStatus'), v !== 'aprovacao' && v !== 'arquivados');
 }
-for (const b of $$('#cViews button')) b.onclick = () => { setCView(b.dataset.v); renderContent(); };
+for (const b of $$('#cViews button')) b.onclick = () => { setCView(b.dataset.v); renderContent(); if (b.dataset.v === 'arquivados') loadItems().catch(() => {}); };
 for (const id of ['#fRede', '#fPeriodo', '#fFormato', '#fStatus']) $(id).onchange = () => renderContent();
 $('#fClear').onclick = () => { for (const id of ['#fRede', '#fPeriodo', '#fFormato', '#fStatus']) $(id).value = ''; renderContent(); };
 setCView(CVIEW);
@@ -2519,18 +2575,20 @@ async function loadItems() {
   const cli = CUR;
   if (C_LOADED !== cli) { $('#cBody').innerHTML = `<div class="agrid">${skel(1, 360).repeat(4)}</div>`; $('#weeks').textContent = ''; }
   loadPlan().catch(() => {}); loadAuto().catch(() => {});
-  const r = await api('/api/content?' + qc()); if (cli !== CUR) return;
-  C_LOADED = cli; STATUS_TXT = r.status; ITEMS_ATUAIS = r.items;
+  const [r, ra] = await Promise.all([api('/api/content?' + qc()), api('/api/content?arquivados=1&' + qc()).catch(() => ({ items: [] }))]); if (cli !== CUR) return;
+  C_LOADED = cli; STATUS_TXT = r.status; ITEMS_ATUAIS = r.items; ARQ_ATUAIS = ra.items || [];
+  $('#cntArq').textContent = ARQ_ATUAIS.length || '';
   badgeConteudo(r.items);
   renderContent();
   const open = $('#viewBody').dataset.id;
-  if (open && !$('#viewModal').classList.contains('hidden')) { const it = r.items.find((i) => i.id === open); if (it) renderView(it); else fecharRevisao(); }
+  if (open && !$('#viewModal').classList.contains('hidden')) { const it = [...r.items, ...ARQ_ATUAIS].find((i) => i.id === open); if (it) renderView(it); else fecharRevisao(); }
 }
 function renderContent() {
   const filtrosOn = ['#fRede', '#fPeriodo', '#fFormato', '#fStatus'].some((id) => $(id).value && !$(id).classList.contains('hidden'));
   show($('#fClear'), filtrosOn);
-  const items = filtrar(ITEMS_ATUAIS); const body = $('#cBody'); body.textContent = '';
-  if (CVIEW === 'aprovacao') renderAprovacao(body, items);
+  const items = filtrar(CVIEW === 'arquivados' ? ARQ_ATUAIS : ITEMS_ATUAIS); const body = $('#cBody'); body.textContent = '';
+  if (CVIEW === 'arquivados') renderArquivados(body, items);
+  else if (CVIEW === 'aprovacao') renderAprovacao(body, items);
   else if (CVIEW === 'calendario') renderCalendario(body, items);
   else if (CVIEW === 'feed') renderFeed(body, items);
   else renderPipeline(body, items);
@@ -2641,6 +2699,35 @@ function renderFeed(body, items) {
   body.append(mkEl('p', temRef && feedModo === 'hoje' ? 'Captura do Instagram (referência da marca).' : 'Simulação: os mais novos ficam no topo, na ordem das datas.', 'note')); body.lastChild.style.textAlign = 'center'; body.lastChild.style.marginTop = '12px';
 }
 const PIPE = [['Em produção', ['em_arte', 'em_video'], '#9CA3AF'], ['Ajustes pedidos', ['ajustes'], '#6555ED'], ['Aguardando aprovação', ['aguardando_aprovacao'], '#F59E0B'], ['Aprovado e agendado', ['aprovado', 'agendado'], '#22B978'], ['Publicado', ['publicado'], '#11774A'], ['Falha', ['erro'], '#E5484D']];
+// Arquivados: fora do quadro e nunca publicados; dá para restaurar (volta para o fluxo; se estava aprovado, precisa aprovar de novo).
+async function restaurar(it) {
+  try { await api(`/api/content/${it.id}/restaurar`, { method: 'POST' }); toast(`"${it.titulo}" restaurado${it.status === 'aguardando_aprovacao' ? ': está em Aprovação' : ''}.`, 'ok'); await loadItems(); }
+  catch (e) { toast(e.message, 'bad'); }
+}
+async function arquivar(it) {
+  const agendado = ['aprovado', 'agendado'].includes(it.status);
+  if (!confirm(`Arquivar "${it.titulo}"?${agendado ? '\nEle está aprovado/agendado: o agendamento é desfeito e ele NÃO será publicado. Para publicar depois, restaure e aprove de novo.' : ''}`)) return;
+  try { const r = await api(`/api/content/${it.id}/arquivar`, { method: 'POST' }); fecharRevisao(); toast(r.avisos?.length ? 'Arquivado, mas não consegui remover o agendamento na rede: remova lá. ' + r.avisos.join('; ') : 'Arquivado.', r.avisos?.length ? 'bad' : 'ok'); await loadItems(); }
+  catch (e) { toast(e.message, 'bad'); }
+}
+function renderArquivados(body, items) {
+  if (!items.length) { body.append(emptyState('archive', 'Nada arquivado', ARQ_ATUAIS.length ? 'Nenhum arquivado com estes filtros.' : 'Posts arquivados saem do quadro e não são publicados. Use "Arquivar" na tela de revisão.')); return; }
+  const g = mkEl('div', null, 'agrid');
+  for (const it of [...items].sort((a, b) => String(b.arquivado_em || '').localeCompare(String(a.arquivado_em || '')))) {
+    const c = mkEl('article', null, 'acard'); c.tabIndex = 0; c.setAttribute('role', 'button'); c.setAttribute('aria-label', 'Ver ' + it.titulo);
+    c.append(mediaBox(it, 'acard-media'));
+    const b = mkEl('div', null, 'acard-b');
+    const meta = mkEl('div', null, 'acard-meta'); meta.append(netIcons(it.canais), mkEl('span', fmtNome(it)), mkEl('span', dia(it.data_publicacao)));
+    b.append(meta, mkEl('h3', it.titulo));
+    const f = mkEl('div', null, 'acard-f'); f.append(mkEl('span', 'Arquivado ' + (it.arquivado_em ? relativo(it.arquivado_em) : ''), 'meta'));
+    if (me.role === 'admin') { const r = btnEl('Restaurar', 'undo', 'ghost sm'); r.onclick = (e) => { e.stopPropagation(); restaurar(it); }; f.append(r); }
+    b.append(f); c.append(b);
+    if (it.arquivo_aviso) b.append(mkEl('div', it.arquivo_aviso, 'warn'));
+    c.onclick = () => openReview(it); c.onkeydown = (e) => { if (e.key === 'Enter') openReview(it); };
+    g.append(c);
+  }
+  body.append(g);
+}
 // Disco: tudo o que ainda não foi publicado fica junto no "Banco de Posts" (só visualização; o status de cada post não muda).
 const NAO_PUBLICADOS = ['em_arte', 'em_video', 'ajustes', 'aguardando_aprovacao', 'aprovado', 'agendado', 'erro'];
 const PIPE_BANCO = [['Banco de Posts', NAO_PUBLICADOS, '#6555ED'], ['Publicado', ['publicado'], '#11774A']];
@@ -2713,7 +2800,7 @@ function renderView(it) {
 
   const rv = mkEl('div', null, 'review'); rv.append(mediaViewer(it));
   const side = mkEl('div', null, 'rv-side');
-  const top = mkEl('div', null, 'rv-top'); top.append(stTag(it.status)); if (late) top.append(mkEl('span', 'Data vencida', 'tag bad')); if (it.rascunho_auto) top.append(mkEl('span', 'Rascunho', 'tag'));
+  const top = mkEl('div', null, 'rv-top'); if (it.arquivado) top.append(mkEl('span', 'Arquivado', 'tag')); top.append(stTag(it.status)); if (late) top.append(mkEl('span', 'Data vencida', 'tag bad')); if (it.rascunho_auto) top.append(mkEl('span', 'Rascunho', 'tag'));
   top.append(mkEl('span', null, 'spacer'));
   const cls = btnEl('', 'x', 'icon-btn'); cls.setAttribute('aria-label', 'Fechar'); cls.onclick = fecharRevisao; top.append(cls);
   const sc = mkEl('div', null, 'rv-scroll');
@@ -2785,6 +2872,13 @@ function renderView(it) {
 
   // ações principais
   const foot = mkEl('div', null, 'rv-foot');
+  if (it.arquivado) {
+    // arquivado: só dá para ver e restaurar (não é aprovado nem publicado)
+    if (it.arquivo_aviso) sc.insertBefore(mkEl('div', it.arquivo_aviso, 'alert bad'), facts.nextSibling);
+    if (admin) { const r = btnEl('Restaurar', 'undo', ''); r.onclick = () => restaurar(it); foot.append(r); }
+    foot.append(mkEl('span', 'Arquivado: não aparece no quadro e não é publicado.', 'note'));
+    side.append(top, sc, foot); rv.append(side); b.append(rv); return;
+  }
   const podeAjustar = emArte || emVideo || it.status === 'aguardando_aprovacao';
   if (it.status === 'aguardando_aprovacao') {
     if (admin) {
@@ -2809,6 +2903,7 @@ function renderView(it) {
   if (emArte) mi('Registrar link da arte', 'link', async () => { const u = await ask('Registrar arte', 'Link público (https) da arte. Para carrossel, um link por linha (um por lâmina).'); if (u) { const l = u.split(/[\s,]+/).filter(Boolean); await post('art', { arte_url: l[0], arte_urls: l }); } });
   if (it.arte_url && !it.canva_url && ['em_arte', 'ajustes', 'aguardando_aprovacao'].includes(it.status)) mi('Vincular design do Canva', 'link', async () => { const u = await ask('Link do Canva', 'Cole o link do design no Canva (https://www.canva.com/design/...).'); if (u) await api('/api/content/' + it.id, { method: 'PATCH', body: JSON.stringify({ canva_url: u }) }); });
   if (admin && (!['aprovado', 'agendado', 'publicado'].includes(it.status) || !['publicado', 'cancelado'].includes(it.status))) pop.append(mkEl('hr'));
+  if (admin) mi('Arquivar', 'archive', () => arquivar(it));
   if (admin && !['publicado', 'cancelado'].includes(it.status)) mi('Cancelar conteúdo', 'x', async () => { if (confirm('Cancelar este conteúdo?')) { await post('cancel'); fecharRevisao(); } }, true);
   if (admin && !['aprovado', 'agendado', 'publicado'].includes(it.status)) mi('Excluir definitivamente', 'trash', async () => { if (confirm('Excluir esta pauta definitivamente? Não dá para desfazer.')) { await api('/api/content/' + it.id, { method: 'DELETE' }); fecharRevisao(); toast('Pauta excluída.', 'ok'); } }, true);
   if (pop.querySelector('button')) { more.append(pop); foot.append(mkEl('span', null, 'spacer'), more); }
@@ -2965,6 +3060,7 @@ setInterval(() => {
   loadPending().catch(() => {}); loadStatus().catch(() => {});
   if (!$('#v-conteudo').classList.contains('hidden')) loadItems().catch(() => {});
   if (!$('#v-chat').classList.contains('hidden')) loadRequests().catch(() => {});
+  checarPedidos().catch(() => {});
   if (!$('#v-overview').classList.contains('hidden') && $('#viewModal').classList.contains('hidden')) loadOverview().catch(() => {});
 }, 15000);
 if (token && !inviteToken && !signupMode) boot().catch(() => logout());

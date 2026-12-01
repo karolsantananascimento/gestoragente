@@ -18,7 +18,7 @@ import { revisar } from './revisao.js';
 import { runTrafego } from './trafegoCmd.js';
 import * as linkedin from './platforms/linkedinPost.js';
 import { importarPautasDeArquivo, aplicarArtesDeArquivo } from './planilha.js';
-import { chat, resetSession, atenderPedidos, criarCriativos, autoDisponivel, autoRodando, rodarTodos, iaStatus, iaComProblema, msgIA, marcarIA, estimarRodada, execucaoDe } from './agent.js';
+import { chat, resetSession, atenderPedidos, criarCriativos, autoDisponivel, autoRodando, rodarTodos, iaStatus, iaComProblema, msgIA, marcarIA, estimarRodada, execucaoDe, previsaoCriativo } from './agent.js';
 import { runCommand } from './commands.js';
 import { criarRascunhoDoPedido } from './rascunho.js';
 import { verifyGoogleIdToken } from './googleAuth.js';
@@ -29,7 +29,7 @@ import { teamInfo } from './team.js';
 import { verChaves, salvarChaves, validarChavesMeta } from './chaves.js';
 import { addSource, refreshSource, removeSource, listSources } from './sources.js';
 import { redesDe } from './platforms/social.js';
-import { kitCompleto, getCliente, createItem, listItems, editItem, editarLegenda, redistribuirDatas, submitArt, submitVideo, uploadSlides, guardarImagem, requestChanges, createRequest, listRequests, cancelRequest, approveItem, cancelItem, deleteItem, deleteItemsAntes, scheduleItem, tick, planoSemanas, importSeeds, STATUS, reagendarConectados } from './content.js';
+import { kitCompleto, getCliente, createItem, listItems, editItem, editarLegenda, redistribuirDatas, submitArt, submitVideo, uploadSlides, guardarImagem, requestChanges, createRequest, listRequests, cancelRequest, approveItem, cancelItem, deleteItem, deleteItemsAntes, scheduleItem, tick, planoSemanas, importSeeds, STATUS, reagendarConectados, arquivarItem, restaurarItem, arquivarDoCliente, pautasPedidasHoje, ehVideo } from './content.js';
 import { approveAction, rejectAction, pendingActions, proposeAction } from './guardrails.js';
 import {
   authenticate, loginByVerifiedEmail, signSession, readSession, changePassword,
@@ -358,7 +358,10 @@ app.get('/api/formatos', requireUser, (_req, res) => res.json(catalogo()));
 app.get('/api/team', requireUser, (_req, res) => res.json(teamInfo()));
 app.get('/api/team/:id/atividade', requireUser, (req, res) => { if (!/^[a-z]+$/.test(req.params.id)) return res.status(404).end(); res.json(atividadeDe(req.params.id)); });
 
-app.get('/api/content', requireUser, (req, res) => res.json({ status: STATUS, items: listItems(req.query.status, req.query.cliente).map((i) => ({ ...i, revisao: revisar(i) })) }));
+// Arquivados ficam fora do quadro; ?arquivados=1 lista só eles.
+app.get('/api/content', requireUser, (req, res) => { const arq = req.query.arquivados === '1'; res.json({ status: STATUS, items: listItems(req.query.status, req.query.cliente).filter((i) => !!i.arquivado === arq).map((i) => ({ ...i, revisao: revisar(i) })) }); });
+app.post('/api/content/:id/arquivar', requireUser, requireAdmin, async (req, res) => { const r = await arquivarItem(req.params.id, req.user.email); if (r.error) return res.status(400).json({ error: r.error }); res.json({ item: r.item, avisos: r.avisos || [] }); });
+app.post('/api/content/:id/restaurar', requireUser, requireAdmin, (req, res) => out(res, restaurarItem(req.params.id, req.user.email)));
 const out = (res, r, code = 400) => (r.error ? res.status(code).json({ error: r.error }) : res.json(r.item ? { item: r.item } : r));
 app.post('/api/content', requireUser, (req, res) => out(res, createItem(req.body || {}, req.user.email)));
 app.patch('/api/content/:id', requireUser, (req, res) => out(res, editItem(req.params.id, req.body || {}, req.user.email)));
@@ -388,6 +391,12 @@ async function atenderQuandoLivre(clienteId) {
   return { status: 'ja_rodando' };
 }
 const horaRecife = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Recife' });
+// O criativo de imagem só nasce sozinho com a chave da OpenAI e fora do modo simulação; vídeo é sempre com o Vítor.
+const criativoAuto = () => !!config.openaiKey && !config.dryRun;
+const textoCriativo = (pedido) => ehVideo(pedido)
+  ? 'É vídeo: o roteiro vai para o Vítor, que entrega o vídeo para aprovação.'
+  : criativoAuto() ? 'O criativo é gerado em seguida e o post entra sozinho em Aprovação.'
+  : 'A geração automática de imagem está desligada no servidor: a arte fica com o Luiz e o post entra em Aprovação quando ela for registrada.';
 function dispararPedido(pedido) {
   const cl = getCliente(pedido.cliente_id);
   if (cl && !kitCompleto(cl.marca)) return { modo: 'bloqueado', texto: `O kit de marca de ${cl.nome} está incompleto: preencha a aba Marca para o time criar a pauta.` };
@@ -405,15 +414,17 @@ function dispararPedido(pedido) {
     }).catch(() => {});
     if (ocupado) {
       const fim = atual?.pronto_em && Date.parse(atual.pronto_em) > Date.now() ? ` (previsão de término dela: ${horaRecife(atual.pronto_em)})` : '';
-      return { modo: 'fila', previsao, texto: `O time já está numa rodada para ${cl?.nome || 'este cliente'}${fim}. Seu pedido entra logo em seguida, automaticamente; o post aparece em Aprovação quando ficar pronto.` };
+      return { modo: 'fila', previsao, texto: `O time já está numa rodada para ${cl?.nome || 'este cliente'}${fim}. Seu pedido entra logo em seguida, automaticamente. ${textoCriativo(pedido)}` };
     }
-    return { modo: 'ia', previsao, texto: `O Hugo começou agora: escreve a pauta e o criativo é gerado em seguida. Previsão: pronto por volta de ${horaRecife(previsao.pronto_em)} (cerca de ${previsao.minutos} min), em Aprovação. Se a IA falhar, o sistema cria um rascunho no lugar.` };
+    return { modo: 'ia', previsao, texto: `O Hugo começou agora a escrever a pauta. Previsão: pronto por volta de ${horaRecife(previsao.pronto_em)} (cerca de ${previsao.minutos} min). ${textoCriativo(pedido)} Se a IA falhar, o sistema cria um rascunho no lugar.` };
   }
   const aviso = iaComProblema() ? ` (IA indisponível: ${iaStatus.erro})` : '';
   const r = criarRascunhoDoPedido(pedido);
   if (r.error) return { modo: 'erro', texto: r.error };
-  criarCriativos([r.item.id]).catch(() => {});
-  return { modo: 'rascunho', item: r.item, texto: `Pauta criada agora em "Para aprovação" (rascunho automático${r.data ? `, data ${r.data.split('T')[0].split('-').reverse().join('/')}` : ''}). Revise e edite o texto; o Hugo com IA pode refinar depois.${aviso}` };
+  const comCriativo = !ehVideo(pedido) && criativoAuto();
+  if (comCriativo) criarCriativos([r.item.id]).catch(() => {});
+  const previsao = comCriativo ? previsaoCriativo() : null;
+  return { modo: 'rascunho', item: r.item, previsao, texto: `Pauta criada agora como rascunho automático${r.data ? ` (data ${r.data.split('T')[0].split('-').reverse().join('/')})` : ''}: revise o texto, o Hugo com IA pode refinar depois.${aviso} ${comCriativo ? `O criativo está sendo gerado: o post entra em Aprovação por volta de ${horaRecife(previsao.pronto_em)} (cerca de ${previsao.minutos} min).` : textoCriativo(pedido)}` };
 }
 
 // Pedidos ao time: comandos escritos no painel (criar pauta). O time os executa quando roda.
@@ -444,7 +455,14 @@ app.post('/api/team/run', requireUser, async (req, res) => {
 app.get('/api/plan', requireUser, (req, res) => res.json({ semanas: planoSemanas(Math.min(Number(req.query.n) || 3, 8), req.query.cliente) }));
 // --- Clientes (áreas de trabalho): kit de marca, meta semanal e contas próprias ---
 const BRAND_FIELDS = ['nome', 'identidade', 'posicionamento', 'objetivo_conteudo', 'frentes', 'tom_de_voz', 'estilo_comunicacao', 'estilo_visual', 'publico', 'cores', 'fontes', 'logo_url', 'regras_visuais', 'proibido', 'links', 'modelo_lista_numerada', 'padrao_de_feed', 'direcao_visual_vigente', 'referencia_site', 'regra_redes'];
-const clientView = (c) => ({ id: c.id, nome: c.nome, meta_semanal: c.meta_semanal, padrao: !!c.padrao, kit_completo: kitCompleto(c.marca), contas: c.contas || {} });
+const clientView = (c) => ({ id: c.id, nome: c.nome, meta_semanal: c.meta_semanal, padrao: !!c.padrao, arquivado: !!c.arquivado, arquivado_em: c.arquivado_em || null, kit_completo: kitCompleto(c.marca), contas: c.contas || {} });
+// Clientes arquivados: saem da lista principal e das rodadas automáticas do time; os dados ficam guardados e dá para restaurar.
+function arquivarCliente(c, arquivar, by) {
+  if (arquivar && c.padrao) return { error: 'O cliente padrão não pode ser arquivado.' };
+  c.arquivado = !!arquivar; if (arquivar) c.arquivado_em = new Date().toISOString(); else delete c.arquivado_em;
+  store.saveClientes(); store.log({ type: arquivar ? 'cliente_arquivado' : 'cliente_restaurado', id: c.id, by });
+  return { cliente: clientView(c) };
+}
 app.get('/api/clients', requireUser, (_req, res) => res.json({ clientes: store.clientes().map(clientView) }));
 app.get('/api/clients/:id', requireUser, (req, res) => {
   const c = getCliente(req.params.id);
@@ -453,6 +471,8 @@ app.get('/api/clients/:id', requireUser, (req, res) => {
 const slug = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const cleanMeta = (v) => { const m = Number(v); return Number.isInteger(m) && m >= 1 && m <= 21 ? m : null; };
 const cleanContas = (c = {}) => ({ ig_user_id: String(c.ig_user_id || '').replace(/\D/g, '').slice(0, 30), fb_page_id: String(c.fb_page_id || '').replace(/\D/g, '').slice(0, 30), linkedin_author: String(c.linkedin_author || '').trim().replace(/[^\w:\-]/g, '').slice(0, 80), reddit_subreddit: String(c.reddit_subreddit || '').trim().replace(/^\/?(r\/)?/i, '').replace(/[^\w-]/g, '').slice(0, 40) });
+app.post('/api/clients/:id/arquivar', requireUser, requireAdmin, (req, res) => { const c = getCliente(req.params.id); if (!c) return res.status(404).json({ error: 'Cliente não encontrado.' }); const r = arquivarCliente(c, true, req.user.email); return r.error ? res.status(400).json(r) : res.json(r); });
+app.post('/api/clients/:id/restaurar', requireUser, requireAdmin, (req, res) => { const c = getCliente(req.params.id); if (!c) return res.status(404).json({ error: 'Cliente não encontrado.' }); res.json(arquivarCliente(c, false, req.user.email)); });
 app.post('/api/clients', requireUser, requireAdmin, (req, res) => {
   const nome = String(req.body?.nome || '').trim().slice(0, 80);
   if (!nome) return res.status(400).json({ error: 'Informe o nome do cliente.' });
@@ -575,6 +595,18 @@ await store.init().then((m) => console.log(`[store] armazenamento: ${m}`));
 { // criativos de campanha enviados e nunca usados somem em 48 h
   const limpar = () => { try { const v = limparVideos(48 * 3600e3); if (v) console.log(`[media] ${v} vídeo(s) temporário(s) apagado(s)`); const n = store.limparMediaTemp(48 * 3600e3); if (n) console.log(`[media] ${n} criativo(s) temporário(s) apagado(s)`); } catch (e) { console.error('[media]', e.message); } };
   limpar(); setInterval(limpar, 3600e3).unref();
+}
+if (!store.settings().clientes_arquivados_20261201) { // ajuste único pedido em 01/12/2026: arquiva Operizy, Senhorita Moça e ContraFluxo Pratas
+  const feitos = [];
+  for (const id of ['operizy', 'senhorita-moca', 'contrafluxo-pratas']) { const c = getCliente(id); if (c && !c.arquivado && !arquivarCliente(c, true, 'sistema').error) feitos.push(c.nome); }
+  store.setSettings({ clientes_arquivados_20261201: true });
+  console.log(`[clientes] arquivados: ${feitos.join(', ') || 'nenhum'}`);
+}
+if (!store.settings().arquivo_disco_20261201) { // ajuste único pedido em 01/12/2026: arquiva os criativos da Disco, menos a pauta pedida nesse dia
+  const manter = pautasPedidasHoje('disco', '2026-12-01');
+  const r = await arquivarDoCliente('disco', { manter }, 'sistema');
+  store.setSettings({ arquivo_disco_20261201: true });
+  console.log(`[conteudo] Disco: ${r.arquivados ?? 0} post(s) arquivado(s), ${manter.length} mantido(s)`, r.error || '', r.avisos?.length ? JSON.stringify(r.avisos) : '');
 }
 if (!store.settings().datas_1_por_dia_20261124) { // ajuste único pedido em 23/11/2026: 1 post por dia a partir de 24/11
   const r = redistribuirDatas({}, 'sistema'); store.setSettings({ datas_1_por_dia_20261124: true }); console.log(`[conteudo] datas redistribuídas: ${r.movidos} post(s)`, JSON.stringify(r.resumo));

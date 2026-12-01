@@ -299,6 +299,7 @@ export function requestChanges(id, nota, by) {
 export async function approveItem(id, by, opts = {}) {
   const it = store.getContent(id);
   if (!it) return { error: 'Conteúdo não encontrado.' };
+  if (it.arquivado) return { error: 'Este conteúdo está arquivado. Restaure antes de aprovar.' };
   if (it.status !== 'aguardando_aprovacao') return { error: `Este conteúdo está "${STATUS[it.status]}", não aguarda aprovação.` };
   if (!it.arte_url && !it.video_url) return { error: ehVideo(it) ? 'Sem vídeo registrado (o editor precisa entregar o link https do vídeo).' : 'Sem arte registrada.' };
   const agora = opts.modo === 'agora';
@@ -332,6 +333,61 @@ export function cancelItem(id, by) {
   return { item: it };
 }
 
+// Arquivados: o post sai do quadro e NUNCA vai para as redes enquanto estiver arquivado.
+// Fica no banco (não some), para a importação das pautas não recriá-lo e para poder ser restaurado.
+// Se estava aprovado/agendado, o agendamento é desfeito: na restauração ele volta para aprovação.
+export async function arquivarItem(id, by) {
+  const it = store.getContent(id);
+  if (!it) return { error: 'Conteúdo não encontrado.' };
+  if (it.arquivado) return { item: it };
+  const avisos = [];
+  if (['aprovado', 'agendado', 'erro'].includes(it.status)) {
+    for (const [canal, cs] of Object.entries(it.canais_status || {})) {
+      if (cs?.status !== 'agendado' || !cs.externalId || config.dryRun) continue;
+      if (!adapters[canal]?.desagendar) { avisos.push(`${canal}: agendado dentro da rede, remova lá`); continue; }
+      try { await adapters[canal].desagendar(it, cs.externalId); }
+      catch (e) { avisos.push(`${canal}: ${String(e.message).slice(0, 160)}`); }
+    }
+    // mantém só o que já foi publicado (para nunca publicar em dobro se for reaprovado)
+    it.canais_status = Object.fromEntries(Object.entries(it.canais_status || {}).filter(([, v]) => v?.status === 'publicado'));
+    it.approvedAt = null; it.approvedBy = null;
+    it.status = it.arte_url || it.video_url ? 'aguardando_aprovacao' : etapaDe(it);
+  }
+  it.arquivado = true; it.arquivado_em = now(); it.arquivado_por = by;
+  it.arquivo_aviso = avisos.length ? `Não consegui remover o agendamento na rede (${avisos.join('; ')}). Remova o post agendado diretamente lá.` : '';
+  hist(it, by, 'Arquivado.' + (avisos.length ? ' ' + it.arquivo_aviso : ''));
+  store.saveContent();
+  store.log({ type: 'content_archived', id, by, avisos });
+  return { item: it, avisos };
+}
+export function restaurarItem(id, by) {
+  const it = store.getContent(id);
+  if (!it) return { error: 'Conteúdo não encontrado.' };
+  if (!it.arquivado) return { item: it };
+  it.arquivado = false; delete it.arquivado_em; delete it.arquivado_por; delete it.arquivo_aviso;
+  hist(it, by, 'Restaurado dos arquivados.');
+  store.saveContent();
+  store.log({ type: 'content_restored', id, by });
+  return { item: it };
+}
+// Arquiva em lote os posts de um cliente, deixando de fora os ids indicados.
+export async function arquivarDoCliente(clienteRef, { manter = [] } = {}, by) {
+  const cl = getCliente(clienteRef);
+  if (!cl) return { error: 'Cliente não encontrado.' };
+  const fica = new Set(manter);
+  const alvo = store.content().filter((c) => c.cliente_id === cl.id && !c.arquivado && c.status !== 'cancelado' && !fica.has(c.id));
+  const avisos = [];
+  for (const c of alvo) { const r = await arquivarItem(c.id, by); if (r.avisos?.length) avisos.push({ id: c.id, titulo: c.titulo, avisos: r.avisos }); }
+  return { arquivados: alvo.length, mantidos: [...fica], avisos };
+}
+// Pautas de um cliente criadas a partir de pedidos feitos hoje (horário de Recife).
+export function pautasPedidasHoje(clienteRef, diaYmd) {
+  const cl = getCliente(clienteRef); if (!cl) return [];
+  const hoje = diaYmd || new Date(Date.now() - RECIFE).toISOString().slice(0, 10);
+  const dia = (iso) => (iso ? new Date(Date.parse(iso) - RECIFE).toISOString().slice(0, 10) : '');
+  return store.pedidos().filter((p) => p.cliente_id === cl.id && p.item_id && dia(p.em) === hoje).map((p) => p.item_id);
+}
+
 // Exclusão definitiva (só administradoras, pela tela). Nunca apaga o que já foi aprovado, agendado ou publicado:
 // isso pode estar nas redes e precisa ser tratado lá. Para esses, use "Cancelar".
 const NAO_EXCLUI = ['aprovado', 'agendado', 'publicado'];
@@ -363,6 +419,7 @@ export function deleteItemsAntes({ cliente, antes }, by) {
 export async function scheduleItem(id, by = 'mariana', opts = {}) {
   const it = store.getContent(id);
   if (!it) return { error: 'Conteúdo não encontrado.' };
+  if (it.arquivado) return { error: 'Este conteúdo está arquivado: não é publicado. Restaure e aprove de novo.' };
   if (!['aprovado', 'agendado', 'erro'].includes(it.status) || !it.approvedAt) {
     return { error: 'Mariana só agenda conteúdo aprovado por um humano.' };
   }
@@ -425,7 +482,7 @@ function settle(it) {
 
 export function cronograma(cliente) {
   const id = cliente ? getCliente(cliente)?.id : null;
-  return store.content().filter((c) => !id || c.cliente_id === id)
+  return store.content().filter((c) => (!id || c.cliente_id === id) && !c.arquivado)
     .filter((c) => ['aprovado', 'agendado', 'erro', 'aguardando_aprovacao'].includes(c.status))
     .sort((a, b) => String(a.data_publicacao).localeCompare(String(b.data_publicacao)));
 }
@@ -435,7 +492,7 @@ export function cronograma(cliente) {
 export async function reagendarConectados(clienteId) {
   const t = Date.now(); const feitos = [];
   for (const it of store.content()) {
-    if (it.status !== 'aprovado' || !it.approvedAt || (clienteId && it.cliente_id !== clienteId)) continue;
+    if (it.arquivado || it.status !== 'aprovado' || !it.approvedAt || (clienteId && it.cliente_id !== clienteId)) continue;
     const pend = it.canais.filter((c) => it.canais_status?.[c]?.status === 'sem_integracao' && adapters[c]?.configured(it));
     if (!pend.length) continue;
     if (it.data_publicacao && Date.parse(it.data_publicacao) > t + 2 * 60e3) {
@@ -467,7 +524,7 @@ async function tickUmaVez() {
   try { await reagendarConectados(); } catch (e) { store.log({ type: 'reagendar_conectados_erro', erro: String(e.message).slice(0, 200) }); }
   const t = Date.now();
   for (const it of store.content()) {
-    if (it.status !== 'agendado' || !it.data_publicacao || Date.parse(it.data_publicacao) > t) continue;
+    if (it.arquivado || it.status !== 'agendado' || !it.data_publicacao || Date.parse(it.data_publicacao) > t) continue;
     for (const canal of it.canais) {
       const cs = it.canais_status?.[canal];
       if (cs?.status === 'na_fila') {
@@ -506,7 +563,7 @@ export function planoSemanas(n = 3, clienteRef) {
   const weeks = [];
   for (let i = 0; i < n; i++) {
     const ini = addDays(start, i * 7);
-    const items = store.content().filter((c) => c.status !== 'cancelado' && c.cliente_id === cl?.id && c.data_publicacao && weekStart(new Date(c.data_publicacao)) === ini);
+    const items = store.content().filter((c) => c.status !== 'cancelado' && !c.arquivado && c.cliente_id === cl?.id && c.data_publicacao && weekStart(new Date(c.data_publicacao)) === ini);
     const falta = Math.max(0, meta - items.length);
     const usados = new Set(items.map((c) => new Date(new Date(c.data_publicacao).getTime() - RECIFE).toISOString().slice(0, 10)));
     const livres = slots.map((d) => `${addDays(ini, d)}T11:00`)
@@ -642,7 +699,7 @@ export function aplicarArtes(entradas) {
     const it = store.content().find((c) => c.origem === e.origem);
     const arqs = (e.arquivos || []).filter(Boolean);
     if (it && e.canva_url && it.canva_url !== e.canva_url) { const c = cleanCanvaUrl(e.canva_url); if (!c.error) { it.canva_url = c.url; mudou = true; } }
-    if (!it || !arqs.length || !['em_arte', 'ajustes'].includes(it.status) || it.arte_origem === arqs[0]) continue;
+    if (!it || it.arquivado || !arqs.length || !['em_arte', 'ajustes'].includes(it.status) || it.arte_origem === arqs[0]) continue;
     it.arte_origem = arqs[0];
     it.arte_url = abs(arqs[0]);
     it.arte_urls = arqs.length > 1 ? arqs.map(abs) : [];

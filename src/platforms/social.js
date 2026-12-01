@@ -121,6 +121,13 @@ export const adapters = {
         return { modo: 'nativo', id: r.post_id || r.id };
       } catch (e) { throw comDica(e); }
     },
+    // Remove um post agendado dentro do Facebook (usado ao arquivar: arquivado não sai nas redes).
+    async desagendar(item, externalId) {
+      try {
+        const c = contasDe(item.cliente_id);
+        await httpJson(`${G()}/${externalId}?access_token=${encodeURIComponent(await fbTokenFor(c))}`, { method: 'DELETE' });
+      } catch (e) { throw comDica(e); }
+    },
     async publicar(item) {
       try {
         const c = contasDe(item.cliente_id); const m = midia(item); const access_token = await fbTokenFor(c);
