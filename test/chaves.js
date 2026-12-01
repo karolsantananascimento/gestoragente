@@ -62,6 +62,16 @@ try {
 
   r = await call(`/api/clients/${id}/chaves`, { method: 'PUT', token: admin, body: { remover: ['meta_token'] } });
   ok(r.data.campos.find((c) => c.id === 'meta_token').definida === false, 'remover volta a usar a chave do Render');
+
+  // Página do cliente: escolher grava página + Instagram; salvar a marca depois mantém o nome; colaboradora não troca.
+  r = await call(`/api/clients/${id}/pagina`, { method: 'PUT', token: admin, body: { fb_page_id: '111222333', fb_page_nome: 'Página Teste', ig_user_id: '444555666', ig_usuario: 'perfil.teste' } });
+  ok(r.status === 200 && r.data.contas.fb_page_id === '111222333' && r.data.contas.ig_usuario === 'perfil.teste', 'escolher a página grava Facebook e Instagram do cliente');
+  r = await call(`/api/clients/${id}`, { method: 'PUT', token: admin, body: { contas: { fb_page_id: '111222333', ig_user_id: '444555666' }, marca: { tom_de_voz: 'direto' } } });
+  ok(r.data.contas.fb_page_nome === 'Página Teste' && r.data.contas.ig_usuario === 'perfil.teste', 'salvar a marca mantém o nome da página escolhida');
+  r = await call(`/api/clients/${id}/pagina`, { method: 'PUT', token: member, body: { fb_page_id: '999' } });
+  ok(r.status === 403, 'colaboradora não troca a página do cliente');
+  r = await call(`/api/clients/${id}/pagina`, { method: 'PUT', token: admin, body: { fb_page_id: '' } });
+  ok(r.data.contas.fb_page_id === '' && r.data.contas.ig_user_id === '', 'tirar a página limpa Facebook e Instagram');
 } catch (e) {
   console.error('ERRO NO TESTE:', e);
   fails++;

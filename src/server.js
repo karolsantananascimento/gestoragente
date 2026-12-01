@@ -443,7 +443,13 @@ app.put('/api/clients/:id', requireUser, requireAdmin, (req, res) => {
   if (!c) return res.status(404).json({ error: 'Cliente não encontrado.' });
   const b = req.body || {};
   if (b.meta_semanal !== undefined) { const m = cleanMeta(b.meta_semanal); if (!m) return res.status(400).json({ error: 'Meta semanal precisa ser um número de 1 a 21.' }); c.meta_semanal = m; }
-  if (b.contas) c.contas = cleanContas(b.contas);
+  if (b.contas) {
+    // Os nomes da página e do Instagram (vindos do seletor de página) continuam enquanto os IDs não mudarem.
+    const novo = cleanContas(b.contas); const old = c.contas || {};
+    if (novo.fb_page_id && novo.fb_page_id === old.fb_page_id) novo.fb_page_nome = old.fb_page_nome || '';
+    if (novo.ig_user_id && novo.ig_user_id === old.ig_user_id) novo.ig_usuario = old.ig_usuario || '';
+    c.contas = novo;
+  }
   if (b.marca) {
     // Mescla: campos que o painel não edita (ex.: referências visuais) são preservados.
     for (const k of BRAND_FIELDS) if (b.marca[k] !== undefined) c.marca[k] = String(b.marca[k]).slice(0, 8000);
@@ -460,6 +466,24 @@ app.put('/api/clients/:id/chaves', requireUser, requireAdmin, (req, res) => out(
 app.post('/api/clients/:id/chaves/testar', requireUser, requireAdmin, async (req, res) => {
   const c = getCliente(req.params.id); if (!c) return res.status(404).json({ error: 'Cliente não encontrado.' });
   try { res.json(await diagnostico(c.id)); } catch (e) { res.status(400).json({ error: String(e.message).slice(0, 300) }); }
+});
+// Página do cliente: lista as Páginas do Facebook (e o Instagram ligado a cada uma) que o token deste cliente enxerga,
+// marcando as que já estão em uso por outro cliente; escolher uma grava a página e o Instagram dela no cadastro do cliente.
+app.get('/api/clients/:id/paginas', requireUser, requireAdmin, async (req, res) => {
+  const c = getCliente(req.params.id); if (!c) return res.status(404).json({ error: 'Cliente não encontrado.' });
+  try {
+    const r = await diagnostico(c.id);
+    const dono = (pid) => store.clientes().filter((x) => x.id !== c.id && x.contas?.fb_page_id === pid).map((x) => x.nome);
+    res.json({ token: r.token, dicas: r.dicas, atual: { fb_page_id: c.contas?.fb_page_id || '', ig_user_id: c.contas?.ig_user_id || '', fb_page_nome: c.contas?.fb_page_nome || '', ig_usuario: c.contas?.ig_usuario || '' }, paginas: r.paginas.map((p) => ({ ...p, usada_por: dono(p.id) })) });
+  } catch (e) { res.status(400).json({ error: String(e.message).slice(0, 300) }); }
+});
+app.put('/api/clients/:id/pagina', requireUser, requireAdmin, (req, res) => {
+  const c = getCliente(req.params.id); if (!c) return res.status(404).json({ error: 'Cliente não encontrado.' });
+  const b = req.body || {}; const pid = String(b.fb_page_id || '').replace(/\D/g, '').slice(0, 30); const ig = String(b.ig_user_id || '').replace(/\D/g, '').slice(0, 30);
+  c.contas = { ...(c.contas || {}), fb_page_id: pid, fb_page_nome: pid ? String(b.fb_page_nome || '').slice(0, 120) : '', ig_user_id: ig, ig_usuario: ig ? String(b.ig_usuario || '').replace(/[^\w.]/g, '').slice(0, 60) : '' };
+  store.saveClientes();
+  store.log({ type: 'cliente_pagina', id: c.id, fb_page_id: pid, ig_user_id: ig, by: req.user.email });
+  res.json(clientView(c));
 });
 // Fontes de pauta (links de Google Docs/Sheets)
 app.get('/api/clients/:id/sources', requireUser, (req, res) => res.json({ fontes: listSources(req.params.id) }));

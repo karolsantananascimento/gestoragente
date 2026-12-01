@@ -386,6 +386,9 @@
       <label>Regras visuais e estilo<textarea name="regras_visuais" rows="8" placeholder="Ex.: logo no canto inferior direito; margem mínima"></textarea></label>
       <label>Proibido<textarea name="proibido" rows="3" placeholder="Ex.: promessas de resultado; cores fora da paleta"></textarea></label></div>
     <div class="sec"><h3>Publicação e links</h3><div class="sub">Contas onde o Mariana publica. Vazio = não publica.</div>
+      <label>Página do cliente (Facebook + Instagram ligado a ela)
+        <div class="row" style="margin:0;flex-wrap:nowrap"><select id="pageSel" class="grow"><option value="">— nenhuma página escolhida —</option></select><button type="button" class="ghost" id="pageLoad">↻ Buscar páginas</button></div></label>
+      <div id="pageOut" class="note" style="margin-top:4px">Escolha a página na lista: o Facebook e o Instagram dela ficam salvos para este cliente na hora. A lista mostra as páginas que o token da Meta deste cliente (aba Chaves) ou o do Render enxerga.</div>
       <div class="grid2"><label>Instagram: ID da conta profissional<input name="ig_user_id" inputmode="numeric"></label>
       <label>Facebook: ID da página<input name="fb_page_id" inputmode="numeric"></label></div>
       <label>Reddit: subreddit onde este cliente publica (ex.: minhaloja, ou u_seuusuario para o seu perfil)<input name="reddit_subreddit" placeholder="sem r/"></label>
@@ -1347,8 +1350,8 @@ async function loadChaves() {
   const mk = (tag, txt, cls) => { const x = document.createElement(tag); x.textContent = txt; if (cls) x.className = cls; return x; };
   const ct = info.contas || {}; const res = $('#chResumo'); res.innerHTML = '';
   res.append(mk('span', info.kit_completo ? '🎨 Marca completa' : '🎨 Marca incompleta', 'chip'),
-    mk('span', ct.ig_user_id ? '📷 Instagram ' + ct.ig_user_id : '📷 Instagram não cadastrado', 'chip'),
-    mk('span', ct.fb_page_id ? '📘 Facebook ' + ct.fb_page_id : '📘 Facebook não cadastrado', 'chip'),
+    mk('span', ct.ig_user_id ? '📷 Instagram ' + (ct.ig_usuario ? '@' + ct.ig_usuario : ct.ig_user_id) : '📷 Instagram não cadastrado', 'chip'),
+    mk('span', ct.fb_page_id ? '📘 Facebook ' + (ct.fb_page_nome || ct.fb_page_id) : '📘 Facebook não cadastrado', 'chip'),
     mk('span', ct.linkedin_author ? '💼 LinkedIn ' + ct.linkedin_author : '💼 LinkedIn não cadastrado', 'chip'),
     mk('span', ct.reddit_subreddit ? '👽 r/' + ct.reddit_subreddit : '👽 Reddit não cadastrado', 'chip'));
   const av = $('#chAviso'); av.innerHTML = '';
@@ -1438,7 +1441,47 @@ async function loadBrand() {
   $('#brandName').textContent = c.nome;
   $('#kitAviso').textContent = c.kit_completo ? '' : '⚠ Kit incompleto: enquanto faltar algum item abaixo, o time não cria pautas nem artes para este cliente.';
   kitCheck();
+  pageSelAtual(c.contas || {});
 }
+
+/* ---------- página do cliente (Facebook + Instagram) ---------- */
+let PAGINAS = []; let PAG_CLI = '';
+const pageTxt = (p) => `${p.nome} · página ${p.id}${p.ig ? ` · Instagram @${p.ig.usuario}` : ' · sem Instagram vinculado'}${p.usada_por?.length ? ` · já usada por ${p.usada_por.join(', ')}` : ''}`;
+// Mostra a página atual mesmo antes de buscar a lista na Meta.
+function pageSelAtual(ct) {
+  const sel = $('#pageSel'); const admin = me.role === 'admin';
+  sel.disabled = !admin; $('#pageLoad').disabled = !admin;
+  if (PAG_CLI !== CUR) { PAGINAS = []; PAG_CLI = CUR; }
+  sel.innerHTML = ''; sel.add(new Option('— nenhuma página escolhida —', ''));
+  for (const p of PAGINAS) sel.add(new Option(pageTxt(p), p.id));
+  if (ct.fb_page_id && !PAGINAS.some((p) => p.id === ct.fb_page_id)) sel.add(new Option(`${ct.fb_page_nome || 'Página ' + ct.fb_page_id}${ct.ig_usuario ? ' · Instagram @' + ct.ig_usuario : ct.ig_user_id ? ' · Instagram ' + ct.ig_user_id : ''} (atual)`, ct.fb_page_id));
+  sel.value = ct.fb_page_id || '';
+}
+async function buscarPaginas() {
+  const out = $('#pageOut'); out.textContent = 'Buscando as páginas na Meta…'; $('#pageLoad').disabled = true;
+  try {
+    const r = await api('/api/clients/' + encodeURIComponent(CUR) + '/paginas');
+    PAGINAS = r.paginas; PAG_CLI = CUR; pageSelAtual(r.atual);
+    out.textContent = !r.token?.ok ? `✗ Token da Meta com problema (${r.token?.origem || ''}): ${r.token?.erro || 'ausente'}. ${(r.dicas || []).join(' ')}`
+      : r.paginas.length ? `✓ ${r.paginas.length} página(s) encontradas com o token ${r.token.origem === 'aba Chaves do cliente' ? 'deste cliente' : 'do Render'}. Escolha uma na lista.`
+      : '✗ O token não enxerga nenhuma página. ' + (r.dicas || []).join(' ');
+  } catch (e) { out.textContent = e.message; }
+  $('#pageLoad').disabled = me.role !== 'admin';
+}
+$('#pageLoad').onclick = buscarPaginas;
+$('#pageSel').addEventListener('focus', () => { if (!PAGINAS.length && me.role === 'admin') buscarPaginas(); });
+$('#pageSel').onchange = async () => {
+  const id = $('#pageSel').value; const p = PAGINAS.find((x) => x.id === id);
+  const nome = CLIENTS.find((c) => c.id === CUR)?.nome || 'este cliente';
+  if (p?.usada_por?.length && !confirm(`A página "${p.nome}" já é usada por ${p.usada_por.join(', ')}. Usar também para ${nome}?`)) { loadBrand(); return; }
+  if (!id && !confirm(`Tirar a página de ${nome}? Ele deixa de publicar no Facebook e no Instagram.`)) { loadBrand(); return; }
+  try {
+    const c = await api('/api/clients/' + encodeURIComponent(CUR) + '/pagina', { method: 'PUT', body: JSON.stringify({ fb_page_id: id, fb_page_nome: p?.nome || '', ig_user_id: p?.ig?.id || '', ig_usuario: p?.ig?.usuario || '' }) });
+    const f = $('#brandForm').elements; f.fb_page_id.value = c.contas.fb_page_id || ''; f.ig_user_id.value = c.contas.ig_user_id || '';
+    await loadClients(CUR);
+    toast(id ? `Página salva para ${nome}${p?.ig ? ' (com o Instagram @' + p.ig.usuario + ')' : ' (sem Instagram vinculado)'}.` : `Página removida de ${nome}.`, 'ok');
+  } catch (e) { toast(e.message, 'bad'); loadBrand(); }
+};
 function kitCheck() {
   const f = $('#brandForm').elements; const v = (n) => (f[n]?.value || '').trim();
   const itens = [['Identidade', v('identidade') || v('posicionamento')], ['Tom de voz', v('tom_de_voz')], ['Estilo visual', v('estilo_visual') || v('regras_visuais')], ['Estilo de comunicação', v('estilo_comunicacao') || v('tom_de_voz')]];
