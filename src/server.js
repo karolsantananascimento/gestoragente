@@ -29,7 +29,7 @@ import { teamInfo } from './team.js';
 import { verChaves, salvarChaves } from './chaves.js';
 import { addSource, refreshSource, removeSource, listSources } from './sources.js';
 import { redesDe } from './platforms/social.js';
-import { kitCompleto, getCliente, createItem, listItems, editItem, editarLegenda, redistribuirDatas, submitArt, submitVideo, uploadSlides, guardarImagem, requestChanges, createRequest, listRequests, cancelRequest, approveItem, cancelItem, deleteItem, deleteItemsAntes, scheduleItem, tick, planoSemanas, importSeeds, STATUS } from './content.js';
+import { kitCompleto, getCliente, createItem, listItems, editItem, editarLegenda, redistribuirDatas, submitArt, submitVideo, uploadSlides, guardarImagem, requestChanges, createRequest, listRequests, cancelRequest, approveItem, cancelItem, deleteItem, deleteItemsAntes, scheduleItem, tick, planoSemanas, importSeeds, STATUS, reagendarConectados } from './content.js';
 import { approveAction, rejectAction, pendingActions, proposeAction } from './guardrails.js';
 import {
   authenticate, loginByVerifiedEmail, signSession, readSession, changePassword,
@@ -366,7 +366,7 @@ app.post('/api/content/:id/video', requireUser, (req, res) => out(res, submitVid
 // Botão de aprovação humana: só administradores. Aprovar dispara o agendamento da Mariana.
 app.post('/api/content/:id/approve', requireUser, requireAdmin, async (req, res) => out(res, await approveItem(req.params.id, req.user.email, { canais: req.body?.canais, modo: req.body?.modo })));
 app.post('/api/content/:id/changes', requireUser, (req, res) => out(res, requestChanges(req.params.id, req.body?.nota, req.user.email)));
-app.post('/api/content/:id/schedule', requireUser, requireAdmin, async (req, res) => out(res, await scheduleItem(req.params.id, req.user.email)));
+app.post('/api/content/:id/schedule', requireUser, requireAdmin, async (req, res) => out(res, await scheduleItem(req.params.id, req.user.email, { agora: req.body?.modo === 'agora', data: req.body?.data })));
 app.post('/api/content/:id/cancel', requireUser, requireAdmin, (req, res) => out(res, cancelItem(req.params.id, req.user.email)));
 app.delete('/api/content/:id', requireUser, requireAdmin, (req, res) => out(res, deleteItem(req.params.id, req.user.email)));
 app.post('/api/content/redistribuir', requireUser, requireAdmin, (req, res) => out(res, redistribuirDatas({ cliente: req.body?.cliente }, req.user.email)));
@@ -457,11 +457,16 @@ app.put('/api/clients/:id', requireUser, requireAdmin, (req, res) => {
   }
   store.saveClientes();
   store.log({ type: 'cliente_atualizado', id: c.id, by: req.user.email });
+  if (b.contas) reagendarConectados(c.id).catch(() => {});
   res.json({ ...clientView(c), marca: c.marca });
 });
 // Chaves de acesso por cliente (tokens de API). Só administradores; o valor dos segredos nunca volta para o navegador.
 app.get('/api/clients/:id/chaves', requireUser, requireAdmin, (req, res) => out(res, verChaves(req.params.id)));
-app.put('/api/clients/:id/chaves', requireUser, requireAdmin, (req, res) => out(res, salvarChaves(req.params.id, { definir: req.body?.definir, remover: Array.isArray(req.body?.remover) ? req.body.remover : [] }, req.user.email)));
+app.put('/api/clients/:id/chaves', requireUser, requireAdmin, (req, res) => {
+  const r = salvarChaves(req.params.id, { definir: req.body?.definir, remover: Array.isArray(req.body?.remover) ? req.body.remover : [] }, req.user.email);
+  if (!r.error) reagendarConectados(getCliente(req.params.id)?.id).catch(() => {});
+  out(res, r);
+});
 // Testa o token da Meta do cliente (ou o do Render, se ele não tiver um próprio) sem publicar nada.
 app.post('/api/clients/:id/chaves/testar', requireUser, requireAdmin, async (req, res) => {
   const c = getCliente(req.params.id); if (!c) return res.status(404).json({ error: 'Cliente não encontrado.' });
@@ -483,6 +488,7 @@ app.put('/api/clients/:id/pagina', requireUser, requireAdmin, (req, res) => {
   c.contas = { ...(c.contas || {}), fb_page_id: pid, fb_page_nome: pid ? String(b.fb_page_nome || '').slice(0, 120) : '', ig_user_id: ig, ig_usuario: ig ? String(b.ig_usuario || '').replace(/[^\w.]/g, '').slice(0, 60) : '' };
   store.saveClientes();
   store.log({ type: 'cliente_pagina', id: c.id, fb_page_id: pid, ig_user_id: ig, by: req.user.email });
+  reagendarConectados(c.id).catch(() => {}); // posts aprovados antes da conexão saem do "sem integração"
   res.json(clientView(c));
 });
 // Fontes de pauta (links de Google Docs/Sheets)

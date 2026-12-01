@@ -1634,7 +1634,7 @@ function fillFormatSelect(sel, placeholder) {
 }
 async function loadCatalogo() { try { CAT = await api('/api/formatos'); fillFormatSelect($('#fmtSel')); fillFormatSelect($('#reqFormato'), 'Formato da peça…'); } catch {} }
 const dia = (iso) => iso ? new Date(iso).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'America/Recife' }).replace('.', '') : 'sem data';
-const CH_TAG = { agendado: 'ok', publicado: 'ok', na_fila: 'ok', simulado: 'warn', sem_integracao: 'warn', erro: 'bad' };
+const CH_TAG = { agendado: 'ok', publicado: 'ok', na_fila: 'ok', simulado: 'warn', sem_integracao: 'warn', data_passou: 'warn', erro: 'bad' };
 let STATUS_TXT = {};
 let editing = null;
 const toLocalInput = (iso) => { if (!iso) return ''; const d = new Date(Date.parse(iso) - 3 * 3600e3); return d.toISOString().slice(0, 16); }; // Recife = UTC-3
@@ -1872,7 +1872,11 @@ function itemCard(it, full, color) {
     if (emVideo) btn('🎬 Registrar vídeo', async () => { const u = await ask('Registrar vídeo', 'Link público (https) do vídeo exportado (MP4/MOV).'); if (u) await post('video', { video_url: u.trim() }); }, 'big');
     if (emArte || emVideo || it.status === 'aguardando_aprovacao') btn('Editar', async () => { $('#viewClose').click(); openItem(it); }, 'no');
     if (emArte || emVideo || it.status === 'aguardando_aprovacao') btn('Pedir ajuste', async () => { const n = await ask('Pedir ajuste', 'O que o time deve ajustar neste criativo? (ex.: trocar a foto, título menor, cor do destaque)'); if (n) await post('changes', { nota: n }); }, 'no');
-    if (admin && ['aprovado', 'erro'].includes(it.status)) btn('Tentar agendar de novo', () => post('schedule'), 'no');
+    const vencido = it.data_publicacao && Date.parse(it.data_publicacao) < Date.now();
+    if (admin && ['aprovado', 'erro'].includes(it.status) && vencido) {
+      btn('🚀 Publicar agora', async () => { if (confirm(`Publicar "${it.titulo}" agora em ${it.canais.join(', ')}?`)) { await post('schedule', { modo: 'agora' }); toast('Enviado para publicação.', 'ok'); } }, 'big');
+      btn('📅 Nova data', async () => { const v = await ask('Nova data de publicação', 'Data e hora (horário de Recife), ex.: 2026-12-05 18:00', { value: '', multiline: false }); if (v) { await post('schedule', { data: v.trim().replace(' ', 'T') }); toast('Reagendado.', 'ok'); } }, 'no');
+    } else if (admin && ['aprovado', 'erro'].includes(it.status)) btn('Tentar agendar de novo', () => post('schedule'), 'no');
     if (admin && !['aprovado', 'agendado', 'publicado'].includes(it.status)) btn('Excluir', async () => { if (confirm('Excluir esta pauta definitivamente? Não dá para desfazer.')) { await api('/api/content/' + it.id, { method: 'DELETE' }); $('#viewClose').click(); toast('Pauta excluída.', 'ok'); } }, 'no');
     if (admin && !['publicado', 'cancelado'].includes(it.status)) btn('Cancelar', async () => { if (confirm('Cancelar este conteúdo?')) { await post('cancel'); $('#viewClose').click(); } }, 'no');
   } else if (emArte && !it.arte_url) { const m = mk('span', 'Aguardando a arte do Luiz', 'meta'); row.appendChild(m); }

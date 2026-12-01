@@ -363,6 +363,19 @@ export async function scheduleItem(id, by = 'mariana', opts = {}) {
   if (!['aprovado', 'agendado', 'erro'].includes(it.status) || !it.approvedAt) {
     return { error: 'Mariana só agenda conteúdo aprovado por um humano.' };
   }
+  // Nova data escolhida pela administradora (post aprovado cuja data passou ou mudou de planos).
+  if (opts.data) {
+    const d = parseWhen(opts.data);
+    if (!d) return { error: 'Data inválida.' };
+    if (d.getTime() < Date.now() + 60e3) return { error: 'A nova data precisa ser no futuro.' };
+    it.data_publicacao = d.toISOString();
+    for (const [k, v] of Object.entries(it.canais_status || {})) if (['sem_integracao', 'data_passou', 'erro', 'simulado'].includes(v?.status)) delete it.canais_status[k];
+  }
+  // Nunca publica de surpresa: com a data vencida, só sai com "Publicar agora" ou com uma nova data.
+  if (!opts.agora && it.data_publicacao && Date.parse(it.data_publicacao) < Date.now() - 60e3 && it.canais.some((c) => !['agendado', 'na_fila', 'publicado'].includes(it.canais_status?.[c]?.status))) {
+    return { error: 'A data deste post já passou. Use "Publicar agora" ou escolha uma nova data.' };
+  }
+  if (opts.agora) for (const [k, v] of Object.entries(it.canais_status || {})) if (['sem_integracao', 'data_passou', 'erro', 'simulado'].includes(v?.status)) delete it.canais_status[k];
   const when = new Date(it.data_publicacao);
   it.canais_status ||= {};
   for (const canal of it.canais) {
@@ -414,8 +427,33 @@ export function cronograma(cliente) {
     .sort((a, b) => String(a.data_publicacao).localeCompare(String(b.data_publicacao)));
 }
 
+// Posts aprovados quando a rede ainda não estava conectada ficavam "sem integração" para sempre.
+// Quando a conta do cliente passa a estar conectada: data futura → reagenda sozinho; data vencida → avisa (nunca publica de surpresa).
+export async function reagendarConectados(clienteId) {
+  const t = Date.now(); const feitos = [];
+  for (const it of store.content()) {
+    if (it.status !== 'aprovado' || !it.approvedAt || (clienteId && it.cliente_id !== clienteId)) continue;
+    const pend = it.canais.filter((c) => it.canais_status?.[c]?.status === 'sem_integracao' && adapters[c]?.configured(it));
+    if (!pend.length) continue;
+    if (it.data_publicacao && Date.parse(it.data_publicacao) > t + 2 * 60e3) {
+      for (const c of pend) delete it.canais_status[c];
+      hist(it, 'mariana', `Conta conectada: reagendando ${pend.join(', ')}.`);
+      await scheduleItem(it.id, 'mariana');
+      feitos.push({ id: it.id, canais: pend, acao: 'reagendado' });
+    } else {
+      for (const c of pend) it.canais_status[c] = { status: 'data_passou', detalhe: 'Conta conectada, mas a data deste post já passou. Use "Publicar agora" ou escolha uma nova data.' };
+      hist(it, 'mariana', `Conta conectada para ${pend.join(', ')}, mas a data já passou: aguardando decisão.`);
+      store.saveContent();
+      feitos.push({ id: it.id, canais: pend, acao: 'data_passou' });
+    }
+  }
+  if (feitos.length) store.log({ type: 'reagendar_conectados', cliente: clienteId || 'todos', itens: feitos });
+  return feitos;
+}
+
 // Agendador: roda a cada minuto, publica o que está "na fila" e vencido; marca como publicados os agendados na rede.
 export async function tick() {
+  try { await reagendarConectados(); } catch (e) { store.log({ type: 'reagendar_conectados_erro', erro: String(e.message).slice(0, 200) }); }
   const t = Date.now();
   for (const it of store.content()) {
     if (it.status !== 'agendado' || !it.data_publicacao || Date.parse(it.data_publicacao) > t) continue;
