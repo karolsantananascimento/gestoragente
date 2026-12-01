@@ -1,0 +1,72 @@
+{
+  "color": {
+    "brand": {
+      "neon": "#B4FF00",
+      "black": "#050505",
+      "white": "#F5F5F5",
+      "metal": "#96989A"
+    },
+    "ui": {
+      "lime": "#B6FF45",
+      "lime2": "#C8FF6B",
+      "graphite": "#17191D",
+      "graphite2": "#1E2127",
+      "graphite3": "#262A31",
+      "line": "#2E333B",
+      "gray": "#777E8B",
+      "text2": "#A8AEBA",
+      "white": "#FFFFFF"
+    },
+    "light": {
+      "bg": "#F3F4F6",
+      "line": "#E2E5EA",
+      "text2": "#4B515C",
+      "green": "#4B7A00"
+    },
+    "state": {
+      "success": "#B6FF45",
+      "error": "#FF6B6B",
+      "errorLight": "#FF8A8A",
+      "warning": "#FFC24B"
+    }
+  },
+  "font": {
+    "family": "'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif",
+    "weight": {
+      "regular": 400,
+      "medium": 500,
+      "semibold": 600,
+      "bold": 700,
+      "extrabold": 800
+    }
+  },
+  "space": {
+    "1": "4px",
+    "2": "8px",
+    "3": "12px",
+    "4": "16px",
+    "5": "24px",
+    "6": "32px",
+    "7": "48px",
+    "8": "64px",
+    "9": "96px"
+  },
+  "radius": {
+    "sm": "10px",
+    "md": "12px",
+    "lg": "16px",
+    "xl": "20px",
+    "pill": "99px"
+  },
+  "shadow": {
+    "raised": "0 30px 80px rgba(0,0,0,.4)",
+    "glow": "0 0 60px rgba(182,255,69,.1)",
+    "focus": "0 0 0 4px rgba(182,255,69,.18)"
+  },
+  "breakpoint": {
+    "sm": "480px",
+    "md": "768px",
+    "lg": "1024px",
+    "xl": "1280px"
+  }
+}

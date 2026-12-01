@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MidIAut · Brand Kit</title>
+<link rel="icon" href="logos/midiaut-favicon-64.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root { --neon:#B4FF00; --preto:#050505; --branco:#F5F5F5; --metal:#96989A; --lima:#B6FF45; --lima2:#C8FF6B; --grafite:#17191D; --g2:#1E2127; --g3:#262A31; --linha:#2E333B; --cinza:#777E8B; --t2:#A8AEBA; --erro:#FF6B6B; --raio:16px; }
+* { box-sizing:border-box; } html { scroll-behavior:smooth; }
+body { margin:0; background:var(--preto); color:var(--branco); font:16px/1.6 Manrope, system-ui, sans-serif; }
+a { color:var(--lima); }
+.app { display:grid; grid-template-columns:260px 1fr; min-height:100vh; }
+nav { position:sticky; top:0; height:100vh; overflow:auto; background:var(--grafite); border-right:1px solid var(--linha); padding:28px 20px; }
+nav img { width:150px; display:block; margin-bottom:28px; }
+nav a { display:block; color:var(--t2); text-decoration:none; padding:8px 12px; border-radius:10px; font-weight:600; font-size:14px; }
+nav a:hover { background:var(--g3); color:var(--branco); }
+nav .sub { font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--cinza); margin:18px 12px 6px; font-weight:700; }
+main { padding:48px clamp(20px,5vw,72px) 96px; max-width:1200px; }
+section { padding:56px 0; border-bottom:1px solid var(--linha); }
+h1 { font-size:clamp(40px,6vw,72px); line-height:1.02; letter-spacing:-.02em; font-weight:800; margin:0 0 16px; }
+h2 { font-size:clamp(28px,4vw,40px); letter-spacing:-.01em; font-weight:800; margin:0 0 8px; }
+h3 { font-size:18px; font-weight:700; margin:28px 0 12px; }
+.lead { color:var(--t2); font-size:18px; max-width:760px; }
+.tag { display:inline-block; font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; padding:3px 10px; border-radius:99px; border:1px solid var(--linha); color:var(--t2); }
+.tag.orig { color:var(--preto); background:var(--lima); border-color:var(--lima); } .tag.ext { color:var(--lima); border-color:var(--lima); } .tag.der { color:#FFC24B; border-color:#FFC24B; }
+.grid { display:grid; gap:16px; } .g2 { grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); } .g3 { grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); } .g4 { grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); }
+.card { background:linear-gradient(180deg, rgba(182,255,69,.07), var(--g2) 40%); border:1px solid var(--linha); border-radius:var(--raio); padding:20px; }
+.logo-box { border-radius:var(--raio); border:1px solid var(--linha); aspect-ratio:4/3; display:grid; place-items:center; padding:24px; }
+.logo-box img { max-width:100%; max-height:100%; }
+.logo-box.claro { background:#F3F4F6; } .logo-box.escuro { background:var(--preto); } .logo-box.xadrez { background:conic-gradient(#2E333B 25%, #1E2127 0 50%, #2E333B 0 75%, #1E2127 0) 0 0/24px 24px; }
+.meta { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px; font-size:13px; color:var(--t2); }
+.sw { border-radius:var(--raio); overflow:hidden; border:1px solid var(--linha); background:var(--g2); }
+.sw .c { height:110px; } .sw .i { padding:12px 14px; font-size:13px; color:var(--t2); }
+.sw b { color:var(--branco); display:block; font-size:15px; }
+button.copy { all:unset; cursor:pointer; font-weight:800; color:var(--lima); font-size:13px; } button.copy:focus-visible { box-shadow:0 0 0 4px rgba(182,255,69,.18); border-radius:6px; }
+.type-row { display:grid; grid-template-columns:140px 1fr; gap:16px; align-items:baseline; padding:14px 0; border-bottom:1px solid var(--linha); }
+.type-row small { color:var(--cinza); font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
+/* componentes */
+.btn { display:inline-flex; align-items:center; gap:8px; font:800 15px/1.2 Manrope; border-radius:99px; padding:14px 22px; border:1px solid transparent; cursor:pointer; }
+.btn.p { background:var(--lima); color:var(--grafite); } .btn.p:hover { background:var(--lima2); } .btn.p:focus-visible { outline:none; box-shadow:0 0 0 4px rgba(182,255,69,.18); }
+.btn.s { background:transparent; color:#fff; border-color:var(--linha); } .btn.s:hover { background:var(--g3); }
+.btn[disabled] { opacity:.4; cursor:not-allowed; }
+.field { display:flex; flex-direction:column; gap:6px; font-weight:600; font-size:14px; color:var(--t2); }
+.field input, .field select, .field textarea { font:500 15px Manrope; color:#fff; background:var(--g2); border:1px solid var(--linha); border-radius:12px; padding:12px 14px; outline:none; }
+.field input:focus, .field textarea:focus { border-color:var(--lima); box-shadow:0 0 0 4px rgba(182,255,69,.18); }
+.badge { font:700 12px Manrope; padding:4px 10px; border-radius:99px; } .b-on { background:rgba(182,255,69,.14); color:var(--lima); } .b-off { background:var(--g3); color:var(--t2); } .b-err { background:rgba(255,107,107,.14); color:var(--erro); }
+.kpi small { color:var(--t2); font-weight:600; font-size:13px; } .kpi b { display:block; font-size:30px; font-weight:800; letter-spacing:-.01em; font-variant-numeric:tabular-nums; }
+.spark { display:block; width:100%; height:44px; margin:8px 0 6px; }
+/* anúncios */
+.ad { aspect-ratio:4/5; border-radius:14px; overflow:hidden; position:relative; background:var(--preto); border:1px solid var(--linha); padding:7% 7% 6%; display:flex; flex-direction:column; }
+.ad .diag { position:absolute; right:-8%; top:6%; width:46%; opacity:.9; }
+.ad .lbl { font:700 10px Manrope; letter-spacing:.12em; color:var(--metal); text-transform:uppercase; }
+.ad h4 { font:800 clamp(20px,2.6vw,30px)/1.05 Manrope; letter-spacing:-.02em; margin:auto 0 10px; position:relative; }
+.ad h4 em { font-style:normal; color:var(--neon); }
+.ad p { font:500 12px/1.45 Manrope; color:var(--metal); margin:0 0 14px; position:relative; }
+.ad .ui { background:var(--g2); border:1px solid var(--linha); border-radius:10px; padding:10px; font:600 10px Manrope; color:var(--t2); position:relative; margin-bottom:12px; }
+.ad .ui .bar { height:6px; border-radius:6px; background:var(--g3); margin-top:6px; overflow:hidden; } .ad .ui .bar i { display:block; height:100%; background:var(--lima); }
+.ad .foot { display:flex; justify-content:space-between; align-items:center; position:relative; }
+.ad .cta { font:800 11px Manrope; background:var(--neon); color:var(--preto); padding:7px 12px; border-radius:99px; }
+.ad .foot img { width:34px; }
+.ad .nota { position:absolute; left:7%; bottom:2%; font:500 8px Manrope; color:var(--cinza); }
+/* usos */
+.uso { position:relative; } .uso .x { position:absolute; top:10px; right:10px; background:var(--erro); color:#fff; font:800 11px Manrope; padding:3px 8px; border-radius:99px; } .uso .v { position:absolute; top:10px; right:10px; background:var(--lima); color:var(--preto); font:800 11px Manrope; padding:3px 8px; border-radius:99px; }
+.mood { display:grid; grid-template-columns:repeat(4,1fr); grid-auto-rows:140px; gap:12px; }
+.mood > div { border-radius:var(--raio); border:1px solid var(--linha); overflow:hidden; background:var(--g2); display:grid; place-items:center; color:var(--t2); font-weight:700; font-size:13px; text-align:center; padding:12px; }
+.m-grid { background-image:linear-gradient(var(--linha) 1px, transparent 1px), linear-gradient(90deg, var(--linha) 1px, transparent 1px) !important; background-size:28px 28px !important; }
+.m-metal { background:linear-gradient(135deg,#d9dadb,#96989A 45%,#5d5f61) !important; color:#111 !important; }
+pre { background:var(--grafite); border:1px solid var(--linha); border-radius:var(--raio); padding:18px; overflow:auto; font-size:12px; color:var(--t2); }
+.toast { position:fixed; bottom:20px; right:20px; background:var(--lima); color:var(--grafite); font-weight:800; padding:10px 16px; border-radius:99px; opacity:0; transition:.2s; }
+.toast.on { opacity:1; }
+.menu-btn { display:none; }
+@page { size:A4; margin:12mm; }
+@media print { body { -webkit-print-color-adjust:exact; print-color-adjust:exact; } .app { display:block; } nav, .menu-btn, .toast, button.copy { display:none !important; } main { padding:0; max-width:none; } section { padding:28px 0; break-inside:auto; } .card, .sw, .ad, .logo-box, .type-row { break-inside:avoid; } h2 { break-after:avoid; } .g3 { grid-template-columns:repeat(3,1fr); } .g4 { grid-template-columns:repeat(4,1fr); } .g2 { grid-template-columns:repeat(2,1fr); } }
+@media (max-width:900px) { .app { grid-template-columns:1fr; } nav { position:fixed; inset:0 auto 0 0; width:260px; transform:translateX(-100%); transition:.2s; z-index:10; } nav.open { transform:none; } .menu-btn { display:inline-flex; position:fixed; top:14px; right:14px; z-index:11; } .mood { grid-template-columns:repeat(2,1fr); } .type-row { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<button class="btn s menu-btn" onclick="document.querySelector('nav').classList.toggle('open')" aria-label="Abrir menu">Menu</button>
+<div class="app">
+<nav aria-label="Seções do manual">
+  <img src="logos/midiaut-logo-principal-transparente.png" alt="MidIAut">
+  <div class="sub">Marca</div>
+  <a href="#marca">Apresentação</a><a href="#logo">Logotipo</a><a href="#cores">Cores</a><a href="#tipo">Tipografia</a>
+  <div class="sub">Sistema</div>
+  <a href="#componentes">Componentes</a><a href="#templates">Templates e anúncios</a><a href="#usos">Usos corretos e incorretos</a>
+  <div class="sub">Comunicação</div>
+  <a href="#voz">Tom de voz</a><a href="#mood">Moodboard</a><a href="#tokens">Design tokens</a><a href="#status">Origem e pendências</a>
+</nav>
+<main>
+<section id="marca">
+  <span class="tag">Brand Kit · v1 · 01/12/2026</span>
+  <h1>Inteligência para criar.<br><span style="color:var(--neon)">Controle para anunciar.</span></h1>
+  <p class="lead">A MidIAut é um SaaS de gestão e automação de tráfego pago com inteligência artificial. Transforma briefings em linguagem natural em campanhas para Google Ads e Meta Ads. A IA prepara; você revisa, cria pausada e decide quando ativar.</p>
+  <div class="grid g3" style="margin-top:24px">
+    <div class="card"><h3 style="margin-top:0">Atributos</h3><p class="lead" style="font-size:15px">Inteligência · Performance · Automação · Agilidade · Precisão · Tecnologia · Autonomia · Segurança · Simplicidade operacional</p></div>
+    <div class="card"><h3 style="margin-top:0">Público</h3><p class="lead" style="font-size:15px">Gestores de tráfego, agências, departamentos de marketing, PMEs e negócios locais, e-commerces, empreendedores e autônomos.</p></div>
+    <div class="card"><h3 style="margin-top:0">Princípio</h3><p class="lead" style="font-size:15px">A IA automatiza etapas operacionais. As campanhas são criadas pausadas e a ativação é sempre de quem anuncia.</p></div>
+  </div>
+</section>
+
+<section id="logo">
+  <h2>Logotipo</h2><p class="lead">Use sempre o arquivo original. Só existe versão raster; as versões <span class="tag der">derivada</span> foram geradas a partir dela e dependem do vetor oficial.</p>
+  <div class="grid g3" style="margin-top:20px">
+    <div><div class="logo-box escuro"><img src="logos/midiaut-logo-principal-fundo-preto.png" alt="Logo principal"></div><div class="meta"><span>Principal (vertical) <span class="tag orig">original</span></span><a href="logos/midiaut-logo-principal-fundo-preto.png" download>Baixar</a></div></div>
+    <div><div class="logo-box xadrez"><img src="logos/midiaut-logo-principal-transparente.png" alt="Logo transparente"></div><div class="meta"><span>Fundo transparente</span><a href="logos/midiaut-logo-principal-transparente.png" download>Baixar</a></div></div>
+    <div><div class="logo-box escuro"><img src="logos/midiaut-logo-horizontal-DERIVADA.png" alt="Logo horizontal"></div><div class="meta"><span>Horizontal <span class="tag der">derivada</span></span><a href="logos/midiaut-logo-horizontal-DERIVADA.png" download>Baixar</a></div></div>
+    <div><div class="logo-box xadrez"><img src="logos/midiaut-simbolo-transparente.png" alt="Símbolo"></div><div class="meta"><span>Símbolo isolado</span><a href="logos/midiaut-simbolo-transparente.png" download>Baixar</a></div></div>
+    <div><div class="logo-box escuro"><img src="logos/midiaut-logo-monocromatica-branca-DERIVADA.png" alt="Monocromática branca"></div><div class="meta"><span>Mono branca <span class="tag der">derivada</span></span><a href="logos/midiaut-logo-monocromatica-branca-DERIVADA.png" download>Baixar</a></div></div>
+    <div><div class="logo-box claro"><img src="logos/midiaut-logo-monocromatica-preta-DERIVADA.png" alt="Monocromática preta"></div><div class="meta"><span>Mono preta / fundo claro <span class="tag der">derivada</span></span><a href="logos/midiaut-logo-monocromatica-preta-DERIVADA.png" download>Baixar</a></div></div>
+    <div><div class="logo-box escuro"><img src="logos/midiaut-avatar-1080.png" alt="Avatar" style="border-radius:50%;max-height:90%"></div><div class="meta"><span>Avatar 1080</span><a href="logos/midiaut-avatar-1080.png" download>Baixar</a></div></div>
+    <div><div class="logo-box escuro"><img src="logos/midiaut-icone-app-1024.png" alt="Ícone de app" style="border-radius:22%;max-height:80%"></div><div class="meta"><span>Ícone de app 1024</span><a href="logos/midiaut-icone-app-1024.png" download>Baixar</a></div></div>
+    <div><div class="logo-box escuro"><img src="logos/midiaut-favicon-64.png" alt="Favicon" style="width:64px;image-rendering:pixelated"></div><div class="meta"><span>Favicon 64</span><a href="logos/midiaut-favicon-64.png" download>Baixar</a></div></div>
+  </div>
+  <h3>Regras</h3>
+  <p class="lead" style="font-size:15px">Área de proteção: a altura do círculo verde em todos os lados. Tamanho mínimo: 120 px (completo) e 32 px (símbolo). Não alterar geometria, inclinação, proporção, espaçamento, cores ou tipografia.</p>
+</section>
+
+<section id="cores">
+  <h2>Cores</h2><p class="lead">O verde é ponto focal: até ~10% da área. Fundo escuro em 70–80%. Clique para copiar o HEX.</p>
+  <h3>Marca <span class="tag orig">folha de cores oficial</span></h3>
+  <div class="grid g4" id="sw-marca"></div>
+  <h3>Interface <span class="tag">extraído do CSS de midiaut.space</span></h3>
+  <div class="grid g4" id="sw-ui"></div>
+  <h3>Contraste WCAG</h3>
+  <div class="grid g4">
+    <div class="card" style="background:#050505"><b style="color:#B4FF00;font-size:22px">Aa</b><div class="meta"><span>Verde / preto</span><span>16,7 · AAA</span></div></div>
+    <div class="card" style="background:#050505"><b style="color:#F5F5F5;font-size:22px">Aa</b><div class="meta"><span>Branco / preto</span><span>18,7 · AAA</span></div></div>
+    <div class="card" style="background:#F3F4F6"><b style="color:#4B7A00;font-size:22px">Aa</b><div class="meta" style="color:#4B515C"><span>Verde escuro / claro</span><span>4,7 · AA</span></div></div>
+    <div class="card uso" style="background:#F5F5F5"><span class="x">Proibido</span><b style="color:#B4FF00;font-size:22px">Aa</b><div class="meta" style="color:#4B515C"><span>Verde / branco</span><span>1,1</span></div></div>
+  </div>
+  <p class="lead" style="font-size:14px;margin-top:16px"><span class="tag der">validar</span> Coexistem o verde #B4FF00 (logo e comunicação) e #B6FF45 (interface), e os pretos #050505 (folha), #000000 (logo) e #17191D (site).</p>
+</section>
+
+<section id="tipo">
+  <h2>Tipografia · Manrope</h2><p class="lead">Fonte oficial do site, variável de 200 a 800. A fonte do wordmark não foi identificada: não recrie o logo com fonte parecida.</p>
+  <div style="font-size:clamp(56px,9vw,120px);font-weight:800;letter-spacing:-.03em;line-height:1">Aa Bb <span style="color:var(--neon)">IA</span> 123</div>
+  <div class="type-row"><small>H1 · 800</small><div style="font:800 56px/1.05 Manrope;letter-spacing:-.02em">Do briefing à campanha.</div></div>
+  <div class="type-row"><small>H2 · 800</small><div style="font:800 40px/1.1 Manrope">Menos operação. Mais estratégia.</div></div>
+  <div class="type-row"><small>H3 · 700</small><div style="font:700 26px/1.2 Manrope">Campanhas criadas pausadas</div></div>
+  <div class="type-row"><small>Corpo · 400</small><div style="font:400 16px/1.6 Manrope;color:var(--t2)">Você descreve o que deseja anunciar e recebe um rascunho estruturado, pronto para revisar.</div></div>
+  <div class="type-row"><small>Rótulo · 700</small><div style="font:700 13px Manrope;letter-spacing:.1em;text-transform:uppercase;color:var(--metal)">Tráfego pago com IA</div></div>
+  <div class="type-row"><small>KPI · 800</small><div style="font:800 44px Manrope;font-variant-numeric:tabular-nums">R$ 1.240<span style="font-size:14px;color:var(--cinza);font-weight:600"> dados de exemplo</span></div></div>
+</section>
+
+<section id="componentes">
+  <h2>Componentes</h2><p class="lead">Extraídos do site e padronizados. Estados: padrão, hover, foco (Tab), desativado.</p>
+  <div class="grid g2" style="margin-top:20px">
+    <div class="card"><h3 style="margin-top:0">Botões</h3><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn p">Teste grátis por 7 dias</button><button class="btn s">Ver como funciona</button><button class="btn p" disabled>Desativado</button></div></div>
+    <div class="card"><h3 style="margin-top:0">Badges de status</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><span class="badge b-on">Ativa</span><span class="badge b-off">Pausada</span><span class="badge b-err">Erro na conta</span></div></div>
+    <div class="card"><h3 style="margin-top:0">Briefing por IA</h3><label class="field">Descreva o que deseja anunciar<textarea rows="3">Campanha de captação de leads para clínica odontológica, R$ 60 por dia, público local.</textarea></label><div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px"><span class="badge b-on">Rascunho pronto para revisar</span><button class="btn p">Gerar rascunho</button></div></div>
+    <div class="card"><h3 style="margin-top:0">Campos</h3><div class="grid" style="gap:12px"><label class="field">Objetivo<select><option>Leads</option><option>Tráfego</option><option>Vendas</option></select></label><label class="field">Orçamento diário<input value="R$ 60,00"></label><label style="display:flex;gap:8px;align-items:center;color:var(--t2);font-weight:600;font-size:14px"><input type="checkbox" checked style="accent-color:#B6FF45;width:18px;height:18px"> Criar pausada</label></div></div>
+    <div class="card kpi"><small>Investimento · 7 dias</small><b>R$ 1.240</b><svg class="spark" viewBox="0 0 200 44" preserveAspectRatio="none"><polyline fill="none" stroke="#B6FF45" stroke-width="3" points="0,38 30,32 60,34 90,22 120,26 150,12 200,6"/></svg><small style="color:var(--cinza)">Dados de exemplo</small></div>
+    <div class="card"><h3 style="margin-top:0">Card de campanha</h3><div style="display:flex;justify-content:space-between;align-items:center"><b>Clínica · Leads</b><span class="badge b-off">Pausada</span></div><p style="color:var(--t2);font-size:14px;margin:6px 0 12px">Meta Ads · R$ 60/dia · Recife</p><div style="display:flex;gap:8px"><button class="btn p" style="padding:10px 16px">Ativar</button><button class="btn s" style="padding:10px 16px">Editar</button></div></div>
+  </div>
+</section>
+
+<section id="templates">
+  <h2>Templates e anúncios</h2><p class="lead">Cinco linhas criativas para Meta Ads e Display, no formato 1080×1350. Números aparecem só como “dados de exemplo”.</p>
+  <div class="grid g3" style="margin-top:20px" id="ads"></div>
+  <h3>Formatos</h3><p class="lead" style="font-size:15px">Feed 1080×1350 · Quadrado 1080×1080 · Stories/Reels 1080×1920 (topo 250 px e base 340 px livres) · LinkedIn 1200×627 · Capa LinkedIn 1128×191 · YouTube 1280×720 · Avatar 1080×1080. Margem de 72 px em 1080.</p>
+</section>
+
+<section id="usos">
+  <h2>Usos corretos e incorretos</h2>
+  <div class="grid g4" style="margin-top:20px">
+    <div class="logo-box escuro uso"><span class="v">Correto</span><img src="logos/midiaut-logo-principal-transparente.png" alt=""></div>
+    <div class="logo-box escuro uso"><span class="x">Distorcer</span><img src="logos/midiaut-logo-principal-transparente.png" alt="" style="transform:scaleX(1.5)"></div>
+    <div class="logo-box escuro uso"><span class="x">Girar</span><img src="logos/midiaut-logo-principal-transparente.png" alt="" style="transform:rotate(-15deg)"></div>
+    <div class="logo-box escuro uso"><span class="x">Recolorir</span><img src="logos/midiaut-logo-principal-transparente.png" alt="" style="filter:hue-rotate(160deg)"></div>
+    <div class="logo-box escuro uso"><span class="x">Sombra ou brilho</span><img src="logos/midiaut-logo-principal-transparente.png" alt="" style="filter:drop-shadow(0 0 18px #B4FF00)"></div>
+    <div class="logo-box claro uso"><span class="x">Colorido em fundo claro</span><img src="logos/midiaut-logo-principal-transparente.png" alt=""></div>
+    <div class="logo-box uso" style="background:linear-gradient(135deg,#5b2bd6,#1b6bff)"><span class="x">Gradiente roxo/azul</span><img src="logos/midiaut-logo-principal-transparente.png" alt=""></div>
+    <div class="logo-box escuro uso"><span class="x">Fonte parecida</span><div style="font:800 40px Arial">Mid<span style="color:#B4FF00">IA</span>ut</div></div>
+  </div>
+</section>
+
+<section id="voz">
+  <h2>Tom de voz</h2><p class="lead">Profissional, direto, inteligente, didático, confiante e objetivo. A IA prepara. Você decide.</p>
+  <div class="grid g2" style="margin-top:20px">
+    <div class="card"><h3 style="margin-top:0;color:var(--lima)">Use</h3><p style="color:var(--t2)">Inteligência para criar. Controle para anunciar. · Menos operação. Mais estratégia. · Transforme briefings em campanhas. · Campanhas criadas pausadas. Ativação com você.</p></div>
+    <div class="card"><h3 style="margin-top:0;color:var(--erro)">Nunca</h3><p style="color:var(--t2)">Resultado garantido · lucro automático · “Tráfego em piloto automático” · a IA ativa sozinha · números, depoimentos ou clientes inventados · “revolucionário”, “mágico”.</p></div>
+  </div>
+  <p class="lead" style="font-size:14px">Guia completo: <a href="tone-of-voice.md">tone-of-voice.md</a> · Agente de design: <a href="designer-agent-prompt.md">designer-agent-prompt.md</a></p>
+</section>
+
+<section id="mood">
+  <h2>Moodboard</h2><p class="lead">Dark mode premium, minimalismo tecnológico, dados e interface real. Elementos marcados como extensão não alteram o logo.</p>
+  <div class="mood" style="margin-top:20px">
+    <div style="grid-column:span 2;grid-row:span 2;background:#050505"><img src="logos/midiaut-logo-principal-transparente.png" alt="" style="max-width:70%"></div>
+    <div style="background:#B4FF00;color:#050505">#B4FF00<br>ponto focal</div>
+    <div class="m-metal">Textura metálica<br><span class="tag ext" style="border-color:#111;color:#111">extensão</span></div>
+    <div class="m-grid">Grid tecnológico<br><span class="tag ext">extensão</span></div>
+    <div><svg viewBox="0 0 200 80" style="width:90%"><polyline fill="none" stroke="#B6FF45" stroke-width="4" stroke-linecap="round" points="0,70 40,58 80,62 120,36 160,40 200,10"/></svg></div>
+    <div style="grid-column:span 2;font:800 30px/1.1 Manrope;color:#F5F5F5;letter-spacing:-.02em;text-align:left;place-items:center start;padding:24px">A IA prepara.<br><span style="color:var(--neon)">Você decide.</span></div>
+    <div><div style="display:flex;gap:8px;transform:skewX(-28deg)"><i style="width:20px;height:70px;border-radius:12px;background:#96989A"></i><i style="width:20px;height:90px;border-radius:12px;background:#F5F5F5"></i><i style="width:20px;height:110px;border-radius:12px;background:#B4FF00"></i></div></div>
+    <div class="kpi" style="place-items:center start;text-align:left"><small>Cliques · 7 dias</small><b>3.482</b><small style="color:var(--cinza)">dados de exemplo</small></div>
+  </div>
+</section>
+
+<section id="tokens">
+  <h2>Design tokens</h2><p class="lead">Arquivos: <a href="design-tokens.css">design-tokens.css</a> · <a href="design-tokens.json">design-tokens.json</a> · <a href="brand-kit.json">brand-kit.json</a></p>
+  <pre id="tok">:root {
+  --midiaut-color-brand-neon: #B4FF00;   --midiaut-color-brand-black: #050505;
+  --midiaut-color-brand-white: #F5F5F5;  --midiaut-color-brand-metal: #96989A;
+  --midiaut-color-ui-lime: #B6FF45;      --midiaut-color-ui-lime2: #C8FF6B;
+  --midiaut-color-ui-graphite: #17191D;  --midiaut-color-ui-graphite2: #1E2127;
+  --midiaut-color-ui-line: #2E333B;      --midiaut-color-ui-text2: #A8AEBA;
+  --midiaut-font-family: 'Manrope', system-ui, sans-serif;
+  --midiaut-radius-lg: 16px;             --midiaut-radius-pill: 99px;
+  --midiaut-shadow-raised: 0 30px 80px rgba(0,0,0,.4);
+  --midiaut-shadow-focus: 0 0 0 4px rgba(182,255,69,.18);
+}</pre>
+</section>
+
+<section id="status" style="border:0">
+  <h2>Origem e pendências</h2>
+  <div class="grid g3" style="margin-top:16px">
+    <div class="card"><span class="tag orig">original</span><p style="color:var(--t2)">Logo raster 1254×1254 e folha de cores (verde #B4FF00, preto #050505, branco #F5F5F5, cinza #96989A).</p></div>
+    <div class="card"><span class="tag">extraído do sistema</span><p style="color:var(--t2)">Paleta da interface, Manrope, raios, sombras, gradientes, textos de produto e planos (midiaut.space, 01/12/2026).</p></div>
+    <div class="card"><span class="tag ext">extensão proposta</span><p style="color:var(--t2)">Cor de atenção, iconografia, elementos gráficos complementares, escalas tipográficas, versões derivadas do logo, templates.</p></div>
+  </div>
+  <h3>Validar</h3>
+  <p class="lead" style="font-size:15px">Verde oficial da comunicação (#B4FF00 × #B6FF45) · preto oficial · arquivos vetoriais do logo e versões horizontal e monocromáticas · fonte do wordmark · handles das redes · capturas reais do sistema para os templates.</p>
+</section>
+</main>
+</div>
+<div class="toast" id="toast" role="status">Copiado</div>
+<script>
+const marca=[['Verde neon','#B4FF00','Ponto focal, CTA, IA'],['Preto profundo','#050505','Fundo principal'],['Branco','#F5F5F5','Títulos e textos'],['Cinza metálico','#96989A','Elementos secundários']];
+const ui=[['Lima','#B6FF45','Acento da interface'],['Lima claro','#C8FF6B','Hover, gráficos'],['Grafite','#17191D','Fundo da interface'],['Grafite 2','#1E2127','Superfícies'],['Grafite 3','#262A31','Hover, elevação'],['Linha','#2E333B','Bordas'],['Cinza','#777E8B','Texto terciário'],['Texto 2','#A8AEBA','Texto de apoio']];
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)).join(', ');
+const sw=(box,l)=>{document.getElementById(box).innerHTML=l.map(([n,h,u])=>`<div class="sw"><div class="c" style="background:${h}"></div><div class="i"><b>${n}</b>${h} · RGB ${rgb(h)}<br>${u}<br><button class="copy" data-h="${h}">Copiar HEX</button></div></div>`).join('');};
+sw('sw-marca',marca);sw('sw-ui',ui);
+document.addEventListener('click',async e=>{const b=e.target.closest('.copy');if(!b)return;try{await navigator.clipboard.writeText(b.dataset.h);}catch{}const t=document.getElementById('toast');t.textContent='Copiado '+b.dataset.h;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),1400);});
+const ads=[['01 · Automação','Crie campanhas de tráfego pago <em>com IA.</em>','Descreva o anúncio e revise um rascunho pronto para Google Ads e Meta Ads.','Teste grátis por 7 dias',72],['02 · Produtividade','Menos operação. <em>Mais estratégia.</em>','A IA estrutura objetivo, público e orçamento. Você foca no que importa.','Começar grátis',58],['03 · Agências','Escale sua operação de <em>mídia paga.</em>','Planos para atender de 3 a 5 clientes com chaves e campanhas separadas.','Conhecer planos',84],['04 · Produto','Do briefing à campanha <em>em minutos.</em>','Briefing, rascunho da IA, conferência, criação pausada e ativação com você.','Ver como funciona',64],['05 · Conversão','Sua próxima campanha começa com <em>uma ideia.</em>','Comece grátis com 1 campanha por mês, sem cartão.','Começar grátis',46]];
+document.getElementById('ads').innerHTML=ads.map(([l,h,p,c,v])=>`<div class="ad"><img class="diag" src="logos/midiaut-simbolo-transparente.png" alt=""><span class="lbl">${l}</span><h4>${h}</h4><p>${p}</p><div class="ui">Campanha · Rascunho pronto<div class="bar"><i style="width:${v}%"></i></div></div><div class="foot"><span class="cta">${c}</span><img src="logos/midiaut-simbolo-transparente.png" alt="MidIAut"></div><span class="nota">Interface ilustrativa</span></div>`).join('');
+</script>
+</body>
+</html>

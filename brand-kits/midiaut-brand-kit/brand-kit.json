@@ -1,0 +1,779 @@
+{
+  "brand_name": "MidIAut",
+  "brand_description": "SaaS de gestão e automação de tráfego pago com inteligência artificial: transforma briefings em linguagem natural em campanhas para Google Ads (Pesquisa) e Meta Ads (Facebook e Instagram). A IA prepara; a pessoa revisa, cria pausada e decide quando ativar.",
+  "website": "https://midiaut.space",
+  "positioning": "Do briefing à campanha em minutos, sem tirar o controle de quem anuncia. Menos operação, mais estratégia.",
+  "tagline": "Inteligência para criar. Controle para anunciar.",
+  "target_audience": [
+    "Gestores de tráfego pago",
+    "Agências de marketing",
+    "Departamentos de marketing",
+    "Pequenas e médias empresas e negócios locais",
+    "E-commerces",
+    "Empreendedores",
+    "Profissionais autônomos e prestadores de serviço"
+  ],
+  "brand_personality": [
+    "Inteligência",
+    "Performance",
+    "Automação",
+    "Agilidade",
+    "Precisão",
+    "Tecnologia",
+    "Autonomia",
+    "Segurança",
+    "Simplicidade operacional",
+    "Maturidade tecnológica sem parecer IA genérica"
+  ],
+  "tone_of_voice": {
+    "atributos": [
+      "Profissional",
+      "Direto",
+      "Inteligente",
+      "Didático",
+      "Confiante",
+      "Objetivo",
+      "Comercial sem exageros",
+      "Técnico sem ser inacessível"
+    ],
+    "principio": "A IA automatiza etapas operacionais; o usuário mantém o controle das campanhas.",
+    "nunca": [
+      "Resultado garantido",
+      "Lucro automático",
+      "Ativação autônoma de campanhas",
+      "Slogan antigo \"Tráfego em piloto automático\""
+    ]
+  },
+  "logo_assets": {
+    "status": "Só existe arquivo raster (1254×1254 px). Versões marcadas DERIVADA foram geradas a partir dele e precisam do vetor oficial para validação.",
+    "descricao": "Símbolo de três barras diagonais arredondadas (cinza metálico, branco e verde neon, com degradê metálico nas duas primeiras) em composição ascendente, com círculo verde acima da terceira barra; wordmark MidIAut com IA em verde neon e demais letras em branco sobre preto.",
+    "arquivos": {
+      "principal_fundo_preto": "logos/midiaut-logo-principal-fundo-preto.png",
+      "principal_transparente": "logos/midiaut-logo-principal-transparente.png",
+      "simbolo": "logos/midiaut-simbolo-transparente.png",
+      "simbolo_fundo_preto": "logos/midiaut-simbolo-fundo-preto.png",
+      "horizontal": "logos/midiaut-logo-horizontal-DERIVADA.png",
+      "monocromatica_branca": "logos/midiaut-logo-monocromatica-branca-DERIVADA.png",
+      "monocromatica_preta_e_fundo_claro": "logos/midiaut-logo-monocromatica-preta-DERIVADA.png",
+      "favicon": "logos/midiaut-favicon-64.png",
+      "icone_app": "logos/midiaut-icone-app-1024.png",
+      "avatar": "logos/midiaut-avatar-1080.png",
+      "url_publica": "https://gestoragente.onrender.com/brand/midiaut/logo.png"
+    },
+    "area_de_protecao": "Altura do círculo verde do símbolo em todos os lados.",
+    "tamanho_minimo": {
+      "completo_px": 120,
+      "simbolo_px": 32
+    },
+    "usos_incorretos": [
+      "Alterar cores ou inverter o verde",
+      "Distorcer, inclinar ou girar",
+      "Mudar espaçamento ou proporção entre símbolo e wordmark",
+      "Aplicar sombra, contorno, brilho ou 3D",
+      "Recriar o wordmark com outra fonte",
+      "Colocar sobre fundo sem contraste ou foto poluída",
+      "Usar o verde do IA em outras letras"
+    ]
+  },
+  "color_palette": {
+    "marca": [
+      {
+        "nome": "Verde neon",
+        "hex": "#B4FF00",
+        "rgb": [
+          180,
+          255,
+          0
+        ],
+        "cmyk_aprox": [
+          29,
+          0,
+          100,
+          0
+        ],
+        "uso": "Ponto focal: palavra-chave, CTA, dado principal, letras IA do logo. Máx. ~10% da área.",
+        "origem": "folha de cores oficial + logo (medido #B4FB0A)"
+      },
+      {
+        "nome": "Preto profundo",
+        "hex": "#050505",
+        "rgb": [
+          5,
+          5,
+          5
+        ],
+        "cmyk_aprox": [
+          0,
+          0,
+          0,
+          98
+        ],
+        "uso": "Fundo principal das peças de comunicação.",
+        "origem": "folha de cores oficial (logo medido #000000)"
+      },
+      {
+        "nome": "Branco",
+        "hex": "#F5F5F5",
+        "rgb": [
+          245,
+          245,
+          245
+        ],
+        "cmyk_aprox": [
+          0,
+          0,
+          0,
+          4
+        ],
+        "uso": "Títulos e textos sobre fundo escuro.",
+        "origem": "folha de cores oficial"
+      },
+      {
+        "nome": "Cinza metálico",
+        "hex": "#96989A",
+        "rgb": [
+          150,
+          152,
+          154
+        ],
+        "cmyk_aprox": [
+          3,
+          1,
+          0,
+          40
+        ],
+        "uso": "Elementos secundários, barra cinza do símbolo, apoio.",
+        "origem": "folha de cores oficial"
+      }
+    ],
+    "interface": [
+      {
+        "nome": "Lima",
+        "hex": "#B6FF45",
+        "rgb": [
+          182,
+          255,
+          69
+        ],
+        "cmyk_aprox": [
+          29,
+          0,
+          73,
+          0
+        ],
+        "uso": "Acento da interface: botões primários, foco, gráficos.",
+        "origem": "CSS do site (--lima)"
+      },
+      {
+        "nome": "Lima claro",
+        "hex": "#C8FF6B",
+        "rgb": [
+          200,
+          255,
+          107
+        ],
+        "cmyk_aprox": [
+          22,
+          0,
+          58,
+          0
+        ],
+        "uso": "Hover do acento, segundo tom de gráficos.",
+        "origem": "CSS do site (--lima-2)"
+      },
+      {
+        "nome": "Grafite",
+        "hex": "#17191D",
+        "rgb": [
+          23,
+          25,
+          29
+        ],
+        "cmyk_aprox": [
+          21,
+          14,
+          0,
+          89
+        ],
+        "uso": "Fundo da interface e theme-color.",
+        "origem": "CSS do site (--grafite)"
+      },
+      {
+        "nome": "Grafite 2",
+        "hex": "#1E2127",
+        "rgb": [
+          30,
+          33,
+          39
+        ],
+        "cmyk_aprox": [
+          23,
+          15,
+          0,
+          85
+        ],
+        "uso": "Superfícies e cards.",
+        "origem": "CSS do site (--grafite-2)"
+      },
+      {
+        "nome": "Grafite 3",
+        "hex": "#262A31",
+        "rgb": [
+          38,
+          42,
+          49
+        ],
+        "cmyk_aprox": [
+          22,
+          14,
+          0,
+          81
+        ],
+        "uso": "Superfícies elevadas e hover.",
+        "origem": "CSS do site (--grafite-3)"
+      },
+      {
+        "nome": "Linha",
+        "hex": "#2E333B",
+        "rgb": [
+          46,
+          51,
+          59
+        ],
+        "cmyk_aprox": [
+          22,
+          14,
+          0,
+          77
+        ],
+        "uso": "Bordas e divisórias.",
+        "origem": "CSS do site (--linha)"
+      },
+      {
+        "nome": "Cinza",
+        "hex": "#777E8B",
+        "rgb": [
+          119,
+          126,
+          139
+        ],
+        "cmyk_aprox": [
+          14,
+          9,
+          0,
+          45
+        ],
+        "uso": "Texto terciário, ícones inativos.",
+        "origem": "CSS do site (--cinza)"
+      },
+      {
+        "nome": "Texto secundário",
+        "hex": "#A8AEBA",
+        "rgb": [
+          168,
+          174,
+          186
+        ],
+        "cmyk_aprox": [
+          10,
+          6,
+          0,
+          27
+        ],
+        "uso": "Texto de apoio em fundo escuro.",
+        "origem": "CSS do site (--texto-2)"
+      },
+      {
+        "nome": "Branco puro",
+        "hex": "#FFFFFF",
+        "rgb": [
+          255,
+          255,
+          255
+        ],
+        "cmyk_aprox": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "uso": "Texto principal da interface.",
+        "origem": "CSS do site (--branco)"
+      }
+    ],
+    "tema_claro": [
+      {
+        "nome": "Fundo claro",
+        "hex": "#F3F4F6",
+        "rgb": [
+          243,
+          244,
+          246
+        ],
+        "cmyk_aprox": [
+          1,
+          1,
+          0,
+          4
+        ],
+        "uso": "Tema claro: fundo.",
+        "origem": "CSS do site (--claro-2)"
+      },
+      {
+        "nome": "Linha clara",
+        "hex": "#E2E5EA",
+        "rgb": [
+          226,
+          229,
+          234
+        ],
+        "cmyk_aprox": [
+          3,
+          2,
+          0,
+          8
+        ],
+        "uso": "Tema claro: bordas.",
+        "origem": "CSS do site (--claro-linha)"
+      },
+      {
+        "nome": "Texto claro 2",
+        "hex": "#4B515C",
+        "rgb": [
+          75,
+          81,
+          92
+        ],
+        "cmyk_aprox": [
+          18,
+          12,
+          0,
+          64
+        ],
+        "uso": "Tema claro: texto de apoio.",
+        "origem": "CSS do site (--texto-claro-2)"
+      },
+      {
+        "nome": "Verde para fundo claro",
+        "hex": "#4B7A00",
+        "rgb": [
+          75,
+          122,
+          0
+        ],
+        "cmyk_aprox": [
+          39,
+          0,
+          100,
+          52
+        ],
+        "uso": "Destaque verde legível sobre fundo claro.",
+        "origem": "CSS do site"
+      }
+    ],
+    "funcionais": [
+      {
+        "nome": "Sucesso",
+        "hex": "#B6FF45",
+        "rgb": [
+          182,
+          255,
+          69
+        ],
+        "cmyk_aprox": [
+          29,
+          0,
+          73,
+          0
+        ],
+        "uso": "Confirmação, campanha ativa.",
+        "origem": "CSS do site"
+      },
+      {
+        "nome": "Erro",
+        "hex": "#FF6B6B",
+        "rgb": [
+          255,
+          107,
+          107
+        ],
+        "cmyk_aprox": [
+          0,
+          58,
+          58,
+          0
+        ],
+        "uso": "Erro e falha.",
+        "origem": "CSS do site"
+      },
+      {
+        "nome": "Erro claro",
+        "hex": "#FF8A8A",
+        "rgb": [
+          255,
+          138,
+          138
+        ],
+        "cmyk_aprox": [
+          0,
+          46,
+          46,
+          0
+        ],
+        "uso": "Texto de erro sobre fundo escuro.",
+        "origem": "CSS do site"
+      },
+      {
+        "nome": "Atenção (proposta)",
+        "hex": "#FFC24B",
+        "rgb": [
+          255,
+          194,
+          75
+        ],
+        "cmyk_aprox": [
+          0,
+          24,
+          71,
+          0
+        ],
+        "uso": "Pendências antes de criar. EXTENSÃO PROPOSTA, não está no site.",
+        "origem": "proposta"
+      }
+    ],
+    "proporcoes": {
+      "fundo_escuro": "70–80%",
+      "branco_e_cinzas": "15–20%",
+      "verde": "até 10%"
+    },
+    "combinacoes_permitidas": [
+      "Verde sobre preto/grafite",
+      "Branco sobre preto/grafite",
+      "Cinza metálico sobre preto",
+      "#4B7A00 sobre fundo claro"
+    ],
+    "combinacoes_proibidas": [
+      "Verde sobre branco (texto)",
+      "Verde sobre cinza metálico",
+      "Roxo ou azul como cor de marca",
+      "Mais de um acento além do verde"
+    ],
+    "contraste_wcag": [
+      {
+        "frente": "#B4FF00",
+        "fundo": "#050505",
+        "contraste": 16.7,
+        "wcag": "AAA"
+      },
+      {
+        "frente": "#F5F5F5",
+        "fundo": "#050505",
+        "contraste": 18.7,
+        "wcag": "AAA"
+      },
+      {
+        "frente": "#96989A",
+        "fundo": "#050505",
+        "contraste": 7,
+        "wcag": "AAA"
+      },
+      {
+        "frente": "#B6FF45",
+        "fundo": "#17191D",
+        "contraste": 14.6,
+        "wcag": "AAA"
+      },
+      {
+        "frente": "#A8AEBA",
+        "fundo": "#17191D",
+        "contraste": 7.9,
+        "wcag": "AAA"
+      },
+      {
+        "frente": "#4B7A00",
+        "fundo": "#F3F4F6",
+        "contraste": 4.7,
+        "wcag": "AA"
+      },
+      {
+        "frente": "#B4FF00",
+        "fundo": "#F5F5F5",
+        "contraste": 1.1,
+        "wcag": "reprovado"
+      },
+      {
+        "frente": "#B4FF00",
+        "fundo": "#96989A",
+        "contraste": 2.4,
+        "wcag": "reprovado"
+      }
+    ],
+    "pendente": "Validar qual verde é oficial para comunicação (#B4FF00 do logo × #B6FF45 da interface) e qual preto (#050505 × #000000 × #17191D)."
+  },
+  "typography": {
+    "oficial": "Manrope (variável 200–800), usada no site (/fonts/Manrope.woff2) e disponível no Google Fonts",
+    "wordmark": "Fonte do wordmark não identificada com segurança; não recriar o logo com fonte parecida.",
+    "pesos": {
+      "400": "texto corrido",
+      "500": "interface",
+      "600": "destaques",
+      "700": "subtítulos e rótulos",
+      "800": "títulos, números, botões"
+    },
+    "escala_web": {
+      "h1": "800 48–64px/1.05 -0.02em",
+      "h2": "800 36–44px/1.1",
+      "h3": "700 24–28px/1.2",
+      "h4": "700 20px/1.3",
+      "h5": "700 16px/1.4",
+      "h6": "700 13px/1.4 caixa alta +0.08em",
+      "corpo": "400 16px/1.6",
+      "legenda": "500 13px/1.5",
+      "botao": "800 15px/1.2",
+      "numero_kpi": "800 tabular"
+    },
+    "escala_social_1080": {
+      "titulo": "800 88–120px -0.02em",
+      "subtitulo": "600 32–40px",
+      "texto": "400 28–32px/1.4",
+      "rotulo": "700 22–24px caixa alta +0.08em"
+    }
+  },
+  "spacing": {
+    "base_px": 4,
+    "escala": [
+      4,
+      8,
+      12,
+      16,
+      24,
+      32,
+      48,
+      64,
+      96
+    ],
+    "margem_social_1080_px": 72
+  },
+  "border_radius": {
+    "sm": "10px",
+    "md": "12px",
+    "lg": "16px (--raio do site)",
+    "xl": "20px",
+    "pill": "99px",
+    "circulo": "50%"
+  },
+  "shadows": {
+    "elevada": "0 30px 80px rgba(0,0,0,.4)",
+    "modal": "0 30px 80px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.03)",
+    "brilho_verde": "0 0 60px rgba(182,255,69,.1)",
+    "foco": "0 0 0 4px rgba(182,255,69,.18)"
+  },
+  "gradients": {
+    "realce_card": "linear-gradient(180deg, rgba(182,255,69,.07), #1E2127 40%)",
+    "marca_texto": "linear-gradient(transparent 60%, #B6FF45 60%)",
+    "metalico_simbolo": "branco → cinza metálico (barras do símbolo)",
+    "proibidos": [
+      "roxo",
+      "azul",
+      "arco-íris"
+    ]
+  },
+  "iconography": {
+    "estilo": "Linha 1,75–2 px, cantos arredondados, geométricos, sem preenchimento (ex.: Lucide)",
+    "cor": "branco ou cinza; verde só no ícone ativo/destaque",
+    "status": "EXTENSÃO PROPOSTA"
+  },
+  "graphic_elements": {
+    "originais": [
+      "Inclinação diagonal do símbolo",
+      "Barras arredondadas",
+      "Círculo verde"
+    ],
+    "extensoes_propostas": [
+      "Barras diagonais como moldura ou ritmo de layout",
+      "Gráficos de crescimento e linhas de tendência",
+      "Cards de KPI flutuantes",
+      "Mockups da interface real",
+      "Grid tecnológico sutil (1px #2E333B)",
+      "Textura metálica discreta",
+      "3D minimalista (formas arredondadas)"
+    ]
+  },
+  "photography_style": "Pessoas reais trabalhando em notebook ou celular, ambientes contemporâneos, luz natural, fundo escurecido, tratamento neutro; telas sempre com a interface real ou mockup fiel e aviso \"dados de exemplo\".",
+  "illustration_style": "Evitar ilustração figurativa; usar elementos geométricos derivados do símbolo e representações de interface.",
+  "ui_components": {
+    "botao_primario": "fundo #B6FF45, texto #17191D 800 15px, raio pill, hover #C8FF6B, foco anel rgba(182,255,69,.18) 4px, disabled 40% opacidade",
+    "botao_secundario": "borda 1px #2E333B, texto #FFFFFF, hover fundo #262A31",
+    "campo": "fundo #1E2127, borda #2E333B, raio 12px, foco borda #B6FF45 + anel",
+    "card": "fundo #1E2127 com realce_card, borda #2E333B, raio 16px, sombra elevada",
+    "badge": "pill 12px 700; ativo verde, pausado cinza, erro #FF6B6B",
+    "tabela": "cabeçalho #A8AEBA 700 12px caixa alta, linhas #2E333B",
+    "grafico": [
+      "#B6FF45",
+      "#C8FF6B",
+      "#96989A",
+      "#F5F5F5",
+      "#4B7A00"
+    ],
+    "briefing_ia": "campo de texto grande com rótulo \"Descreva o que deseja anunciar\", resultado em card com pendências destacadas",
+    "status": "Extraído do site + extensões propostas; não altera funcionalidades do sistema."
+  },
+  "social_media_templates": {
+    "formatos": {
+      "feed": "1080×1350",
+      "quadrado": "1080×1080",
+      "stories_reels": "1080×1920 (topo 250px e base 340px livres)",
+      "linkedin": "1200×627",
+      "capa_linkedin": "1128×191",
+      "youtube_thumb": "1280×720",
+      "avatar": "1080×1080"
+    },
+    "tipos": [
+      "Institucional",
+      "Funcionalidade",
+      "Conversão",
+      "Educacional",
+      "Case (somente real e autorizado)",
+      "Comparação (somente dados reais)",
+      "Indicadores (dados reais ou de exemplo rotulados)",
+      "Novidade",
+      "Depoimento (somente real e autorizado)",
+      "Carrossel educativo",
+      "Capa de Reels",
+      "Stories",
+      "Anúncio",
+      "Planos (preço conferido no site)",
+      "Teste grátis"
+    ],
+    "regra_base": "Margem 72px; título Manrope 800 branco com uma palavra em verde; interface ou dado como imagem principal; logo símbolo no canto inferior ou completo no topo."
+  },
+  "advertising_templates": {
+    "linhas": [
+      {
+        "id": "01",
+        "tema": "Automação",
+        "headline": "Crie campanhas de tráfego pago com IA."
+      },
+      {
+        "id": "02",
+        "tema": "Produtividade",
+        "headline": "Menos operação. Mais estratégia."
+      },
+      {
+        "id": "03",
+        "tema": "Agências",
+        "headline": "Escale sua operação de mídia paga."
+      },
+      {
+        "id": "04",
+        "tema": "Produto",
+        "headline": "Do briefing à campanha em minutos."
+      },
+      {
+        "id": "05",
+        "tema": "Conversão",
+        "headline": "Sua próxima campanha começa com uma ideia."
+      }
+    ],
+    "formatos": [
+      "Meta 1080×1350 e 1080×1920",
+      "Google Display conforme tamanhos IAB"
+    ],
+    "regra": "Capturas reais ou mockups fiéis; nada de resultados inventados."
+  },
+  "layout_rules": [
+    "Uma ideia por peça",
+    "Espaço negativo generoso",
+    "Alinhamento à esquerda com margem 72px",
+    "Elementos diagonais na inclinação do símbolo",
+    "Verde só no ponto focal",
+    "Logo com área de proteção"
+  ],
+  "accessibility_rules": [
+    "Contraste AA mínimo (4.5:1 texto, 3:1 texto grande)",
+    "Nunca verde sobre branco",
+    "Texto mínimo 24px em peças 1080",
+    "Legendas em vídeos",
+    "Texto alternativo nas imagens"
+  ],
+  "prohibited_elements": [
+    "Robôs humanoides",
+    "Cérebros digitais",
+    "Excesso de partículas e neon",
+    "Estética gamer",
+    "Gradientes roxos/azuis",
+    "Layouts poluídos",
+    "Ilustrações infantis",
+    "Fotos corporativas genéricas",
+    "Templates amadores",
+    "Resultados, depoimentos ou percentuais inventados",
+    "Promessa de ativação automática"
+  ],
+  "approved_copy": {
+    "expressoes": [
+      "Inteligência para criar. Controle para anunciar.",
+      "Menos operação. Mais estratégia.",
+      "Tráfego pago com inteligência artificial.",
+      "Automatize sua operação.",
+      "Transforme briefings em campanhas.",
+      "A IA prepara. Você decide."
+    ],
+    "ctas": [
+      "Teste grátis por 7 dias",
+      "Começar grátis",
+      "Criar minha primeira campanha com IA",
+      "Conhecer funcionalidades",
+      "Ver como funciona"
+    ],
+    "fatos_do_site": [
+      "Campanhas criadas pausadas; a ativação exige confirmação",
+      "Limites de orçamento diário por campanha",
+      "Campanhas nas próprias contas de anúncios do cliente",
+      "Credenciais de API criptografadas",
+      "Teste de 7 dias sem cartão; plano Grátis com 1 campanha por mês",
+      "Planos Agência e Escala atendem de 3 a 5 clientes com chaves e campanhas separadas"
+    ]
+  },
+  "image_generation_rules": [
+    "Gerar só fundos, texturas metálicas, grids e objetos 3D minimalistas",
+    "Sem texto e sem logo na imagem gerada",
+    "Paleta preto/grafite com acento verde",
+    "Aplicar texto, interface e logo original por composição"
+  ],
+  "content_generation_rules": [
+    "Consultar este kit antes de qualquer peça",
+    "Usar só funcionalidades e preços confirmados no site (conferir antes de publicar)",
+    "Rotular números de exemplo",
+    "Deixar claro que a IA prepara e a pessoa decide"
+  ],
+  "quality_assurance_rules": [
+    "Logo original e sem distorção",
+    "Cores exatas do kit",
+    "Manrope nos pesos corretos",
+    "Contraste AA",
+    "Nada fora das margens",
+    "Hierarquia clara em 2 segundos",
+    "Nenhuma informação comercial inventada",
+    "Diferenciar elementos originais, extraídos do sistema e extensões propostas"
+  ],
+  "origem_dos_elementos": {
+    "originais": [
+      "Logo raster",
+      "Folha de cores (4 cores)"
+    ],
+    "extraidos_do_site": [
+      "Paleta da interface",
+      "Manrope",
+      "Raios, sombras e gradientes",
+      "Textos de produto e planos"
+    ],
+    "extensoes_propostas": [
+      "Cor de atenção",
+      "Iconografia",
+      "Elementos gráficos complementares",
+      "Versões derivadas do logo",
+      "Escalas tipográficas"
+    ]
+  },
+  "atualizado_em": "2026-12-01"
+}
