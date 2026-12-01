@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GestorAgent</title>
+<title>Gestor Agent</title>
+<link rel="icon" type="image/png" href="/brand/gestoragent/favicon.png">
+<meta name="theme-color" content="#0B0B1E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -13,6 +15,7 @@
    Base 8 px · Inter · ícones Lucide (inline)
    ========================================================= */
 :root {
+  --brand-grad:linear-gradient(90deg,#A96BF7 0%,#7A5CF0 45%,#4C7DF4 100%); --brand-ink:#0B0B1E;
   --primary:#6555ED; --primary-hover:#5545DA; --primary-soft:#F0EEFE; --primary-text:#4B3BD0;
   --bg:#F5F6FA; --surface:#FFFFFF; --surface-2:#F9FAFB; --surface-3:#F3F4F6;
   --border:#E5E7EB; --border-strong:#D1D5DB;
@@ -159,8 +162,11 @@ details.menu > summary:hover { background:var(--surface-3); }
 .app { display:flex; height:100dvh; }
 .sidebar { width:var(--sb-w); flex:none; background:var(--surface); border-right:1px solid var(--border); display:flex; flex-direction:column; transition:width .16s ease; z-index:40; }
 .sb-head { display:flex; align-items:center; gap:10px; height:var(--top-h); padding:0 12px 0 16px; border-bottom:1px solid var(--border); }
-.logo { width:28px; height:28px; border-radius:8px; background:var(--primary); color:#fff; display:grid; place-items:center; font-weight:700; font-size:14px; flex:none; }
+.logo { width:30px; height:30px; border-radius:8px; display:block; object-fit:cover; flex:none; box-shadow:0 0 0 1px rgba(17,24,39,.06); }
 .brandname { font-weight:700; font-size:15px; letter-spacing:-.01em; white-space:nowrap; }
+/* identidade Gestor Agent: degradê roxo → azul da logo */
+.brandname .ag { background:var(--brand-grad); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.lg-banner { display:block; width:calc(100% + 2 * var(--s4)); max-width:none; height:auto; margin:calc(-1 * var(--s4)) calc(-1 * var(--s4)) var(--s1); border-radius:var(--r-xl) var(--r-xl) 0 0; background:#0B0B1E; }
 .sb-head .icon-btn { margin-left:auto; }
 .sb-nav { flex:1; overflow:auto; padding:12px 8px; display:flex; flex-direction:column; gap:2px; }
 .sb-group { font-size:11px; font-weight:600; color:var(--text-4); text-transform:uppercase; letter-spacing:.06em; padding:12px 12px 6px; white-space:nowrap; }
@@ -460,7 +466,7 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
 <!-- Login / convite -->
 <div class="overlay" id="login">
   <form class="box" id="loginForm">
-    <div class="lg-brand"><span class="logo">G</span><span class="brandname">GestorAgent</span></div>
+    <img class="lg-banner" src="/brand/gestoragent/logo.webp" alt="Gestor Agent · Marketing com agentes de IA" width="1200" height="400">
     <h1 id="loginTitle">Entrar</h1>
     <div class="note" id="loginNote">Entre com seu e-mail e senha.</div>
     <input id="nome" class="hidden" placeholder="Seu nome" autocomplete="name" maxlength="80" aria-label="Seu nome">
@@ -477,7 +483,7 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
 <div class="app" id="app">
   <aside class="sidebar" id="sidebar" aria-label="Menu principal">
     <div class="sb-head">
-      <span class="logo">G</span><span class="brandname sb-label">GestorAgent</span>
+      <img class="logo" src="/brand/gestoragent/simbolo.png" alt="Gestor Agent"><span class="brandname sb-label">Gestor <span class="ag">Agent</span></span>
       <button class="icon-btn sb-collapse" id="sbToggle" type="button" aria-label="Recolher menu" title="Recolher menu"><i data-i="panel"></i></button>
     </div>
     <nav class="sb-nav" id="tabs">
