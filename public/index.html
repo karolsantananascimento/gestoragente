@@ -702,7 +702,14 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
           <div class="note" id="reqNote" role="status"></div>
         </div>
       </section>
-      <section class="panel"><div class="panel-h"><h2>Pedidos em aberto</h2></div><div id="reqList" class="note"></div></section>
+      <section class="panel">
+        <div class="panel-h"><h2>Solicitações enviadas</h2></div>
+        <div class="seg" id="reqTabs" role="tablist" aria-label="Solicitações" style="margin-bottom:8px">
+          <button type="button" role="tab" data-t="aberto" class="on">Aguardando <span class="cnt" id="cntReqAb"></span></button>
+          <button type="button" role="tab" data-t="todas">Todas</button>
+        </div>
+        <div id="reqList" class="note"></div>
+      </section>
       <section class="panel">
         <details class="disc"><summary>Fontes de pauta (Google Docs ou Sheets)</summary><div class="in">
           <div class="note">Cole o link de um documento ou planilha com recomendações. Ele precisa estar compartilhado como "Qualquer pessoa com o link".</div>
@@ -2479,18 +2486,41 @@ $('#srcAdd').onclick = async () => {
   } catch (e) { $('#srcErr').textContent = e.message; }
   $('#srcAdd').disabled = false;
 };
+// Solicitações enviadas: histórico do cliente com o texto exato (para copiar e levar à produção), status e envio por e-mail.
+let REQ_ABA = 'aberto';
+for (const b of $$('#reqTabs button')) b.onclick = () => { REQ_ABA = b.dataset.t; for (const x of $$('#reqTabs button')) x.classList.toggle('on', x === b); loadRequests().catch(() => {}); };
+async function copiarTexto(txt, btn) {
+  try { await navigator.clipboard.writeText(txt); } catch { const t = document.createElement('textarea'); t.value = txt; document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
+  if (btn) { const o = btn.textContent; btn.textContent = 'Copiado'; setTimeout(() => { btn.textContent = o; }, 1500); }
+}
 async function loadRequests() {
   const cli = CUR;
-  const [r, st] = await Promise.all([api('/api/requests?status=aberto&' + qc()), api('/api/status?' + qc()).catch(() => null)]);
+  const [r, st] = await Promise.all([api('/api/requests?' + qc()), api('/api/status?' + qc()).catch(() => null)]);
   if (cli !== CUR) return; const box = $('#reqList'); box.innerHTML = '';
+  const todos = [...r.pedidos].sort((a, b) => String(b.em || '').localeCompare(String(a.em || '')));
+  const abertos = todos.filter((p) => p.status === 'aberto'); $('#cntReqAb').textContent = abertos.length || '';
   if (st?.rodando) { const a = mkEl('div', textoExecucao(st.execucao), 'alert info'); a.style.margin = '0 0 8px'; box.append(a); }
-  if (!r.pedidos.length) { box.append(mkEl('div', st?.rodando ? 'Os pedidos enviados já estão com o time.' : 'Nenhum pedido aberto: tudo o que foi pedido já foi atendido.', 'note')); return; }
-  for (const p of r.pedidos) {
-    const d = mkEl('div', null, 'lrow');
-    const m = mkEl('div', null, 'lr-main'); m.append(mkEl('div', p.texto, 'cap'), mkEl('div', `${catF(p.formato_midia)?.nome ? catF(p.formato_midia).nome + ' · ' : ''}${p.canais.map((k) => CH_NAMES[k] || k).join(', ')}${p.data_publicacao ? ' · para ' + p.data_publicacao.split('T')[0].split('-').reverse().join('/') : ''}${p.em ? ' · pedido ' + relativo(p.em) : ''}`, 'lr-s'));
-    const tag = mkEl('span', st?.rodando ? 'Em execução' : st?.automacao ? 'Na fila' : 'Aguardando o time', 'tag ' + (st?.rodando ? 'pri' : 'warn'));
-    const b = mkEl('button', 'Cancelar', 'ghost xs'); b.type = 'button'; b.onclick = async () => { await api(`/api/requests/${p.id}/cancel`, { method: 'POST' }); loadRequests(); };
-    d.append(m, tag, b); box.appendChild(d);
+  const lista = (REQ_ABA === 'aberto' ? abertos : todos).slice(0, 60);
+  if (!lista.length) { box.append(mkEl('div', REQ_ABA === 'aberto' ? 'Nenhuma solicitação aguardando: tudo o que foi pedido já foi produzido ou cancelado.' : 'Nenhuma solicitação enviada ainda.', 'note')); return; }
+  const admin = me.role === 'admin';
+  for (const p of lista) {
+    const d = mkEl('div', null, 'lrow'); d.style.alignItems = 'flex-start'; d.style.flexDirection = 'column'; d.style.gap = '6px';
+    const head = mkEl('div', null, 'lr-s'); head.style.width = '100%';
+    const stTxt = p.status === 'aberto' ? (st?.rodando ? ['Em execução', 'pri'] : ['Aguardando produção', 'warn']) : p.status === 'atendido' ? ['Produzida', 'ok'] : ['Cancelada', ''];
+    head.append(mkEl('span', stTxt[0], 'tag ' + stTxt[1]));
+    if (p.email) head.append(mkEl('span', p.email.enviado ? 'E-mail enviado' : 'E-mail não enviado', 'tag ' + (p.email.enviado ? 'ok' : 'bad')));
+    head.append(mkEl('span', `${p.em ? fmt(p.em) : ''}${p.por ? ' · ' + String(p.por).split('@')[0] : ''}`));
+    const txt = mkEl('div', p.texto, 'cap'); txt.style.cssText = 'font-size:13px;color:var(--text);max-height:7.5em;overflow:hidden;width:100%';
+    const meta = mkEl('div', `${catF(p.formato_midia)?.nome ? catF(p.formato_midia).nome + ' · ' : ''}${p.canais.map((k) => CH_NAMES[k] || k).join(', ')}${p.data_publicacao ? ' · para ' + p.data_publicacao.split('T')[0].split('-').reverse().join('/') : ''}`, 'meta');
+    const acts = mkEl('div', null, 'actions');
+    const cp = btnEl('Copiar', null, 'ghost xs'); cp.onclick = () => copiarTexto(p.texto, cp); acts.append(cp);
+    if (p.texto.length > 280) { const mais = btnEl('Ver tudo', null, 'link-btn'); mais.onclick = () => { const ab = txt.style.maxHeight === 'none'; txt.style.maxHeight = ab ? '7.5em' : 'none'; mais.textContent = ab ? 'Ver tudo' : 'Recolher'; }; acts.append(mais); }
+    if (p.status === 'aberto' && admin) { const ok = btnEl('Marcar como produzida', 'check', 'ghost xs'); ok.onclick = async () => { try { await api(`/api/requests/${p.id}/concluir`, { method: 'POST' }); toast('Solicitação marcada como produzida.', 'ok'); loadRequests(); } catch (e) { toast(e.message, 'bad'); } }; acts.append(ok); }
+    if (admin && p.email && !p.email.enviado) { const em = btnEl('Reenviar e-mail', 'send', 'ghost xs'); em.title = p.email.motivo || ''; em.onclick = async () => { try { await api(`/api/requests/${p.id}/email`, { method: 'POST' }); toast('E-mail enviado.', 'ok'); loadRequests(); } catch (e) { toast(e.message, 'bad'); } }; acts.append(em); }
+    if (p.status === 'aberto') { const b = btnEl('Cancelar', null, 'ghost xs'); b.onclick = async () => { await api(`/api/requests/${p.id}/cancel`, { method: 'POST' }); loadRequests(); }; acts.append(b); }
+    d.append(head, txt, meta, acts);
+    if (p.email && !p.email.enviado && p.email.motivo) d.append(mkEl('div', p.email.motivo, 'meta'));
+    box.appendChild(d);
   }
 }
 // Acompanha os pedidos enviados nesta sessão e avisa quando o post chega em Aprovação (com o criativo).
@@ -2535,7 +2565,7 @@ $('#reqSend').onclick = async () => {
     $('#reqText').value = ''; $('#reqData').value = '';
     const ok = r.automatico !== 'bloqueado' && r.automatico !== 'erro';
     note.className = ok ? 'alert info' : 'alert'; note.style.margin = '0'; note.textContent = r.mensagem || 'Pedido enviado ao time.';
-    toast(r.automatico === 'bloqueado' ? 'Pedido registrado, mas ainda não começou.' : 'Pedido enviado ao time.', ok ? 'ok' : 'bad');
+    toast(r.automatico === 'bloqueado' ? 'Pedido registrado, mas ainda não começou.' : r.automatico === 'registrado' ? 'Solicitação registrada e aguardando produção.' : 'Pedido enviado ao time.', ok ? 'ok' : 'bad');
     loadRequests().catch(() => {});
     if (r.item) badgeConteudo([...ITEMS_ATUAIS, r.item]);
     if (ok && r.pedido?.id) vigiarPedido(r.pedido.id, CUR, texto);

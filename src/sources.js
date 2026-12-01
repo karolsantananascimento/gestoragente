@@ -71,7 +71,8 @@ export async function addSource(clienteRef, { url, titulo, criar_pedido = true }
   store.log({ type: 'fonte_adicionada', cliente: cl.id, fonte: f.id, by });
   let pedido;
   if (criar_pedido) {
-    const q = createRequest({ cliente: cl.id, texto: `Criar pautas seguindo as recomendações da fonte "${f.titulo}" (${p.tipo === 'doc' ? 'documento' : 'planilha'} no Google; veja fontes_listar).` }, by);
+    // o e-mail leva o link e o conteúdo lido da fonte, para dar para produzir sem abrir o painel
+    const q = createRequest({ cliente: cl.id, texto: `Criar pautas seguindo as recomendações da fonte "${f.titulo}" (${p.tipo === 'doc' ? 'documento' : 'planilha'} no Google; veja fontes_listar).`, anexo_email: `Fonte: ${f.url}\n\nConteúdo lido da fonte:\n${String(r.text || '').slice(0, 20000)}` }, by);
     pedido = q.pedido?.id;
     // marca o pedido como vindo de uma fonte: sem IA ele não vira rascunho (o rascunho não lê a planilha), fica na fila
     if (pedido) store.updatePedido(pedido, { fonte_id: f.id });

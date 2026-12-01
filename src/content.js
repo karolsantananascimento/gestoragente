@@ -5,6 +5,7 @@ import { store } from './store.js';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { adapters } from './platforms/social.js';
+import { emailDoPedido } from './notificar.js';
 
 const MAX_IMG = 4 * 1024 * 1024;
 // Links de exportação (ex.: Canva) expiram. Guardamos uma cópia da imagem e servimos por um link nosso e estável.
@@ -625,9 +626,11 @@ export function createRequest(p, by) {
   let fm = p.formato_midia ? String(p.formato_midia).trim() : ''; let inferido = false;
   if (fm && !formatoPorId(fm)) return { error: `Formato inválido: "${fm}". Use: ${Object.keys(FORMATOS).join(', ')}.` };
   if (!fm) { fm = detectarFormato(texto) || 'ig_feed'; inferido = true; }
-  const r = { id: crypto.randomBytes(6).toString('hex'), tipo: 'pauta', formato_midia: fm, formato_inferido: inferido || undefined, tamanhos: tamanhosDe(fm, p.tamanhos).map((t) => t.id), cliente_id: cliente.id, texto: texto.slice(0, 1500), canais: ch.list, data_publicacao: data, status: 'aberto', por: by, em: now() };
+  const r = { id: crypto.randomBytes(6).toString('hex'), tipo: 'pauta', formato_midia: fm, formato_inferido: inferido || undefined, tamanhos: tamanhosDe(fm, p.tamanhos).map((t) => t.id), cliente_id: cliente.id, texto: texto.slice(0, 12000), canais: ch.list, data_publicacao: data, status: 'aberto', por: by, em: now() };
   store.addPedido(r);
   store.log({ type: 'pedido_criado', id: r.id, by });
+  // toda solicitação vai por e-mail, exatamente como foi enviada (a administradora leva para a produção do time)
+  emailDoPedido(r, { cliente: cliente.nome, por: by, anexo: p.anexo_email || '' }).catch(() => {});
   return { pedido: r };
 }
 export const listRequests = (status, cliente) => {

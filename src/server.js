@@ -29,7 +29,8 @@ import { teamInfo } from './team.js';
 import { verChaves, salvarChaves, validarChavesMeta } from './chaves.js';
 import { addSource, refreshSource, removeSource, listSources } from './sources.js';
 import { redesDe } from './platforms/social.js';
-import { kitCompleto, getCliente, createItem, listItems, editItem, editarLegenda, redistribuirDatas, submitArt, submitVideo, uploadSlides, guardarImagem, requestChanges, createRequest, listRequests, cancelRequest, approveItem, cancelItem, deleteItem, deleteItemsAntes, scheduleItem, tick, planoSemanas, importSeeds, STATUS, reagendarConectados, arquivarItem, restaurarItem, arquivarDoCliente, pautasPedidasHoje, ehVideo } from './content.js';
+import { kitCompleto, getCliente, createItem, listItems, editItem, editarLegenda, redistribuirDatas, submitArt, submitVideo, uploadSlides, guardarImagem, requestChanges, createRequest, listRequests, cancelRequest, approveItem, cancelItem, deleteItem, deleteItemsAntes, scheduleItem, tick, planoSemanas, importSeeds, STATUS, reagendarConectados, arquivarItem, restaurarItem, arquivarDoCliente, pautasPedidasHoje, ehVideo, closeRequest } from './content.js';
+import { emailDoPedido, emailConfigurado } from './notificar.js';
 import { approveAction, rejectAction, pendingActions, proposeAction } from './guardrails.js';
 import {
   authenticate, loginByVerifiedEmail, signSession, readSession, changePassword,
@@ -397,18 +398,20 @@ const textoCriativo = (pedido) => ehVideo(pedido)
   ? 'É vídeo: o roteiro vai para o Vítor, que entrega o vídeo para aprovação.'
   : criativoAuto() ? 'O criativo é gerado em seguida e o post entra sozinho em Aprovação.'
   : 'A geração automática de imagem está desligada no servidor: a arte fica com o Luiz e o post entra em Aprovação quando ela for registrada.';
+const rascunhoSemIA = () => process.env.RASCUNHO_SEM_IA === 'true';
+const textoEmail = () => (emailConfigurado() ? ' A solicitação foi enviada por e-mail para a administração.' : ' (O envio por e-mail não está configurado no servidor: faltam RESEND_API_KEY e MAIL_FROM.)');
 function dispararPedido(pedido) {
   const cl = getCliente(pedido.cliente_id);
   if (cl && !kitCompleto(cl.marca)) return { modo: 'bloqueado', texto: `O kit de marca de ${cl.nome} está incompleto: preencha a aba Marca para o time criar a pauta.` };
   if (autoDisponivel() && !iaComProblema()) {
     const ocupado = autoRodando(pedido.cliente_id); const atual = execucaoDe(pedido.cliente_id);
     const previsao = estimarRodada(pedido.cliente_id);
-    // Com IA o Hugo escreve; se a IA falhar (sem crédito, chave inválida) ou não criar nada, o pedido não fica parado: vira rascunho.
+    // Com IA o Hugo escreve. Se a IA falhar (sem crédito, chave inválida), a solicitação fica registrada aguardando produção
+    // (e já foi por e-mail). O rascunho automático só acontece se RASCUNHO_SEM_IA=true no servidor.
     atenderQuandoLivre(pedido.cliente_id).then((r) => {
-      // IA falhou (sem crédito, chave inválida): todos os pedidos abertos do cliente viram rascunho. Se rodou mas este pedido seguiu aberto, só ele.
+      if (r?.status === 'ja_rodando' || !rascunhoSemIA()) return;
       // pedido vindo de planilha/documento não vira rascunho (o rascunho não lê a fonte): fica aberto e roda quando a IA voltar
       const abertos = listRequests('aberto', pedido.cliente_id).filter((p) => !p.fonte_id && (r?.status === 'erro' || p.id === pedido.id));
-      if (r?.status === 'ja_rodando') return;
       const ids = [];
       for (const p of abertos) { const d = criarRascunhoDoPedido(p); if (d.item) ids.push(d.item.id); store.log({ type: 'pedido_rascunho_fallback', id: p.id, motivo: r?.erro || r?.status, ok: !d.error }); }
       return criarCriativos(ids);
@@ -417,10 +420,11 @@ function dispararPedido(pedido) {
       const fim = atual?.pronto_em && Date.parse(atual.pronto_em) > Date.now() ? ` (previsão de término dela: ${horaRecife(atual.pronto_em)})` : '';
       return { modo: 'fila', previsao, texto: `O time já está numa rodada para ${cl?.nome || 'este cliente'}${fim}. Seu pedido entra logo em seguida, automaticamente. ${textoCriativo(pedido)}` };
     }
-    return { modo: 'ia', previsao, texto: `O Hugo começou agora a escrever a pauta. Previsão: pronto por volta de ${horaRecife(previsao.pronto_em)} (cerca de ${previsao.minutos} min). ${textoCriativo(pedido)} Se a IA falhar, o sistema cria um rascunho no lugar.` };
+    return { modo: 'ia', previsao, texto: `O Hugo começou agora a escrever a pauta. Previsão: pronto por volta de ${horaRecife(previsao.pronto_em)} (cerca de ${previsao.minutos} min). ${textoCriativo(pedido)} Se a IA falhar, a solicitação fica registrada aguardando produção.${textoEmail()}` };
   }
   const aviso = iaComProblema() ? ` (IA indisponível: ${iaStatus.erro})` : '';
-  if (pedido.fonte_id) return { modo: 'fila', texto: `A IA do time está indisponível${iaComProblema() ? ': ' + iaStatus.erro : ' (falta a chave no servidor)'}. O pedido fica na fila e roda sozinho quando a IA voltar (o servidor roda os pedidos abertos ao reiniciar e todo dia às 7h).` };
+  // Sem IA: a solicitação fica registrada (lista "Solicitações enviadas") e vai por e-mail; ninguém recebe rascunho sem sentido.
+  if (pedido.fonte_id || !rascunhoSemIA()) return { modo: 'registrado', texto: `Solicitação registrada e aguardando produção.${textoEmail()} A IA do time está indisponível agora${iaComProblema() ? ' (' + iaStatus.erro + ')' : ''}; quando ela voltar, os pedidos abertos rodam sozinhos (ao reiniciar o servidor e todo dia às 7h).` };
   const r = criarRascunhoDoPedido(pedido);
   if (r.error) return { modo: 'erro', texto: r.error };
   const comCriativo = !ehVideo(pedido) && criativoAuto();
@@ -439,6 +443,20 @@ app.post('/api/requests', requireUser, (req, res) => {
   res.json({ ...r, automatico: d.modo, mensagem: d.texto, ...(d.item ? { item: d.item } : {}), ...(d.previsao ? { previsao: d.previsao } : {}) });
 });
 app.post('/api/requests/:id/cancel', requireUser, (req, res) => out(res, cancelRequest(req.params.id, req.user.email)));
+// Marca como produzida uma solicitação que foi feita fora do sistema (ex.: copiada do e-mail para a produção do time)
+app.post('/api/requests/:id/concluir', requireUser, requireAdmin, (req, res) => {
+  const p = store.pedidos().find((x) => x.id === req.params.id);
+  if (!p) return res.status(404).json({ error: 'Pedido não encontrado.' });
+  if (p.status !== 'aberto') return res.status(400).json({ error: 'Este pedido já foi atendido ou cancelado.' });
+  out(res, closeRequest(p.id, null, req.user.email));
+});
+// Reenvia o e-mail de uma solicitação (ex.: o envio falhou ou o e-mail foi configurado depois)
+app.post('/api/requests/:id/email', requireUser, requireAdmin, async (req, res) => {
+  const p = store.pedidos().find((x) => x.id === req.params.id);
+  if (!p) return res.status(404).json({ error: 'Pedido não encontrado.' });
+  const email = await emailDoPedido(p, { cliente: getCliente(p.cliente_id)?.nome || '', por: p.por || '' });
+  return email.enviado ? res.json({ email }) : res.status(400).json({ error: email.motivo });
+});
 
 // Botão "Rodar agora": o Hugo atende os pedidos e completa a meta do cliente (precisa de ANTHROPIC_API_KEY)
 app.post('/api/team/run', requireUser, async (req, res) => {
