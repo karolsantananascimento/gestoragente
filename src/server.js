@@ -23,7 +23,7 @@ import { runCommand } from './commands.js';
 import { criarRascunhoDoPedido } from './rascunho.js';
 import { verifyGoogleIdToken } from './googleAuth.js';
 import { allTools, callTool } from './tools.js';
-import { salvarVideo, limparVideos, MAX_VIDEO, TIPOS_VIDEO } from './videos.js';
+import { salvarVideo, limparVideos, MAX_VIDEO, TIPOS_VIDEO, MAX_VIDEO_PAUTA, guardarVideoPauta, arquivoDoVideo, apagarVideo, apagarCacheVideo, extDoTipo, VIDEO_URL_RE } from './videos.js';
 import { sugerirPublico } from './segmentacao.js';
 import { teamInfo } from './team.js';
 import { verChaves, salvarChaves, validarChavesMeta } from './chaves.js';
@@ -370,6 +370,28 @@ app.post('/api/media/upload', requireUser, async (req, res) => out(res, await gu
 app.post('/api/content/:id/upload', requireUser, async (req, res) => out(res, await uploadSlides(req.params.id, req.body?.files, req.body?.observacoes, req.user.email)));
 app.post('/api/content/:id/art', requireUser, async (req, res) => out(res, await submitArt(req.params.id, req.body || {}, req.user.email)));
 app.post('/api/content/:id/video', requireUser, (req, res) => out(res, submitVideo(req.params.id, req.body || {}, req.user.email)));
+// Vídeo da pauta enviado como arquivo (MP4/MOV): o corpo é o próprio arquivo. Fica guardado e ganha link público /video/<id>.mp4.
+app.post('/api/content/:id/video-upload', requireUser, async (req, res) => {
+  const it = store.getContent(req.params.id);
+  if (!it) return res.status(404).json({ error: 'Conteúdo não encontrado.' });
+  if (!['em_video', 'em_arte', 'ajustes'].includes(it.status)) return res.status(400).json({ error: `Este conteúdo está "${STATUS[it.status]}"; só recebe vídeo quando está em vídeo, em arte ou com ajustes.` });
+  const tipo = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  if (!TIPOS_VIDEO.includes(tipo)) return res.status(400).json({ error: 'Envie um vídeo MP4 ou MOV.' });
+  if (Number(req.headers['content-length'] || 0) > MAX_VIDEO_PAUTA) return res.status(413).json({ error: `O vídeo passa de ${MAX_VIDEO_PAUTA / 1048576} MB. Comprima ou corte antes de enviar.` });
+  if (!config.publicUrl) return res.status(400).json({ error: 'PUBLIC_URL não está configurada: não há como gerar o link do vídeo.' });
+  let tmp;
+  try {
+    tmp = await salvarVideo(req, MAX_VIDEO_PAUTA);
+    const vid = await guardarVideoPauta(tmp.id, tipo, store);
+    const antigo = VIDEO_URL_RE.exec(it.video_url || '')?.[1];
+    let nome = ''; try { nome = decodeURIComponent(String(req.headers['x-file-name'] || '')); } catch {}
+    const capa = String(req.headers['x-capa-url'] || '').trim();
+    const r = submitVideo(it.id, { video_url: `${config.publicUrl}/video/${vid}.${extDoTipo(tipo)}`, video_arquivo: nome || `video.${extDoTipo(tipo)}`, capa_url: /^https:\/\//.test(capa) ? capa : '', observacoes: req.headers['x-observacoes'] ? decodeURIComponent(String(req.headers['x-observacoes'])) : '' }, req.user.email);
+    if (r.error) { await store.blobDel(vid); apagarCacheVideo(vid); return res.status(400).json(r); }
+    if (antigo && antigo !== vid) { store.blobDel(antigo).catch(() => {}); apagarCacheVideo(antigo); }
+    res.json({ ...r, mb: Math.round(tmp.bytes / 1048576 * 10) / 10 });
+  } catch (e) { if (tmp) apagarVideo(tmp.id); if (!res.headersSent) res.status(400).json({ error: e.message }); }
+});
 // Botão de aprovação humana: só administradores. Aprovar dispara o agendamento da Mariana.
 app.post('/api/content/:id/approve', requireUser, requireAdmin, async (req, res) => out(res, await approveItem(req.params.id, req.user.email, { canais: req.body?.canais, modo: req.body?.modo })));
 app.post('/api/content/:id/changes', requireUser, (req, res) => out(res, requestChanges(req.params.id, req.body?.nota, req.user.email)));
@@ -592,6 +614,17 @@ app.get('/media/:id', (req, res) => {
   const m = /^[a-f0-9]{32}$/.test(req.params.id) && store.media(req.params.id);
   if (!m) return res.status(404).end();
   res.set('content-type', m.type).set('cache-control', 'public, max-age=86400').send(Buffer.from(m.data, 'base64'));
+});
+
+// Vídeos das pautas (link público e difícil de adivinhar). sendFile responde a Range: o player do painel avança e o Instagram baixa em partes.
+app.get('/video/:arquivo', async (req, res) => {
+  const m = /^([a-f0-9]{32})\.(mp4|mov)$/.exec(req.params.arquivo);
+  if (!m) return res.status(404).end();
+  try {
+    const p = await arquivoDoVideo(m[1], store);
+    if (!p) return res.status(404).end();
+    res.sendFile(p, { headers: { 'Content-Type': m[2] === 'mov' ? 'video/quicktime' : 'video/mp4', 'Cache-Control': 'public, max-age=86400' } });
+  } catch (e) { console.error('[video]', e.message); if (!res.headersSent) res.status(500).end(); }
 });
 
 // Caixa "perfil do público": a IA traduz a descrição em idade, gênero e interesses reais do Meta.

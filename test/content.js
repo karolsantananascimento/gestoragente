@@ -382,5 +382,22 @@ fs.rmSync('./data/content-test', { recursive: true, force: true });
   ok(!rdd.error && new Set(dias).size === dias.length && dias.every((d) => d >= amanhaR), '1 post por dia, todos a partir de amanhã');
   ok(dias.includes(amanhaR) && !dias.includes(ymdR(fixo)) && lg2.data_publicacao === fixo, 'começa amanhã e pula o dia do que já está agendado na rede');
   ok(new Date(Date.parse(lg.data_publicacao) - 3 * 3600e3).toISOString().slice(11, 16) === '09:30' && new Date(Date.parse(lg3.data_publicacao) - 3 * 3600e3).toISOString().slice(11, 16) === '12:00', 'mantém o horário do post (12:00 quando não tinha)');
+{ // vídeo da pauta enviado como arquivo: fica fora do estado JSON e ganha link do próprio servidor
+  const v = await import('../src/videos.js');
+  const bid = 'ab'.repeat(16);
+  await store.blobPut(bid, 'video/mp4', Buffer.from('video-de-teste'));
+  const b = await store.blobGet(bid);
+  ok(b && b.type === 'video/mp4' && b.data.toString() === 'video-de-teste', 'vídeo guardado e lido de volta');
+  ok(!JSON.stringify(store.content()).includes('video-de-teste'), 'o arquivo do vídeo não vai para o estado JSON');
+  const p = await v.arquivoDoVideo(bid, store);
+  ok(p && fs.readFileSync(p, 'utf8') === 'video-de-teste', 'cópia local para servir com Range');
+  v.apagarCacheVideo(bid);
+  ok(await store.blobDel(bid) && !(await store.blobGet(bid)) && !(await v.arquivoDoVideo(bid, store)), 'vídeo apagado some do armazenamento');
+  ok(!(await v.arquivoDoVideo('../../etc/passwd', store)), 'id inválido não lê arquivo');
+  const vp = c.createItem({ cliente: 'Disco', titulo: 'Reel arquivo', legenda: 'x', briefing_arte: 'b', canais: 'instagram', formato_midia: 'reels' }, 'hugo').item;
+  const r = c.submitVideo(vp.id, { video_url: `https://app.exemplo.com/video/${bid}.mp4`, video_arquivo: 'reel.mp4' }, 'adm');
+  ok(!r.error && r.item.status === 'aguardando_aprovacao' && r.item.video_url.endsWith(`/video/${bid}.mp4`), 'link /video/ do próprio servidor é aceito');
+  ok(v.VIDEO_URL_RE.exec(r.item.video_url)?.[1] === bid, 'id do vídeo é reconhecido no link (para apagar o antigo ao trocar)');
+}
 console.log(fails ? `\n${fails} falha(s)` : '\nTodos os testes passaram');
 process.exit(fails ? 1 : 0);

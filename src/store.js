@@ -114,6 +114,7 @@ export const store = {
     for (let tentativa = 1; ; tentativa++) {
       try {
         await pool.query('create table if not exists app_state (key text primary key, value jsonb not null, updated_at timestamptz default now())');
+        await pool.query('create table if not exists media_blob (id text primary key, type text not null, bytes integer not null, data bytea not null, created_at timestamptz default now())');
         r = await pool.query("select value from app_state where key = 'state'");
         break;
       } catch (e) {
@@ -182,6 +183,26 @@ export const store = {
   media: (id) => load().media[id],
   setMedia(id, m) { load().media[id] = m; save(); },
   delMedia(id) { const md = load().media; if (!(id in md)) return false; delete md[id]; save(); return true; },
+  // Arquivos grandes (vídeos das pautas): ficam FORA do estado JSON. No Postgres, tabela própria (media_blob); sem banco, em DATA_DIR/blobs.
+  async blobPut(id, type, buf) {
+    if (!/^[a-f0-9]{32}$/.test(id)) throw new Error('id inválido');
+    if (pool) { await pool.query('insert into media_blob (id, type, bytes, data) values ($1, $2, $3, $4) on conflict (id) do update set type = excluded.type, bytes = excluded.bytes, data = excluded.data', [id, type, buf.length, buf]); return; }
+    const dir = path.join(config.dataDir, 'blobs'); fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, id), buf); fs.writeFileSync(path.join(dir, `${id}.type`), type);
+  },
+  async blobGet(id) {
+    if (!/^[a-f0-9]{32}$/.test(String(id || ''))) return null;
+    if (pool) { const r = await pool.query('select type, data from media_blob where id = $1', [id]); return r.rows[0] ? { type: r.rows[0].type, data: r.rows[0].data } : null; }
+    const dir = path.join(config.dataDir, 'blobs');
+    try { return { type: fs.readFileSync(path.join(dir, `${id}.type`), 'utf8'), data: fs.readFileSync(path.join(dir, id)) }; } catch { return null; }
+  },
+  async blobDel(id) {
+    if (!/^[a-f0-9]{32}$/.test(String(id || ''))) return false;
+    if (pool) return (await pool.query('delete from media_blob where id = $1', [id])).rowCount > 0;
+    const dir = path.join(config.dataDir, 'blobs'); let ok = false;
+    for (const f of [id, `${id}.type`]) { try { fs.unlinkSync(path.join(dir, f)); ok = true; } catch {} }
+    return ok;
+  },
   // Apaga imagens temporárias (criativos de campanha enviados e nunca usados) mais velhas que maxMs.
   limparMediaTemp(maxMs) { const md = load().media; let n = 0; for (const [id, m] of Object.entries(md)) if (m?.temp && Date.now() - new Date(m.at).getTime() > maxMs) { delete md[id]; n++; } if (n) save(); return n; },
   // Kit da marca: o que foi salvo no painel; se estiver vazio, usa o kit padrão do repositório (src/brandDefault.json).

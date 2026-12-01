@@ -1821,6 +1821,27 @@ function capaDoVideo(file) {
     v.onseeked = () => { const sc = Math.min(1, 1080 / Math.max(v.videoWidth, 1)); const cv = document.createElement('canvas'); cv.width = Math.round(v.videoWidth * sc); cv.height = Math.round(v.videoHeight * sc); cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); ok(cv.toDataURL('image/jpeg', 0.9)); };
   });
 }
+// Vídeo da pauta (Reels, TikTok, Shorts…): sobe o arquivo MP4/MOV, gera a capa a partir do próprio vídeo e manda para aprovação.
+function enviarVideoPauta(it) {
+  return new Promise((done) => {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'video/mp4,video/quicktime,.mp4,.mov';
+    inp.onchange = async () => {
+      const file = inp.files[0]; if (!file) return done();
+      try {
+        if (file.size > 60 * 1048576) throw new Error('O vídeo passa de 60 MB. Comprima ou corte antes de enviar.');
+        const tipo = file.type || (/\.mov$/i.test(file.name) ? 'video/quicktime' : 'video/mp4');
+        toast('Gerando a capa do vídeo…');
+        let capa = ''; try { capa = (await api('/api/media/upload', { method: 'POST', body: JSON.stringify({ file: await capaDoVideo(file) }) })).url || ''; } catch {}
+        toast(`Enviando o vídeo (${(file.size / 1048576).toFixed(1)} MB). Não feche esta janela…`);
+        const r = await fetch(`/api/content/${it.id}/video-upload`, { method: 'POST', body: file, headers: { 'content-type': tipo, 'x-file-name': encodeURIComponent(file.name), ...(capa ? { 'x-capa-url': capa } : {}), ...(token ? { authorization: 'Bearer ' + token } : {}) } });
+        const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Erro ' + r.status);
+        toast(`Vídeo enviado (${d.mb} MB): aguardando aprovação.`, 'ok'); await loadItems();
+      } catch (e) { toast(e.message, 'bad'); }
+      done();
+    };
+    inp.click();
+  });
+}
 $('#campVid').onclick = () => {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'video/mp4,video/quicktime,.mp4,.mov';
   inp.onchange = async () => {
@@ -2809,7 +2830,11 @@ function mediaViewer(it) {
   const ph = (t) => { const p = mkEl('div', null, 'media-ph'); p.append(icEl(isVid(it) ? 'video' : 'image', 'lg'), mkEl('span', t)); return p; };
   const draw = () => {
     stage.textContent = '';
-    if (urls.length) {
+    if (it.video_url && (isVid(it) || !urls.length) && /\.(mp4|mov|webm)(\?|$)/i.test(it.video_url)) {
+      const v = document.createElement('video'); v.src = it.video_url; v.controls = true; v.preload = 'metadata'; v.playsInline = true;
+      if (it.arte_url) v.poster = it.arte_url;
+      v.onerror = () => v.replaceWith(ph('Não foi possível tocar o vídeo aqui: abra no link abaixo.')); stage.append(v); lbl.textContent = 'Vídeo';
+    } else if (urls.length) {
       const im = document.createElement('img'); im.src = urls[idx]; im.alt = `Criativo ${urls.length > 1 ? 'lâmina ' + (idx + 1) : ''}`; im.referrerPolicy = 'no-referrer';
       im.onerror = () => im.replaceWith(ph('Não foi possível exibir a prévia (o link precisa ser público).')); stage.append(im);
       if (urls.length > 1) {
@@ -2931,7 +2956,7 @@ function renderView(it) {
   }
   if (podeAjustar) { const pa = btnEl('Pedir ajustes', 'undo', 'ghost'); pa.onclick = () => { show(ajBox, true); ajTa.focus(); ajBox.scrollIntoView({ block: 'nearest' }); }; foot.append(pa); }
   if (emArte) foot.append(act(/carrossel/i.test(it.formato || '') || it.formato_midia === 'ig_carrossel' ? 'Enviar lâminas' : 'Enviar imagem', 'upload', it.status === 'aguardando_aprovacao' ? 'ghost' : '', async () => { const multi = /carrossel/i.test(it.formato || '') || it.formato_midia === 'ig_carrossel'; const files = await pickImages(multi); if (!files.length) return; toast('Enviando…'); await api(`/api/content/${it.id}/upload`, { method: 'POST', body: JSON.stringify({ files }) }); toast(`${files.length > 1 ? files.length + ' lâminas enviadas' : 'Imagem enviada'}: aguardando aprovação.`, 'ok'); }));
-  if (emVideo) foot.append(act('Registrar vídeo', 'video', '', async () => { const u = await ask('Registrar vídeo', 'Link público (https) do vídeo exportado (MP4/MOV).'); if (u) await post('video', { video_url: u.trim() }); }));
+  if (emVideo) foot.append(act(it.video_url ? 'Trocar vídeo' : 'Enviar vídeo', 'upload', '', () => enviarVideoPauta(it)));
   const vencido = it.data_publicacao && Date.parse(it.data_publicacao) < Date.now();
   if (admin && ['aprovado', 'erro'].includes(it.status) && vencido) {
     foot.append(act('Publicar agora', 'send', '', async () => { if (confirm(`Publicar "${it.titulo}" agora em ${it.canais.map((k) => CH_NAMES[k] || k).join(', ')}?`)) { await post('schedule', { modo: 'agora' }); toast('Enviado para publicação.', 'ok'); } }));
@@ -2942,6 +2967,7 @@ function renderView(it) {
   const pop = mkEl('div', null, 'menu-pop'); pop.style.top = 'auto'; pop.style.bottom = 'calc(100% + 4px)';
   const mi = (label, icon, fn, danger) => { const x = btnEl(label, icon, danger ? 'dangerous' : ''); x.onclick = async () => { more.open = false; try { await fn(); } catch (e) { toast(e.message, 'bad'); } loadItems().catch(() => {}); }; pop.append(x); };
   if (podeAjustar) mi('Editar pauta', 'pencil', async () => { fecharRevisao(); openItem(it); });
+  if (emVideo) mi('Registrar link do vídeo', 'link', async () => { const u = await ask('Registrar vídeo', 'Link público (https) do vídeo exportado (MP4/MOV).'); if (u) await post('video', { video_url: u.trim() }); });
   if (emArte) mi('Registrar link da arte', 'link', async () => { const u = await ask('Registrar arte', 'Link público (https) da arte. Para carrossel, um link por linha (um por lâmina).'); if (u) { const l = u.split(/[\s,]+/).filter(Boolean); await post('art', { arte_url: l[0], arte_urls: l }); } });
   if (it.arte_url && !it.canva_url && ['em_arte', 'ajustes', 'aguardando_aprovacao'].includes(it.status)) mi('Vincular design do Canva', 'link', async () => { const u = await ask('Link do Canva', 'Cole o link do design no Canva (https://www.canva.com/design/...).'); if (u) await api('/api/content/' + it.id, { method: 'PATCH', body: JSON.stringify({ canva_url: u }) }); });
   if (admin && (!['aprovado', 'agendado', 'publicado'].includes(it.status) || !['publicado', 'cancelado'].includes(it.status))) pop.append(mkEl('hr'));
