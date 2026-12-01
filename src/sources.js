@@ -73,6 +73,8 @@ export async function addSource(clienteRef, { url, titulo, criar_pedido = true }
   if (criar_pedido) {
     const q = createRequest({ cliente: cl.id, texto: `Criar pautas seguindo as recomendações da fonte "${f.titulo}" (${p.tipo === 'doc' ? 'documento' : 'planilha'} no Google; veja fontes_listar).` }, by);
     pedido = q.pedido?.id;
+    // marca o pedido como vindo de uma fonte: sem IA ele não vira rascunho (o rascunho não lê a planilha), fica na fila
+    if (pedido) store.updatePedido(pedido, { fonte_id: f.id });
   }
   return { fonte: view(f), pedido_id: pedido };
 }

@@ -2468,8 +2468,14 @@ async function loadSources() {
 $('#srcAdd').onclick = async () => {
   $('#srcErr').textContent = ''; $('#srcAdd').disabled = true;
   try {
-    await api(`/api/clients/${enc(CUR)}/sources`, { method: 'POST', body: JSON.stringify({ url: $('#srcUrl').value, titulo: $('#srcTitle').value, criar_pedido: true }) });
-    $('#srcUrl').value = ''; $('#srcTitle').value = ''; toast('Fonte lida. Pedido criado: rode o time para criar as pautas.', 'ok'); loadSources(); loadRequests();
+    const r = await api(`/api/clients/${enc(CUR)}/sources`, { method: 'POST', body: JSON.stringify({ url: $('#srcUrl').value, titulo: $('#srcTitle').value, criar_pedido: true }) });
+    $('#srcUrl').value = ''; $('#srcTitle').value = '';
+    // o pedido da fonte já é executado na hora: mostra o que aconteceu (começou, fila ou IA indisponível)
+    const note = $('#reqNote'); note.className = 'alert info'; note.style.margin = '0';
+    note.textContent = 'Fonte lida. ' + (r.mensagem || 'Pedido criado para o time.');
+    toast(r.automatico === 'ia' ? 'Fonte lida: o time já começou a criar as pautas.' : 'Fonte lida e pedido registrado.', 'ok');
+    if (r.pedido_id && r.automatico !== 'bloqueado') vigiarPedido(r.pedido_id, CUR, 'Pautas da fonte ' + (r.fonte?.titulo || ''));
+    loadSources(); loadRequests();
   } catch (e) { $('#srcErr').textContent = e.message; }
   $('#srcAdd').disabled = false;
 };

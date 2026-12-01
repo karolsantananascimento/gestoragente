@@ -406,7 +406,8 @@ function dispararPedido(pedido) {
     // Com IA o Hugo escreve; se a IA falhar (sem crédito, chave inválida) ou não criar nada, o pedido não fica parado: vira rascunho.
     atenderQuandoLivre(pedido.cliente_id).then((r) => {
       // IA falhou (sem crédito, chave inválida): todos os pedidos abertos do cliente viram rascunho. Se rodou mas este pedido seguiu aberto, só ele.
-      const abertos = listRequests('aberto', pedido.cliente_id).filter((p) => r?.status === 'erro' || p.id === pedido.id);
+      // pedido vindo de planilha/documento não vira rascunho (o rascunho não lê a fonte): fica aberto e roda quando a IA voltar
+      const abertos = listRequests('aberto', pedido.cliente_id).filter((p) => !p.fonte_id && (r?.status === 'erro' || p.id === pedido.id));
       if (r?.status === 'ja_rodando') return;
       const ids = [];
       for (const p of abertos) { const d = criarRascunhoDoPedido(p); if (d.item) ids.push(d.item.id); store.log({ type: 'pedido_rascunho_fallback', id: p.id, motivo: r?.erro || r?.status, ok: !d.error }); }
@@ -419,6 +420,7 @@ function dispararPedido(pedido) {
     return { modo: 'ia', previsao, texto: `O Hugo começou agora a escrever a pauta. Previsão: pronto por volta de ${horaRecife(previsao.pronto_em)} (cerca de ${previsao.minutos} min). ${textoCriativo(pedido)} Se a IA falhar, o sistema cria um rascunho no lugar.` };
   }
   const aviso = iaComProblema() ? ` (IA indisponível: ${iaStatus.erro})` : '';
+  if (pedido.fonte_id) return { modo: 'fila', texto: `A IA do time está indisponível${iaComProblema() ? ': ' + iaStatus.erro : ' (falta a chave no servidor)'}. O pedido fica na fila e roda sozinho quando a IA voltar (o servidor roda os pedidos abertos ao reiniciar e todo dia às 7h).` };
   const r = criarRascunhoDoPedido(pedido);
   if (r.error) return { modo: 'erro', texto: r.error };
   const comCriativo = !ehVideo(pedido) && criativoAuto();
@@ -540,7 +542,14 @@ app.put('/api/clients/:id/pagina', requireUser, requireAdmin, (req, res) => {
 });
 // Fontes de pauta (links de Google Docs/Sheets)
 app.get('/api/clients/:id/sources', requireUser, (req, res) => res.json({ fontes: listSources(req.params.id) }));
-app.post('/api/clients/:id/sources', requireUser, async (req, res) => out(res, await addSource(req.params.id, req.body || {}, req.user.email)));
+app.post('/api/clients/:id/sources', requireUser, async (req, res) => {
+  const r = await addSource(req.params.id, req.body || {}, req.user.email);
+  if (r.error) return out(res, r);
+  // o pedido criado a partir da fonte é executado na hora, como os pedidos da caixa de pauta
+  const pedido = r.pedido_id && store.pedidos().find((x) => x.id === r.pedido_id);
+  const d = pedido ? dispararPedido(pedido) : null;
+  res.json({ ...r, ...(d ? { automatico: d.modo, mensagem: d.texto, ...(d.previsao ? { previsao: d.previsao } : {}) } : {}) });
+});
 app.post('/api/clients/:id/sources/:sid/refresh', requireUser, async (req, res) => out(res, await refreshSource(req.params.id, req.params.sid)));
 app.delete('/api/clients/:id/sources/:sid', requireUser, (req, res) => out(res, removeSource(req.params.id, req.params.sid)));
 // Compatibilidade: rotas antigas (cliente padrão ou ?cliente=)
