@@ -31,8 +31,23 @@ export function contasDe(clienteId) {
   };
 }
 const tokCache = new Map();
+// Token de Página cadastrado à mão: confere uma vez (cache de 1 h) se a Meta aceita. Inválido → ignora e usa o token principal,
+// em vez de derrubar a publicação do Facebook e do Instagram.
+const pageTokCheck = new Map();
+async function pageTokenValido(contas) {
+  if (!contas.pageToken) return '';
+  const ck = contas.pageToken.slice(-12); const hit = pageTokCheck.get(ck);
+  if (hit && hit.exp > Date.now()) return hit.ok ? contas.pageToken : '';
+  let ok = true;
+  try { await httpJson(`${G()}/me?fields=id&access_token=${encodeURIComponent(contas.pageToken)}`); }
+  catch (e) { if (/190|OAuth|access token|parse/i.test(e.message)) ok = false; }
+  pageTokCheck.set(ck, { ok, exp: Date.now() + 3600e3 });
+  if (!ok) store.log({ type: 'token_pagina_invalido', page: contas.fbPageId });
+  return ok ? contas.pageToken : '';
+}
 async function fbTokenFor(contas) {
-  if (contas.pageToken) return contas.pageToken;
+  const pt = await pageTokenValido(contas);
+  if (pt) return pt;
   if (!contas.metaToken) throw new Error('Sem token da Meta para este cliente: cadastre na aba Chaves (ou META_ACCESS_TOKEN no Render).');
   const ck = contas.fbPageId + ':' + contas.metaToken.slice(-8);
   const hit = tokCache.get(ck);
@@ -130,7 +145,7 @@ export const adapters = {
     async publicar(item) {
       try {
         const c = contasDe(item.cliente_id); const ig = c.igUserId;
-        const token = c.pageToken || c.metaToken;
+        const token = (await pageTokenValido(c)) || c.metaToken;
         const m = midia(item); const f = String(item.formato || '').toLowerCase();
         for (const u of m.urls) await arteAcessivel(u);
         const cria = (form) => httpJson(`${G()}/${ig}/media`, { method: 'POST', form: { ...form, access_token: token } });
@@ -202,6 +217,7 @@ export async function diagnostico(clienteId) {
   const q = (path) => httpJson(`${G()}/${path}${path.includes('?') ? '&' : '?'}access_token=${encodeURIComponent(tok)}`);
   try { const me = await q('me?fields=id,name'); out.token = { ...out.token, ok: true, nome: me.name || me.id }; }
   catch (e) { out.token = { ...out.token, ok: false, erro: e.message }; out.dicas.push(comDica(e).message); return out; }
+  if (c.pageToken && !(await pageTokenValido(c))) { out.token_pagina_invalido = true; out.dicas.push('O "token da Página" cadastrado para este cliente é inválido e está sendo ignorado (o sistema usa o token principal). Remova-o na aba Chaves.'); }
   try {
     const perms = await q('me/permissions');
     out.permissoes.concedidas = (perms.data || []).filter((p) => p.status === 'granted').map((p) => p.permission);
