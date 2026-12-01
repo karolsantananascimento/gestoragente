@@ -2,98 +2,98 @@
   "actions": [],
   "audit": [
     {
-      "at": "2026-11-11T18:41:12.469Z",
+      "at": "2026-12-01T15:41:22.792Z",
       "type": "lead_optout",
-      "lead": "e5f41f8f8782"
+      "lead": "394538f8bb44"
     },
     {
-      "at": "2026-11-11T18:41:12.468Z",
+      "at": "2026-12-01T15:41:22.784Z",
       "type": "lead_novo",
       "cliente": "Disco",
       "origem": "facebook",
       "by": "facebook"
     },
     {
-      "at": "2026-11-11T18:41:12.465Z",
+      "at": "2026-12-01T15:41:22.757Z",
       "type": "lead_novo",
       "cliente": "Disco",
       "origem": "instagram",
       "by": "instagram"
     },
     {
-      "at": "2026-11-11T18:41:10.055Z",
+      "at": "2026-12-01T15:41:20.299Z",
       "type": "disparo_aprovado",
-      "id": "e68b1ef8f017",
+      "id": "27789befb200",
       "by": "adm"
     },
     {
-      "at": "2026-11-11T18:41:10.054Z",
+      "at": "2026-12-01T15:41:20.289Z",
       "type": "disparo_proposto",
       "cliente": "Disco",
       "total": 3,
       "by": "u"
     },
     {
-      "at": "2026-11-11T18:41:10.053Z",
+      "at": "2026-12-01T15:41:20.278Z",
       "type": "lead_novo",
       "cliente": "Disco",
       "origem": "crm",
       "by": "painel"
     },
     {
-      "at": "2026-11-11T18:41:10.052Z",
+      "at": "2026-12-01T15:41:20.272Z",
       "type": "lead_novo",
       "cliente": "Disco",
       "origem": "crm",
       "by": "painel"
     },
     {
-      "at": "2026-11-11T18:41:10.052Z",
+      "at": "2026-12-01T15:41:20.264Z",
       "type": "lead_novo",
       "cliente": "Disco",
       "origem": "crm",
       "by": "painel"
     },
     {
-      "at": "2026-11-11T18:41:10.051Z",
+      "at": "2026-12-01T15:41:20.254Z",
       "type": "lead_optout",
-      "lead": "749df5ab67fb"
+      "lead": "8e596e059f9e"
     },
     {
-      "at": "2026-11-11T18:41:10.048Z",
+      "at": "2026-12-01T15:41:20.231Z",
       "type": "lead_novo",
       "cliente": "Disco",
       "origem": "meta_lead_ads",
       "by": "sistema"
     },
     {
-      "at": "2026-11-11T18:41:10.044Z",
+      "at": "2026-12-01T15:41:20.210Z",
       "type": "lead_qualificado",
-      "lead": "4f21a8c9b12c",
+      "lead": "569ea3a4c712",
       "score": 72
     },
     {
-      "at": "2026-11-11T18:41:10.009Z",
+      "at": "2026-12-01T15:41:19.826Z",
       "type": "lead_novo",
       "cliente": "Disco",
       "origem": "meta_lead_ads",
       "by": "sistema"
     },
     {
-      "at": "2026-11-11T18:41:10.005Z",
+      "at": "2026-12-01T15:41:19.801Z",
       "type": "lead_qualificado",
-      "lead": "ad7077456110",
+      "lead": "57512161e397",
       "score": 60
     },
     {
-      "at": "2026-11-11T18:41:09.996Z",
+      "at": "2026-12-01T15:41:19.758Z",
       "type": "lead_novo",
       "cliente": "Disco",
       "origem": "crm",
       "by": "sistema"
     },
     {
-      "at": "2026-11-11T18:41:09.978Z",
+      "at": "2026-12-01T15:41:19.613Z",
       "type": "lead_novo",
       "cliente": "Disco",
       "origem": "meta_lead_ads",
@@ -112,7 +112,7 @@
   "vendas": {
     "leads": [
       {
-        "id": "ad7077456110",
+        "id": "57512161e397",
         "canal": "whatsapp",
         "cliente_id": "disco",
         "nome": "Ana Souza",
@@ -147,83 +147,83 @@
           {
             "de": "felipe",
             "texto": "[template boas_vindas] Olá Ana, aqui é o Felipe da Disco.",
-            "at": "2026-11-11T18:41:09.995Z",
+            "at": "2026-12-01T15:41:19.742Z",
             "template": "boas_vindas",
             "motivo": "primeiro_contato"
           },
           {
             "de": "lead",
             "texto": "oi, vi o anúncio",
-            "at": "2026-11-11T18:41:09.997Z",
+            "at": "2026-12-01T15:41:19.764Z",
             "wa_id": "w1"
           },
           {
             "de": "felipe",
             "texto": "Olá, Ana! Aqui é o Felipe, assistente virtual da Disco. Posso te fazer 3 perguntas rápidas para entender como ajudar?\n\nQual é o principal desafio que você quer resolver hoje?",
-            "at": "2026-11-11T18:41:09.998Z",
+            "at": "2026-12-01T15:41:19.770Z",
             "wa_id": "wamid.2"
           },
           {
             "de": "lead",
             "texto": "preciso de loja virtual",
-            "at": "2026-11-11T18:41:10.003Z",
+            "at": "2026-12-01T15:41:19.779Z",
             "wa_id": "w2"
           },
           {
             "de": "felipe",
             "texto": "Para quando você pretende resolver isso?",
-            "at": "2026-11-11T18:41:10.003Z",
+            "at": "2026-12-01T15:41:19.782Z",
             "wa_id": "wamid.3"
           },
           {
             "de": "lead",
             "texto": "este mês",
-            "at": "2026-11-11T18:41:10.004Z",
+            "at": "2026-12-01T15:41:19.790Z",
             "wa_id": "w3"
           },
           {
             "de": "felipe",
             "texto": "Você é quem decide ou mais alguém participa da decisão?",
-            "at": "2026-11-11T18:41:10.004Z",
+            "at": "2026-12-01T15:41:19.793Z",
             "wa_id": "wamid.4"
           },
           {
             "de": "lead",
             "texto": "eu decido",
-            "at": "2026-11-11T18:41:10.005Z",
+            "at": "2026-12-01T15:41:19.800Z",
             "wa_id": "w4"
           },
           {
             "de": "felipe",
             "texto": "Obrigado pelas respostas! Um especialista da nossa equipe vai continuar com você por aqui.",
-            "at": "2026-11-11T18:41:10.007Z",
+            "at": "2026-12-01T15:41:19.806Z",
             "wa_id": "wamid.5"
           },
           {
             "de": "sistema",
             "texto": "adm assumiu a conversa.",
-            "at": "2026-11-11T18:41:10.007Z"
+            "at": "2026-12-01T15:41:19.815Z"
           },
           {
             "de": "lead",
             "texto": "e o preço?",
-            "at": "2026-11-11T18:41:10.008Z",
+            "at": "2026-12-01T15:41:19.819Z",
             "wa_id": "w5"
           }
         ],
-        "criado_em": "2026-11-11T18:41:09.977Z",
-        "atualizado_em": "2026-11-11T18:41:10.008Z",
+        "criado_em": "2026-12-01T15:41:19.605Z",
+        "atualizado_em": "2026-12-01T15:41:19.819Z",
         "por": "sistema",
         "respostas_dia": {
-          "dia": "2026-11-11",
+          "dia": "2026-12-01",
           "n": 4
         },
-        "contatado_em": "2026-11-11T18:41:09.995Z",
-        "ultima_entrada": "2026-11-11T18:41:10.008Z",
-        "qualificado_em": "2026-11-11T18:41:10.005Z"
+        "contatado_em": "2026-12-01T15:41:19.743Z",
+        "ultima_entrada": "2026-12-01T15:41:19.819Z",
+        "qualificado_em": "2026-12-01T15:41:19.801Z"
       },
       {
-        "id": "623a8005632c",
+        "id": "2953036eb862",
         "canal": "whatsapp",
         "cliente_id": "disco",
         "nome": "Sem",
@@ -240,8 +240,8 @@
         "etapa": 0,
         "followups": 0,
         "mensagens": [],
-        "criado_em": "2026-11-11T18:41:09.996Z",
-        "atualizado_em": "2026-11-11T18:41:09.996Z",
+        "criado_em": "2026-12-01T15:41:19.749Z",
+        "atualizado_em": "2026-12-01T15:41:19.749Z",
         "por": "sistema",
         "respostas_dia": {
           "dia": "",
@@ -249,7 +249,7 @@
         }
       },
       {
-        "id": "4f21a8c9b12c",
+        "id": "569ea3a4c712",
         "canal": "whatsapp",
         "cliente_id": "disco",
         "nome": "Caio",
@@ -272,28 +272,28 @@
           {
             "de": "lead",
             "texto": "Quero uma loja virtual ainda este mês",
-            "at": "2026-11-11T18:41:10.009Z",
+            "at": "2026-12-01T15:41:19.830Z",
             "wa_id": "w6"
           },
           {
             "de": "felipe",
             "texto": "Perfeito! Vou pedir para a equipe te chamar ainda hoje.",
-            "at": "2026-11-11T18:41:10.046Z",
+            "at": "2026-12-01T15:41:20.219Z",
             "wa_id": "wamid.6"
           }
         ],
-        "criado_em": "2026-11-11T18:41:10.008Z",
-        "atualizado_em": "2026-11-11T18:41:10.046Z",
+        "criado_em": "2026-12-01T15:41:19.824Z",
+        "atualizado_em": "2026-12-01T15:41:20.219Z",
         "por": "sistema",
         "respostas_dia": {
-          "dia": "2026-11-11",
+          "dia": "2026-12-01",
           "n": 1
         },
-        "ultima_entrada": "2026-11-11T18:41:10.009Z",
-        "qualificado_em": "2026-11-11T18:41:10.044Z"
+        "ultima_entrada": "2026-12-01T15:41:19.830Z",
+        "qualificado_em": "2026-12-01T15:41:20.210Z"
       },
       {
-        "id": "749df5ab67fb",
+        "id": "8e596e059f9e",
         "canal": "whatsapp",
         "cliente_id": "disco",
         "nome": "Duda",
@@ -315,34 +315,34 @@
           {
             "de": "lead",
             "texto": "olá",
-            "at": "2026-11-11T18:41:10.048Z",
+            "at": "2026-12-01T15:41:20.234Z",
             "wa_id": "w7"
           },
           {
             "de": "felipe",
             "texto": "Olá, Duda! Aqui é o Felipe, assistente virtual da Disco. Posso te fazer 3 perguntas rápidas para entender como ajudar?\n\nQual é o principal desafio que você quer resolver hoje?",
-            "at": "2026-11-11T18:41:10.049Z",
+            "at": "2026-12-01T15:41:20.241Z",
             "wa_id": "wamid.7"
           },
           {
             "de": "lead",
             "texto": "PARAR",
-            "at": "2026-11-11T18:41:10.050Z",
+            "at": "2026-12-01T15:41:20.250Z",
             "wa_id": "w8"
           }
         ],
-        "criado_em": "2026-11-11T18:41:10.047Z",
-        "atualizado_em": "2026-11-11T18:41:10.050Z",
+        "criado_em": "2026-12-01T15:41:20.227Z",
+        "atualizado_em": "2026-12-01T15:41:20.250Z",
         "por": "sistema",
         "respostas_dia": {
-          "dia": "2026-11-11",
+          "dia": "2026-12-01",
           "n": 1
         },
-        "ultima_entrada": "2026-11-11T18:41:10.050Z",
+        "ultima_entrada": "2026-12-01T15:41:20.250Z",
         "ia_erro": "400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low\"}}"
       },
       {
-        "id": "bc05535d7a1c",
+        "id": "882396ef0f62",
         "canal": "whatsapp",
         "cliente_id": "disco",
         "nome": "A",
@@ -362,22 +362,22 @@
           {
             "de": "felipe",
             "texto": "[template boas_vindas] Olá A, aqui é o Felipe da Disco.",
-            "at": "2026-11-11T18:41:10.057Z",
+            "at": "2026-12-01T15:41:20.316Z",
             "template": "boas_vindas",
             "motivo": "disparo"
           }
         ],
-        "criado_em": "2026-11-11T18:41:10.051Z",
-        "atualizado_em": "2026-11-11T18:41:10.057Z",
+        "criado_em": "2026-12-01T15:41:20.260Z",
+        "atualizado_em": "2026-12-01T15:41:20.316Z",
         "por": "painel",
         "respostas_dia": {
           "dia": "",
           "n": 0
         },
-        "contatado_em": "2026-11-11T18:41:10.057Z"
+        "contatado_em": "2026-12-01T15:41:20.316Z"
       },
       {
-        "id": "f0c380353653",
+        "id": "c00d9b8fe3fc",
         "canal": "whatsapp",
         "cliente_id": "disco",
         "nome": "B",
@@ -397,22 +397,22 @@
           {
             "de": "felipe",
             "texto": "[template boas_vindas] Olá B, aqui é o Felipe da Disco.",
-            "at": "2026-11-11T18:41:11.260Z",
+            "at": "2026-12-01T15:41:21.535Z",
             "template": "boas_vindas",
             "motivo": "disparo"
           }
         ],
-        "criado_em": "2026-11-11T18:41:10.052Z",
-        "atualizado_em": "2026-11-11T18:41:11.260Z",
+        "criado_em": "2026-12-01T15:41:20.268Z",
+        "atualizado_em": "2026-12-01T15:41:21.535Z",
         "por": "painel",
         "respostas_dia": {
           "dia": "",
           "n": 0
         },
-        "contatado_em": "2026-11-11T18:41:11.260Z"
+        "contatado_em": "2026-12-01T15:41:21.535Z"
       },
       {
-        "id": "bec702849a1a",
+        "id": "72576e091ced",
         "canal": "whatsapp",
         "cliente_id": "disco",
         "nome": "C",
@@ -429,8 +429,8 @@
         "etapa": 0,
         "followups": 0,
         "mensagens": [],
-        "criado_em": "2026-11-11T18:41:10.053Z",
-        "atualizado_em": "2026-11-11T18:41:10.053Z",
+        "criado_em": "2026-12-01T15:41:20.275Z",
+        "atualizado_em": "2026-12-01T15:41:20.275Z",
         "por": "painel",
         "respostas_dia": {
           "dia": "",
@@ -438,7 +438,7 @@
         }
       },
       {
-        "id": "16d9f97329e9",
+        "id": "75c36d4c9f9d",
         "canal": "instagram",
         "cliente_id": "disco",
         "nome": "",
@@ -460,27 +460,27 @@
           {
             "de": "lead",
             "texto": "Oi, quero saber da loja",
-            "at": "2026-11-11T18:41:12.465Z",
+            "at": "2026-12-01T15:41:22.763Z",
             "wa_id": "m1"
           },
           {
             "de": "felipe",
             "texto": "Olá! Aqui é o Felipe, assistente virtual da Disco. Posso te fazer 3 perguntas rápidas para entender como ajudar?\n\nQual é o principal desafio que você quer resolver hoje?",
-            "at": "2026-11-11T18:41:12.466Z",
+            "at": "2026-12-01T15:41:22.767Z",
             "wa_id": "wamid.10"
           }
         ],
-        "criado_em": "2026-11-11T18:41:12.464Z",
-        "atualizado_em": "2026-11-11T18:41:12.466Z",
+        "criado_em": "2026-12-01T15:41:22.754Z",
+        "atualizado_em": "2026-12-01T15:41:22.767Z",
         "por": "instagram",
         "respostas_dia": {
-          "dia": "2026-11-11",
+          "dia": "2026-12-01",
           "n": 1
         },
-        "ultima_entrada": "2026-11-11T18:41:12.463Z"
+        "ultima_entrada": "2026-12-01T15:41:22.752Z"
       },
       {
-        "id": "e5f41f8f8782",
+        "id": "394538f8bb44",
         "canal": "facebook",
         "cliente_id": "disco",
         "nome": "",
@@ -500,18 +500,18 @@
           {
             "de": "lead",
             "texto": "PARAR",
-            "at": "2026-11-11T18:41:12.468Z",
+            "at": "2026-12-01T15:41:22.788Z",
             "wa_id": "m9"
           }
         ],
-        "criado_em": "2026-11-11T18:41:12.468Z",
-        "atualizado_em": "2026-11-11T18:41:12.468Z",
+        "criado_em": "2026-12-01T15:41:22.779Z",
+        "atualizado_em": "2026-12-01T15:41:22.788Z",
         "por": "facebook",
         "respostas_dia": {
           "dia": "",
           "n": 0
         },
-        "ultima_entrada": "2026-11-11T18:41:12.468Z"
+        "ultima_entrada": "2026-12-01T15:41:22.788Z"
       }
     ],
     "config": {
@@ -523,28 +523,28 @@
     },
     "disparos": [
       {
-        "id": "e68b1ef8f017",
+        "id": "27789befb200",
         "cliente_id": "disco",
-        "nome": "Disparo 11/11/2026",
+        "nome": "Disparo 01/12/2026",
         "filtro": {
           "origem": "crm"
         },
         "template": "boas_vindas",
         "ids": [
-          "bec702849a1a"
+          "72576e091ced"
         ],
         "enviados": 2,
         "falhas": 1,
         "estado": "enviando",
         "por": "u",
-        "criado_em": "2026-11-11T18:41:10.054Z",
+        "criado_em": "2026-12-01T15:41:20.285Z",
         "decidido_por": "adm",
-        "decidido_em": "2026-11-11T18:41:10.055Z",
+        "decidido_em": "2026-12-01T15:41:20.299Z",
         "pausado": "limite diário"
       }
     ],
     "contador": {
-      "dia": "2026-11-11",
+      "dia": "2026-12-01",
       "n": 3
     },
     "vistos": [
@@ -567,7 +567,7 @@
       "meta_semanal": 2,
       "padrao": true,
       "contas": {},
-      "criado_em": "2026-11-11T18:41:09.974Z",
+      "criado_em": "2026-12-01T15:41:19.588Z",
       "marca": {
         "nome": "Disco",
         "frentes": "Hub criativo com 3 frentes:\n• Disco Criativo — conteúdo e planejamento (cor de apoio: laranja)\n• Disco Mídia — tráfego, estratégia, dados e aquisição de clientes (cor de apoio: lilás claro)\n• Disco Tech — desenvolvimento de SaaS (cor de apoio: violeta)\nAssinaturas usadas: \"Companhia criativa · Criativo · Mídia · Tech · Insights\"; \"Marketing que move o seu negócio\"; \"Criatividade, mídia e tecnologia para tirar marcas e negócios do lugar\".",
@@ -598,7 +598,7 @@
       "meta_semanal": 2,
       "padrao": false,
       "contas": {},
-      "criado_em": "2026-11-11T18:41:09.975Z",
+      "criado_em": "2026-12-01T15:41:19.593Z",
       "marca": {
         "nome": "Michie Farfan"
       }
@@ -609,7 +609,7 @@
       "meta_semanal": 7,
       "padrao": false,
       "contas": {},
-      "criado_em": "2026-11-11T18:41:09.975Z",
+      "criado_em": "2026-12-01T15:41:19.593Z",
       "marca": {
         "nome": "Operizy",
         "identidade": "Operizy é uma plataforma brasileira de loja virtual para varejo e atacado (operada pela GWC Tecnologia, Jaboatão dos Guararapes, PE). Promessa central: sua loja inteira, em um lugar só: loja, atendimento, automações e canais de venda no mesmo painel, sem apps de terceiros, sem código e sem depender de agência. Personalidade: direta, confiante, prática e levemente provocadora; fala de igual para igual com o lojista. Valores: simplicidade, autonomia do lojista, tudo em um só lugar, venda que não espera por você.\nDiferenciais que o site defende: atacado e varejo na mesma loja (um catálogo, um estoque, um painel); Izy, a IA da plataforma (analisa a loja, cria produto a partir de foto, monta promoções, prevê estoque, atende 24h); 41+ automações prontas por WhatsApp e e-mail; mais de 30 apps nativos incluídos; dropshipping e Trade (rede de revenda); um fornecedor, uma fatura, um suporte; 7 dias grátis sem cartão.",
@@ -632,7 +632,7 @@
       "meta_semanal": 3,
       "padrao": false,
       "contas": {},
-      "criado_em": "2026-11-11T18:41:09.975Z",
+      "criado_em": "2026-12-01T15:41:19.593Z",
       "marca": {
         "nome": "Senhorita Moça"
       }
@@ -643,7 +643,7 @@
       "meta_semanal": 2,
       "padrao": false,
       "contas": {},
-      "criado_em": "2026-11-11T18:41:09.975Z",
+      "criado_em": "2026-12-01T15:41:19.593Z",
       "marca": {
         "nome": "Lumiere"
       }
@@ -654,7 +654,7 @@
       "meta_semanal": 2,
       "padrao": false,
       "contas": {},
-      "criado_em": "2026-11-11T18:41:09.975Z",
+      "criado_em": "2026-12-01T15:41:19.593Z",
       "marca": {
         "nome": "ContraFluxo Pratas"
       }
