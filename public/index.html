@@ -695,11 +695,10 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
         <div class="form" style="gap:12px">
           <label>O que você precisa<textarea id="reqText" rows="3" placeholder="Ex.: carrossel sobre 3 erros comuns de atendimento, para quinta às 11h"></textarea></label>
           <label>Formato<select id="reqFormato"></select></label>
-          <div class="grid2" style="grid-template-columns:1fr 1fr;gap:12px">
-            <label>Redes<input id="reqCanais" value="instagram" title="Redes separadas por vírgula"></label>
-            <label>Data sugerida<input id="reqData" type="date"></label>
-          </div>
-          <div class="actions"><button id="reqSend" type="button">Enviar pedido</button><span class="note" id="reqNote"></span></div>
+          <div><div class="lbl2" style="margin-top:0">Redes</div><div class="chips" id="reqChPick"></div></div>
+          <label>Data sugerida (opcional)<input id="reqData" type="date"></label>
+          <div class="actions"><button id="reqSend" type="button"><i data-i="send"></i> Enviar e executar</button><span class="meta">Ctrl + Enter</span></div>
+          <div class="note" id="reqNote" role="status"></div>
         </div>
       </section>
       <section class="panel"><div class="panel-h"><h2>Pedidos em aberto</h2></div><div id="reqList" class="note"></div></section>
@@ -2357,7 +2356,10 @@ function fillFormatSelect(sel, placeholder) {
   for (const g of CAT.grupos) { const og = document.createElement('optgroup'); og.label = g; for (const f of CAT.formatos.filter((x) => x.grupo === g)) og.appendChild(new Option(f.nome, f.id)); sel.appendChild(og); }
 }
 async function loadCatalogo() {
-  try { CAT = await api('/api/formatos'); fillFormatSelect($('#fmtSel')); fillFormatSelect($('#reqFormato'), 'Escolha o formato…'); } catch {}
+  try { CAT = await api('/api/formatos'); fillFormatSelect($('#fmtSel')); } catch {}
+  // formato do pedido é opcional: sem escolha, o servidor deduz pelo texto (ex.: "carrossel", "reels")
+  const rf = $('#reqFormato'); fillFormatSelect(rf); rf.insertBefore(new Option('Automático: o time escolhe pelo texto', ''), rf.firstChild); rf.value = '';
+  renderReqCanais(['instagram']);
   const ff = $('#fFormato'); fillFormatSelect(ff); ff.insertBefore(new Option('Todos os formatos', ''), ff.firstChild); ff.value = '';
   const fr = $('#fRede'); fr.innerHTML = ''; fr.add(new Option('Todas as redes', '')); for (const [k, n] of Object.entries(CH_NAMES)) fr.add(new Option(n, k));
 }
@@ -2443,24 +2445,41 @@ $('#srcAdd').onclick = async () => {
   $('#srcAdd').disabled = false;
 };
 async function loadRequests() {
-  const cli = CUR; const r = await api('/api/requests?status=aberto&' + qc()); if (cli !== CUR) return; const box = $('#reqList'); box.innerHTML = '';
-  if (!r.pedidos.length) { box.textContent = 'Nenhum pedido aberto. O time atende os pedidos na próxima rodada.'; return; }
+  const cli = CUR;
+  const [r, st] = await Promise.all([api('/api/requests?status=aberto&' + qc()), api('/api/status?' + qc()).catch(() => null)]);
+  if (cli !== CUR) return; const box = $('#reqList'); box.innerHTML = '';
+  if (st?.rodando) { const a = mkEl('div', textoExecucao(st.execucao), 'alert info'); a.style.margin = '0 0 8px'; box.append(a); }
+  if (!r.pedidos.length) { box.append(mkEl('div', st?.rodando ? 'Os pedidos enviados já estão com o time.' : 'Nenhum pedido aberto: tudo o que foi pedido já foi atendido.', 'note')); return; }
   for (const p of r.pedidos) {
     const d = mkEl('div', null, 'lrow');
-    const m = mkEl('div', null, 'lr-main'); m.append(mkEl('div', p.texto, 'cap'), mkEl('div', `${catF(p.formato_midia)?.nome ? catF(p.formato_midia).nome + ' · ' : ''}${p.canais.map((k) => CH_NAMES[k] || k).join(', ')}${p.data_publicacao ? ' · ' + p.data_publicacao.split('-').reverse().join('/') : ''}`, 'lr-s'));
+    const m = mkEl('div', null, 'lr-main'); m.append(mkEl('div', p.texto, 'cap'), mkEl('div', `${catF(p.formato_midia)?.nome ? catF(p.formato_midia).nome + ' · ' : ''}${p.canais.map((k) => CH_NAMES[k] || k).join(', ')}${p.data_publicacao ? ' · para ' + p.data_publicacao.split('T')[0].split('-').reverse().join('/') : ''}${p.em ? ' · pedido ' + relativo(p.em) : ''}`, 'lr-s'));
+    const tag = mkEl('span', st?.rodando ? 'Em execução' : st?.automacao ? 'Na fila' : 'Aguardando o time', 'tag ' + (st?.rodando ? 'pri' : 'warn'));
     const b = mkEl('button', 'Cancelar', 'ghost xs'); b.type = 'button'; b.onclick = async () => { await api(`/api/requests/${p.id}/cancel`, { method: 'POST' }); loadRequests(); };
-    d.append(m, b); box.appendChild(d);
+    d.append(m, tag, b); box.appendChild(d);
   }
 }
-$('#reqFormato').onchange = () => { const f = catF($('#reqFormato').value); if (f) $('#reqCanais').value = f.canais.join(', '); };
+// Redes do pedido: botões liga/desliga (mesmas redes da pauta)
+function renderReqCanais(sel) { const b = $('#reqChPick'); b.innerHTML = ''; for (const k of Object.keys(CH_NAMES)) { const x = btnEl(CH_NAMES[k], CH_IC[k], 'ghost xs' + (sel.includes(k) ? ' on' : '')); x.dataset.canal = k; x.setAttribute('aria-pressed', sel.includes(k)); x.onclick = () => { x.classList.toggle('on'); x.setAttribute('aria-pressed', x.classList.contains('on')); }; b.appendChild(x); } }
+$('#reqFormato').onchange = () => { const f = catF($('#reqFormato').value); if (f) renderReqCanais(f.canais); };
+$('#reqText').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('#reqSend').click(); } });
 $('#reqSend').onclick = async () => {
-  $('#reqNote').textContent = '';
-  if (!$('#reqText').value.trim()) return ($('#reqNote').textContent = 'Descreva o que você precisa.');
-  if (!$('#reqFormato').value) return ($('#reqNote').textContent = 'Escolha o formato da peça.');
+  const note = $('#reqNote'); note.textContent = ''; note.className = 'note';
+  const texto = $('#reqText').value.trim(); const canais = $$('#reqChPick button.on').map((x) => x.dataset.canal);
+  if (texto.length < 8) { note.className = 'err'; note.textContent = 'Descreva o pedido: tema, objetivo e o que o post deve dizer.'; return $('#reqText').focus(); }
+  if (!canais.length) { note.className = 'err'; note.textContent = 'Escolha ao menos uma rede.'; return; }
+  const b = $('#reqSend'); b.disabled = true;
   try {
-    const r = await api('/api/requests', { method: 'POST', body: JSON.stringify({ texto: $('#reqText').value, cliente: CUR, canais: $('#reqCanais').value, formato_midia: $('#reqFormato').value, data_publicacao: $('#reqData').value }) });
-    $('#reqText').value = ''; toast(r.mensagem || 'Pedido enviado ao time.', 'ok'); loadRequests();
-  } catch (e) { $('#reqNote').textContent = e.message; }
+    const body = { texto, cliente: CUR, canais, data_publicacao: $('#reqData').value };
+    if ($('#reqFormato').value) body.formato_midia = $('#reqFormato').value;
+    const r = await api('/api/requests', { method: 'POST', body: JSON.stringify(body) });
+    $('#reqText').value = ''; $('#reqData').value = '';
+    const ok = r.automatico !== 'bloqueado' && r.automatico !== 'erro';
+    note.className = ok ? 'alert info' : 'alert'; note.style.margin = '0'; note.textContent = r.mensagem || 'Pedido enviado ao time.';
+    toast(r.automatico === 'bloqueado' ? 'Pedido registrado, mas ainda não começou.' : 'Pedido enviado ao time.', ok ? 'ok' : 'bad');
+    loadRequests().catch(() => {});
+    if (r.item) badgeConteudo([...ITEMS_ATUAIS, r.item]);
+  } catch (e) { note.className = 'err'; note.textContent = e.message; }
+  b.disabled = false;
 };
 
 /* ---------- filtros e visões ---------- */
@@ -2945,6 +2964,7 @@ setInterval(() => {
   if (!me || document.hidden) return;
   loadPending().catch(() => {}); loadStatus().catch(() => {});
   if (!$('#v-conteudo').classList.contains('hidden')) loadItems().catch(() => {});
+  if (!$('#v-chat').classList.contains('hidden')) loadRequests().catch(() => {});
   if (!$('#v-overview').classList.contains('hidden') && $('#viewModal').classList.contains('hidden')) loadOverview().catch(() => {});
 }, 15000);
 if (token && !inviteToken && !signupMode) boot().catch(() => logout());

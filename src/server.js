@@ -302,9 +302,12 @@ app.post('/api/chat', requireUser, async (req, res) => {
     const cmd = runCommand({ texto: message, cliente, by: req.user.email });
     if (cmd.handled) {
       let reply = cmd.reply;
-      const bloqueados = [];
+      const bloqueados = []; let iniciou = false;
       for (const ped of cmd.pedidos || (cmd.pedido ? [cmd.pedido] : [])) {
         const d = dispararPedido(ped);
+        if (d.modo === 'ia') iniciou = true;
+        // vários pedidos no mesmo comando: a rodada que acabou de começar já pega todos, então não repete o aviso de fila
+        if (d.modo === 'fila' && iniciou) continue;
         if (d.modo === 'bloqueado') bloqueados.push(d.texto); else if (!reply.includes(d.texto)) reply += ' ' + d.texto;
       }
       if (bloqueados.length) reply += ' Ainda não começou: ' + bloqueados.join(' ');
@@ -374,12 +377,25 @@ app.post('/api/content/:id/legenda', requireUser, (req, res) => out(res, editarL
 app.post('/api/content/limpar', requireUser, requireAdmin, (req, res) => out(res, deleteItemsAntes({ cliente: req.body?.cliente, antes: req.body?.antes }, req.user.email)));
 
 // Cada pedido é atendido na hora: com IA (chave da Anthropic) o Hugo escreve; sem IA o sistema cria um rascunho marcado, que o Hugo com IA refina depois.
+// Se o time já está rodando para o cliente, o pedido novo não entra nessa rodada (a lista de pedidos é lida no início):
+// espera a rodada atual terminar e roda de novo, para o pedido ser executado logo em seguida, sem esperar a rodada diária.
+async function atenderQuandoLivre(clienteId) {
+  for (let i = 0; i < 360; i++) { // até ~30 min
+    const r = await atenderPedidos(clienteId);
+    if (r?.status !== 'ja_rodando') return r;
+    await new Promise((ok) => setTimeout(ok, 5000));
+  }
+  return { status: 'ja_rodando' };
+}
+const horaRecife = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Recife' });
 function dispararPedido(pedido) {
   const cl = getCliente(pedido.cliente_id);
   if (cl && !kitCompleto(cl.marca)) return { modo: 'bloqueado', texto: `O kit de marca de ${cl.nome} está incompleto: preencha a aba Marca para o time criar a pauta.` };
   if (autoDisponivel() && !iaComProblema()) {
+    const ocupado = autoRodando(pedido.cliente_id); const atual = execucaoDe(pedido.cliente_id);
+    const previsao = estimarRodada(pedido.cliente_id);
     // Com IA o Hugo escreve; se a IA falhar (sem crédito, chave inválida) ou não criar nada, o pedido não fica parado: vira rascunho.
-    atenderPedidos(pedido.cliente_id).then((r) => {
+    atenderQuandoLivre(pedido.cliente_id).then((r) => {
       // IA falhou (sem crédito, chave inválida): todos os pedidos abertos do cliente viram rascunho. Se rodou mas este pedido seguiu aberto, só ele.
       const abertos = listRequests('aberto', pedido.cliente_id).filter((p) => r?.status === 'erro' || p.id === pedido.id);
       if (r?.status === 'ja_rodando') return;
@@ -387,7 +403,11 @@ function dispararPedido(pedido) {
       for (const p of abertos) { const d = criarRascunhoDoPedido(p); if (d.item) ids.push(d.item.id); store.log({ type: 'pedido_rascunho_fallback', id: p.id, motivo: r?.erro || r?.status, ok: !d.error }); }
       return criarCriativos(ids);
     }).catch(() => {});
-    return { modo: 'ia', texto: 'O Hugo está escrevendo a pauta e o criativo é gerado em seguida: o post aparece em "Para aprovação" em alguns minutos. Se a IA falhar, o sistema cria um rascunho no lugar.' };
+    if (ocupado) {
+      const fim = atual?.pronto_em && Date.parse(atual.pronto_em) > Date.now() ? ` (previsão de término dela: ${horaRecife(atual.pronto_em)})` : '';
+      return { modo: 'fila', previsao, texto: `O time já está numa rodada para ${cl?.nome || 'este cliente'}${fim}. Seu pedido entra logo em seguida, automaticamente; o post aparece em Aprovação quando ficar pronto.` };
+    }
+    return { modo: 'ia', previsao, texto: `O Hugo começou agora: escreve a pauta e o criativo é gerado em seguida. Previsão: pronto por volta de ${horaRecife(previsao.pronto_em)} (cerca de ${previsao.minutos} min), em Aprovação. Se a IA falhar, o sistema cria um rascunho no lugar.` };
   }
   const aviso = iaComProblema() ? ` (IA indisponível: ${iaStatus.erro})` : '';
   const r = criarRascunhoDoPedido(pedido);
@@ -400,8 +420,10 @@ function dispararPedido(pedido) {
 app.get('/api/requests', requireUser, (req, res) => res.json({ pedidos: listRequests(req.query.status, req.query.cliente) }));
 app.post('/api/requests', requireUser, (req, res) => {
   const r = createRequest(req.body || {}, req.user.email);
-  if (r.pedido) { const d = dispararPedido(r.pedido); r.automatico = d.modo; r.mensagem = d.texto; if (d.item) r.item = d.item; }
-  out(res, r);
+  if (r.error) return out(res, r);
+  const d = dispararPedido(r.pedido);
+  // devolve o pedido, o modo (ia, fila, rascunho, bloqueado) e a mensagem, mesmo quando a pauta já nasce na hora
+  res.json({ ...r, automatico: d.modo, mensagem: d.texto, ...(d.item ? { item: d.item } : {}), ...(d.previsao ? { previsao: d.previsao } : {}) });
 });
 app.post('/api/requests/:id/cancel', requireUser, (req, res) => out(res, cancelRequest(req.params.id, req.user.email)));
 
