@@ -1,7 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { platformStatus, socialStatus } from './config.js';
+import { platformStatus } from './config.js';
+import { store } from './store.js';
+import { redesDe } from './platforms/social.js';
+
+// Redes da Mariana: cada cliente conecta as próprias contas, então o status é "quantos clientes ativos têm a rede conectada".
+export function redesPorCliente() {
+  const ativos = store.clientes().filter((c) => !c.arquivado);
+  const de = (rede) => ativos.filter((c) => { try { return !!redesDe(c.id)[rede]; } catch { return false; } }).map((c) => c.nome);
+  const item = (nome, rede) => { const l = de(rede); return { nome, ok: l.length > 0, nota: l.length ? `${l.length} cliente${l.length > 1 ? 's' : ''}: ${l.join(', ')}` : 'nenhum cliente conectado' }; };
+  return [item('Instagram', 'instagram'), item('Facebook', 'facebook'), item('LinkedIn', 'linkedin'), { nome: 'TikTok', ok: false, nota: 'em breve' }];
+}
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const promptOf = (id) => {
@@ -48,13 +58,7 @@ export const AGENTS = [
     funcao: 'Depois da aprovação humana, agenda cada post no canal certo, na data do cronograma.',
     entrega: 'Posts agendados/publicados em Instagram, Facebook, LinkedIn e TikTok',
     ferramentas: 'mariana_agendar, mariana_cronograma',
-    integracoes: () => {
-      const s = socialStatus();
-      return [
-        { nome: 'Instagram', ok: s.instagram }, { nome: 'Facebook', ok: s.facebook },
-        { nome: 'LinkedIn', ok: false, nota: 'em breve' }, { nome: 'TikTok', ok: false, nota: 'em breve' },
-      ];
-    },
+    integracoes: () => redesPorCliente(),
   },
   {
     id: 'felipe', nome: 'Felipe Macedo', cargo: 'Vendedor / SDR (IA)', emoji: '💼',

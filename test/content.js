@@ -144,8 +144,8 @@ try {
   ok(nomes === 'Disco:2|Michie Farfan:2|Operizy:7|Senhorita Moça:3|Lumiere:2|ContraFluxo Pratas:2', 'os 6 clientes nascem com a meta semanal combinada');
   ok(c.planoSemanas(2, 'Operizy')[1].datas_sugeridas.length === 7, 'Operizy (1 por dia) ganha 7 datas sugeridas por semana');
   const sq = (await callTool('time_proximas_tarefas', {}, 'mcp')).squads;
-  ok(sq.length === 6 && sq.find((x) => x.cliente === 'Lumiere').aguardando_identidade && !sq.find((x) => x.cliente === 'Lumiere').hugo, 'cliente sem kit completo não recebe tarefas de criação');
-  const bloq = await callTool('hugo_criar_pauta', { formato_midia: 'ig_feed', cliente: 'Lumiere', titulo: 't', legenda: 'l', briefing_arte: 'b', canais: ['instagram'], data_publicacao: '2030-01-01' }, 'mcp');
+  ok(sq.length === 6 && sq.find((x) => x.cliente === 'Michie Farfan').aguardando_identidade && !sq.find((x) => x.cliente === 'Michie Farfan').hugo, 'cliente sem kit completo não recebe tarefas de criação');
+  const bloq = await callTool('hugo_criar_pauta', { formato_midia: 'ig_feed', cliente: 'Michie Farfan', titulo: 't', legenda: 'l', briefing_arte: 'b', canais: ['instagram'], data_publicacao: '2030-01-01' }, 'mcp');
   ok(bloq.status === 'erro' && /incompleto/.test(bloq.erro), 'Hugo recusa criar pauta para cliente com kit incompleto');
   const m = store.cliente('Michie Farfan');
   Object.assign(m.marca, { identidade: 'Marca X', tom_de_voz: 'caloroso', estilo_visual: 'claro e minimalista', estilo_comunicacao: 'frases curtas' });
@@ -216,12 +216,12 @@ try {
   ok(rr.item?.rascunho_auto && rr.item.cliente_id === 'operizy' && rr.item.formato === 'carrossel' && /3 erros comuns ao montar uma loja virtual/i.test(rr.item.titulo) && !/Operizy na quinta/i.test(rr.item.titulo), 'pedido vira pauta na hora, com título limpo e formato detectado');
   ok(/#FF6B35/.test(rr.item.briefing_arte) && /Fale|Criar minha loja|Começar|Testar/.test(rr.item.legenda) && c.listRequests('atendido', 'Operizy').some((x) => x.id === pr.id), 'rascunho usa o kit do cliente (cores, CTA) e fecha o pedido');
   ok(!!rr.item.data_publicacao, 'rascunho já sai com data sugerida da meta semanal');
-  ok(criarRascunhoDoPedido(c.createRequest({ cliente: 'Lumiere', texto: 'Post sobre bastidores do ateliê' }, 'u').pedido).error?.includes('incompleto'), 'cliente com kit incompleto não recebe rascunho');
+  ok(criarRascunhoDoPedido(c.createRequest({ cliente: 'Senhorita Moça', texto: 'Post sobre bastidores do ateliê' }, 'u').pedido).error?.includes('incompleto'), 'cliente com kit incompleto não recebe rascunho');
   const hu = await callTool('hugo_atualizar_pauta', { id: rr.item.id, legenda: 'Legenda final escrita pelo Hugo' }, 'mcp');
   ok(hu.status === 'ok' && !store.getContent(rr.item.id).rascunho_auto && hu.conteudo.legenda.startsWith('Legenda final'), 'Hugo com IA reescreve o rascunho e a marca de rascunho sai');
   const { atenderPedidos: at2 } = await import('../src/agent.js');
   ok(c.kitCompleto(store.cliente('operizy').marca) && /#FF6B35/.test(store.cliente('operizy').marca.cores), 'kit padrão do Operizy já vem preenchido no cliente');
-  ok((await at2('lumiere')).status === 'bloqueado', 'automação não roda para cliente com kit incompleto');
+  ok((await at2('senhorita-moca')).status === 'bloqueado', 'automação não roda para cliente com kit incompleto');
   config.anthropicKey = '';
   ok((await at2('disco')).status === 'sem_chave', 'sem chave da Anthropic a automação avisa em vez de falhar');
 } catch (e) { console.error('ERRO NO TESTE:', e); fails++; }
@@ -398,6 +398,15 @@ fs.rmSync('./data/content-test', { recursive: true, force: true });
   const r = c.submitVideo(vp.id, { video_url: `https://app.exemplo.com/video/${bid}.mp4`, video_arquivo: 'reel.mp4' }, 'adm');
   ok(!r.error && r.item.status === 'aguardando_aprovacao' && r.item.video_url.endsWith(`/video/${bid}.mp4`), 'link /video/ do próprio servidor é aceito');
   ok(v.VIDEO_URL_RE.exec(r.item.video_url)?.[1] === bid, 'id do vídeo é reconhecido no link (para apagar o antigo ao trocar)');
+}
+{ // card da Mariana: redes contadas pelas contas de cada cliente (não pelas variáveis globais)
+  const { redesPorCliente } = await import('../src/team.js');
+  const ot = store.cliente('lumiere'); const antes = ot.contas;
+  ot.contas = { fb_page_id: 'PL1', ig_user_id: 'IGL1' };
+  const r = Object.fromEntries(redesPorCliente().map((x) => [x.nome, x]));
+  ok(r.Instagram.ok && r.Instagram.nota.includes(ot.nome), 'Instagram conta o cliente com conta conectada');
+  ok(r.TikTok.ok === false, 'TikTok continua "em breve"');
+  ot.contas = antes;
 }
 { // termos obrigatórios na legenda (ex.: Lumière precisa de "Jardim Atlântico, Olinda")
   const { revisar } = await import('../src/revisao.js');

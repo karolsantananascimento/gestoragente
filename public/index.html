@@ -2231,7 +2231,7 @@ async function loadAgents() {
     const now = mkEl('div', at?.agora?.[0] || a.funcao, 'ag-now');
     const au = AUTONOMIA[a.id]; const r1 = mkEl('div', null, 'ag-row'); r1.append(mkEl('span', 'Autonomia: ' + (au ? au[1] : '—'))); if (au) r1.append(autoMeter(au[0]));
     const r2 = mkEl('div', null, 'ag-row'); r2.append(mkEl('span', `${at?.recentes?.length || 0} entregas recentes`));
-    const ints = mkEl('div', null, 'ag-ints'); for (const i of a.integracoes || []) ints.append(mkEl('span', i.nome + (i.ok === false ? (i.nota ? ` · ${i.nota}` : ' · não conectado') : i.ok === null ? ' · manual' : ''), 'tag ' + (i.ok === true ? 'ok' : i.ok === false ? 'warn' : '')));
+    const ints = mkEl('div', null, 'ag-ints'); for (const i of a.integracoes || []) { const t = mkEl('span', i.nome + (i.ok === false ? (i.nota ? ` · ${i.nota}` : ' · não conectado') : i.ok === null ? ' · manual' : ''), 'tag ' + (i.ok === true ? 'ok' : i.ok === false ? 'warn' : '')); if (i.ok === true && i.nota) t.title = i.nota; ints.append(t); }
     d.append(top, now, r1, r2, ints); d.onclick = () => abrirAgente(a);
     el.appendChild(d);
   });
