@@ -64,7 +64,7 @@ export function redesDe(clienteId) {
   return {
     facebook: !!(c.fbPageId && (tok || (c.padrao && base.facebook))),
     instagram: !!(c.igUserId && tok),
-    linkedin: !!(c.linkedinAuthor && linkedin.conectado(clienteId)), tiktok: false,
+    linkedin: !!(linkedin.autorValido(c.linkedinAuthor) && linkedin.conectado(clienteId)), tiktok: false,
     reddit: !!(c.redditSub && reddit.conectado()), blog: false, youtube: false, google_ads: false,
   };
 }

@@ -68,6 +68,7 @@ async function subirImagem(url, author) {
 export async function publicar(item, author) { return comCliente(item.cliente_id, () => publicarComo(item, author)); }
 async function publicarComo(item, author) {
   if (!author) throw new Error('Este cliente não tem o autor do LinkedIn cadastrado (aba Marca → Publicação).');
+  if (!autorValido(author)) throw new Error('O autor do LinkedIn deste cliente não é um URN válido (urn:li:organization:… ou urn:li:person:…). Corrija em Marca → Publicação.');
   if (!token()) throw new Error('LinkedIn não conectado. Em Marca → Publicação, clique em "Conectar LinkedIn".');
   const urls = (item.arte_urls?.length ? item.arte_urls : [item.arte_url]).filter(Boolean);
   const video = urls.length === 1 && /\.(mp4|mov)(\?|$)/i.test(urls[0]);
@@ -81,15 +82,26 @@ async function publicarComo(item, author) {
   return { id: r.h.get('x-restli-id') || '', nota };
 }
 
-export async function status(clienteId) {
+export const autorValido = (a) => /^urn:li:(person|organization):[\w-]+$/.test(String(a || ''));
+// Roda no contexto do cliente: o token da aba Chaves dele conta como conexão (igual na publicação).
+export async function status(clienteId) { return comCliente(clienteId, () => statusComo(clienteId)); }
+async function statusComo(clienteId) {
   const out = { app: appConfigured(), conectado: false, usuario: '', urn: '', autor: '', dicas: [] };
   const c = store.cliente(clienteId); out.autor = c?.contas?.linkedin_author || '';
+  if (out.autor && !autorValido(out.autor)) out.dicas.push('O autor salvo não é um URN válido (parece um link colado). Use "urn:li:organization:NÚMERO" da página ou "urn:li:person:…" e salve de novo.');
   const t = store.integ('linkedin');
-  if (!appConfigured() && !config.social.linkedinToken) { out.dicas.push('Falta LINKEDIN_CLIENT_ID e LINKEDIN_CLIENT_SECRET no Render (app em linkedin.com/developers).'); return out; }
-  if (t && !saved()) out.dicas.push('O token do LinkedIn venceu. Clique em "Reconectar LinkedIn".');
+  const doCliente = !!chaveDe(clienteAtual(), 'linkedin_token');
+  if (!doCliente && !appConfigured() && !config.social.linkedinToken) { out.dicas.push('Falta LINKEDIN_CLIENT_ID e LINKEDIN_CLIENT_SECRET no Render (app em linkedin.com/developers).'); return out; }
+  if (!doCliente && t && !saved()) out.dicas.push('O token do LinkedIn venceu. Clique em "Reconectar LinkedIn".');
   if (!token()) { out.dicas.push('LinkedIn ainda não conectado: clique em "Conectar LinkedIn".'); return out; }
-  out.conectado = true; out.usuario = t?.usuario || '(token por variável de ambiente)'; out.urn = t?.urn || '';
-  if (t?.expira) { out.dias = Math.max(0, Math.round((Date.parse(t.expira) - Date.now()) / 86400e3)); if (out.dias <= 7) out.dicas.push(`O token vence em ${out.dias} dia(s): reconecte em breve.`); }
+  out.conectado = true;
+  if (doCliente) {
+    out.origem = 'aba Chaves do cliente';
+    const me = await call('/v2/userinfo').catch(() => null);
+    if (me?.status === 401) { out.conectado = false; out.dicas.push('O token do LinkedIn na aba Chaves deste cliente é inválido ou venceu. Troque-o na aba Chaves.'); return out; }
+    out.usuario = me?.j?.name || '(token da aba Chaves)'; out.urn = me?.j?.sub ? `urn:li:person:${me.j.sub}` : '';
+  } else { out.usuario = t?.usuario || '(token por variável de ambiente)'; out.urn = t?.urn || ''; }
+  if (!doCliente && t?.expira) { out.dias = Math.max(0, Math.round((Date.parse(t.expira) - Date.now()) / 86400e3)); if (out.dias <= 7) out.dicas.push(`O token vence em ${out.dias} dia(s): reconecte em breve.`); }
   try { const pg = await paginas(); out.paginas = pg.lista; if (pg.erro) out.paginas_erro = pg.erro; } catch (e) { out.paginas_erro = String(e.message).slice(0, 160); }
   if (!out.autor) out.dicas.push(out.urn ? 'Este cliente ainda não publica no LinkedIn. Para usar o seu perfil, clique em "Usar meu perfil" (ou informe o URN de uma página que você administra).' : 'Informe o autor (URN) deste cliente.');
   return out;

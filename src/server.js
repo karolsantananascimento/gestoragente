@@ -532,6 +532,8 @@ app.put('/api/clients/:id', requireUser, requireAdmin, (req, res) => {
   if (b.meta_semanal !== undefined) { const m = cleanMeta(b.meta_semanal); if (!m) return res.status(400).json({ error: 'Meta semanal precisa ser um número de 1 a 21.' }); c.meta_semanal = m; }
   if (b.contas) {
     // Os nomes da página e do Instagram (vindos do seletor de página) continuam enquanto os IDs não mudarem.
+    const autorLi = String(b.contas.linkedin_author || '').trim();
+    if (autorLi && autorLi !== (c.contas?.linkedin_author || '') && !/^urn:li:(person|organization):[\w-]+$/.test(autorLi)) return res.status(400).json({ error: 'Autor do LinkedIn inválido. Use o URN, não o link da página: "urn:li:organization:NÚMERO" (página) ou "urn:li:person:…" (perfil). Conecte com "Conectar para página" e escolha a página na lista.' });
     const novo = cleanContas(b.contas); const old = c.contas || {};
     if (novo.fb_page_id && novo.fb_page_id === old.fb_page_id) novo.fb_page_nome = old.fb_page_nome || '';
     if (novo.ig_user_id && novo.ig_user_id === old.ig_user_id) novo.ig_usuario = old.ig_usuario || '';

@@ -34,6 +34,16 @@ ok(hdr['linkedin-version'] && hdr['x-restli-protocol-version'] === '2.0.0', 'env
 await adapters.linkedin.publicar({ cliente_id: 'disco', legenda: 'c', arte_url: 'https://img.exemplo.com/1.jpg', arte_urls: ['https://img.exemplo.com/1.jpg', 'https://img.exemplo.com/2.jpg'] });
 const p2 = JSON.parse(calls.filter((c) => c.u.endsWith('/rest/posts')).pop().body);
 ok(p2.content.multiImage.images.length === 2, 'carrossel vira multiImage');
+store.cliente('disco').contas = { linkedin_author: 'https:wwwlinkedincomcompanydisco' };
+ok(!redesDe('disco').linkedin, 'link colado no lugar do URN não conta como conectado');
+let st = await li.status('disco');
+ok(st.conectado && st.dicas.some((d) => /URN válido/.test(d)), 'status avisa que o autor é um link, não um URN');
+store.setInteg('linkedin', null); store.cliente('disco').chaves = {};
+const { salvarChaves } = await import('../src/chaves.js');
+salvarChaves('disco', { definir: { linkedin_token: 'TOKCLI' }, remover: [] }, 'a@b.c');
+store.cliente('disco').contas = { linkedin_author: 'urn:li:organization:123' };
+st = await li.status('disco');
+ok(st.conectado && st.origem === 'aba Chaves do cliente' && redesDe('disco').linkedin, 'status reconhece o token da aba Chaves do cliente');
 store.cliente('disco').contas = { linkedin_author: 'urn:li:person:ruim' };
 let err = ''; try { await adapters.linkedin.publicar({ cliente_id: 'disco', legenda: 'x' }); } catch (e) { err = e.message; }
 ok(/403/.test(err) && /Compartilhar no LinkedIn/.test(err), 'erro de permissão vem com explicação');
