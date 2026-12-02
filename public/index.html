@@ -969,6 +969,9 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
   <label>Apresentação (1-2 frases)<textarea name="apresentacao" rows="2"></textarea></label><label>Público ideal / critérios para qualificar<textarea name="criterios" rows="3"></textarea></label>
   <label>Perguntas de qualificação (uma por linha)<textarea name="perguntas" rows="4"></textarea></label>
   <label>Próximo passo quando qualificado<input name="proximo_passo"></label>
+  <details class="disc"><summary>Produtos (base de conhecimento) <span class="note" id="vProdOrig"></span></summary><div class="in">
+  <div class="note">O Felipe usa estas fichas para abordar, tirar dúvidas e pré-qualificar. Ele só afirma o que está aqui. Campos de cada produto: nome, resumo, para_quem, dores, beneficios, diferenciais, preco, faq [{p, r}], objecoes [{o, r}], qualifica, desqualifica, perguntas, proximo_passo, palavras_chave (para reconhecer o produto pela campanha ou pela coluna "produto" do CRM). Apague tudo e salve para voltar à base padrão.</div>
+  <textarea name="produtos" rows="12" spellcheck="false" style="font-family:var(--mono,monospace);font-size:12px"></textarea></div></details>
   <details class="disc"><summary>Limites e template</summary><div class="in grid2">
   <label>Template aprovado<input name="template"></label><label>Máx. respostas por lead/dia<input name="max_respostas_dia" type="number" min="1"></label>
   <label>Horário de contato: início (h)<input name="horario_inicio" type="number" min="0" max="24"></label><label>fim (h)<input name="horario_fim" type="number" min="0" max="24"></label></div></details>
@@ -2378,12 +2381,20 @@ $('#vDispForm').onsubmit = async (e) => {
 $('#vCfgBtn').onclick = () => {
   const f = $('#vCfgForm'), c = V_CFG || {}; f.ativo.checked = !!c.ativo;
   for (const k of ['empresa', 'oferta', 'apresentacao', 'criterios', 'proximo_passo', 'template', 'max_respostas_dia', 'horario_inicio', 'horario_fim']) f[k].value = c[k] ?? '';
-  f.perguntas.value = (c.perguntas || []).join('\n'); $('#vCfgMsg').textContent = ''; show($('#vCfgModal'), true);
+  f.perguntas.value = (c.perguntas || []).join('\n'); $('#vCfgMsg').textContent = '';
+  f.produtos.value = (c.produtos || []).length ? JSON.stringify(c.produtos, null, 2) : ''; f.produtos.dataset.orig = f.produtos.value;
+  $('#vProdOrig').textContent = `· ${(c.produtos || []).length} produto(s)${c.produtos_origem === 'base' ? ' · base padrão' : ' · editado no painel'}`;
+  show($('#vCfgModal'), true);
 };
 $('#vCfgClose').onclick = () => show($('#vCfgModal'), false);
 $('#vCfgForm').onsubmit = async (e) => {
   e.preventDefault(); const f = e.target; const b = { cliente: CUR, ativo: f.ativo.checked, perguntas: f.perguntas.value.split('\n') };
   for (const k of ['empresa', 'oferta', 'apresentacao', 'criterios', 'proximo_passo', 'template', 'max_respostas_dia', 'horario_inicio', 'horario_fim']) b[k] = f[k].value;
+  const pv = f.produtos.value.trim();
+  if (pv !== (f.produtos.dataset.orig || '').trim()) { // só envia se mudou: sem mudança, continua seguindo a base padrão
+    if (!pv) b.produtos = null;
+    else { try { const j = JSON.parse(pv); b.produtos = Array.isArray(j) ? j : [j]; } catch (err) { $('#vCfgMsg').textContent = 'Produtos: o texto não é um JSON válido (' + err.message + ').'; return; } }
+  }
   try { await api('/api/vendas/config', { method: 'PUT', body: JSON.stringify(b) }); show($('#vCfgModal'), false); loadVendas().catch(() => {}); toast('Configuração salva.', 'ok'); }
   catch (err) { $('#vCfgMsg').textContent = err.message; }
 };

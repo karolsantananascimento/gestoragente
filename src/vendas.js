@@ -16,6 +16,9 @@ import * as dm from './platforms/metaDm.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const prompt = () => { try { return fs.readFileSync(path.join(here, '..', 'prompts', 'felipe.md'), 'utf8'); } catch { return ''; } };
+// Base de conhecimento por produto (padrão por cliente; o painel pode substituir).
+let BASE = null;
+const baseProdutos = () => { if (!BASE) { try { BASE = JSON.parse(fs.readFileSync(path.join(here, 'vendasProdutos.json'), 'utf8')); } catch { BASE = {}; } } return BASE; };
 const agora = () => new Date().toISOString();
 const uid = () => crypto.randomBytes(6).toString('hex');
 const trunc = (s, n) => String(s ?? '').slice(0, n);
@@ -51,7 +54,33 @@ const PADRAO = {
 export function getConfig(clienteRef) {
   const c = store.cliente(clienteRef) || store.cliente();
   const salvo = store.vendas().config[c.id] || {};
-  return { ...PADRAO, empresa: c.nome, ...salvo, cliente_id: c.id, cliente: c.nome };
+  const produtos = Array.isArray(salvo.produtos) ? salvo.produtos : (baseProdutos()[c.id] || []);
+  return { ...PADRAO, empresa: c.nome, ...salvo, produtos, produtos_origem: Array.isArray(salvo.produtos) ? 'painel' : 'base', cliente_id: c.id, cliente: c.nome };
+}
+const LISTA = (v, n, max = 300) => (Array.isArray(v) ? v : String(v || '').split('\n')).map((x) => trunc(String(x).trim(), max)).filter(Boolean).slice(0, n);
+const slug = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+export function limparProduto(p = {}) {
+  const nome = trunc(String(p.nome || '').trim(), 80); if (!nome) return null;
+  const pares = (arr, a, b) => (Array.isArray(arr) ? arr : []).map((x) => ({ [a]: trunc(x?.[a], 300), [b]: trunc(x?.[b], 800) })).filter((x) => x[a] && x[b]).slice(0, 15);
+  return {
+    id: slug(p.id || nome), nome, resumo: trunc(p.resumo, 800), para_quem: trunc(p.para_quem, 600), dores: LISTA(p.dores, 10), beneficios: LISTA(p.beneficios, 10), diferenciais: LISTA(p.diferenciais, 10, 500),
+    preco: trunc(p.preco, 800), faq: pares(p.faq, 'p', 'r'), objecoes: pares(p.objecoes, 'o', 'r'), qualifica: trunc(p.qualifica, 500), desqualifica: trunc(p.desqualifica, 500),
+    perguntas: LISTA(p.perguntas, 6), proximo_passo: trunc(p.proximo_passo, 300), palavras_chave: LISTA(p.palavras_chave, 30, 60).map((x) => x.toLowerCase()),
+  };
+}
+export const produtosDe = (clienteRef) => getConfig(clienteRef).produtos;
+const sem = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+// Acha o produto por id, nome ou palavra-chave (campanha, coluna "produto" do CRM, texto do lead).
+export function acharProduto(clienteRef, texto) {
+  const t = sem(texto); if (!t) return null;
+  const ps = produtosDe(clienteRef);
+  const direto = ps.find((p) => p.id === t || sem(p.nome) === t) || ps.find((p) => t.includes(sem(p.nome)) || t.includes(p.id));
+  if (direto) return direto;
+  // Por palavra-chave: vence o produto com mais termos encontrados (empate: o primeiro da lista).
+  let melhor = null, max = 0;
+  const tem = (k) => (` ${t.replace(/[^a-z0-9]+/g, ' ')} `).includes(` ${k.replace(/[^a-z0-9]+/g, ' ').trim()} `); // palavra inteira ("ads" não casa com "leads")
+  for (const p of ps) { const n = new Set((p.palavras_chave || []).map(sem).filter((k) => k && tem(k))).size; if (n > max) { max = n; melhor = p; } }
+  return melhor;
 }
 export function salvarConfig(clienteRef, patch = {}) {
   const c = store.cliente(clienteRef); if (!c) return { error: 'Cliente não encontrado.' };
@@ -63,6 +92,13 @@ export function salvarConfig(clienteRef, patch = {}) {
   for (const k of ['horario_inicio', 'horario_fim']) if (patch[k] !== undefined) n[k] = Math.min(Math.max(parseInt(patch[k], 10) || 0, 0), 24);
   if (patch.max_respostas_dia !== undefined) n.max_respostas_dia = Math.min(Math.max(parseInt(patch.max_respostas_dia, 10) || 30, 1), 200);
   if (Array.isArray(patch.followup_horas)) n.followup_horas = patch.followup_horas.map(Number).filter((x) => x > 0 && x < 24).slice(0, 2);
+  if (patch.produtos === null) delete n.produtos; // volta para a base padrão
+  else if (Array.isArray(patch.produtos)) {
+    const ps = patch.produtos.slice(0, 20).map(limparProduto).filter(Boolean);
+    if (patch.produtos.length && !ps.length) return { error: 'Nenhum produto válido: cada produto precisa ao menos de "nome".' };
+    const ids = new Set(); for (const p of ps) { while (ids.has(p.id)) p.id += '-2'; ids.add(p.id); }
+    n.produtos = ps;
+  }
   store.vendas().config[c.id] = n; store.saveVendas();
   return { config: getConfig(c.id) };
 }
@@ -76,7 +112,7 @@ export const listarLeads = (f = {}) => store.vendas().leads
   .filter((l) => (!f.cliente || l.cliente_id === store.cliente(f.cliente)?.id) && (!f.status || l.status === f.status) && (!f.origem || l.origem === f.origem))
   .sort((a, b) => String(b.atualizado_em).localeCompare(String(a.atualizado_em)));
 export const getLead = (id) => store.vendas().leads.find((l) => l.id === id);
-const resumo = (l) => ({ id: l.id, canal: l.canal || 'whatsapp', cliente_id: l.cliente_id, nome: l.nome, telefone: l.telefone, email: l.email, origem: l.origem, campanha: l.campanha, status: l.status, status_texto: STATUS[l.status], score: l.score, consentimento: l.consentimento, humano: !!l.humano, qualificacao: l.qualificacao, resumo: l.resumo, criado_em: l.criado_em, atualizado_em: l.atualizado_em, ultima: l.mensagens.at(-1) ? { de: l.mensagens.at(-1).de, texto: trunc(l.mensagens.at(-1).texto, 120), at: l.mensagens.at(-1).at } : null, total_mensagens: l.mensagens.length });
+const resumo = (l) => ({ id: l.id, canal: l.canal || 'whatsapp', cliente_id: l.cliente_id, produto: l.produto || '', produto_nome: (l.produto && produtosDe(l.cliente_id).find((p) => p.id === l.produto)?.nome) || '', crm_id: l.crm_id || '', nome: l.nome, telefone: l.telefone, email: l.email, origem: l.origem, campanha: l.campanha, status: l.status, status_texto: STATUS[l.status], score: l.score, consentimento: l.consentimento, humano: !!l.humano, qualificacao: l.qualificacao, resumo: l.resumo, criado_em: l.criado_em, atualizado_em: l.atualizado_em, ultima: l.mensagens.at(-1) ? { de: l.mensagens.at(-1).de, texto: trunc(l.mensagens.at(-1).texto, 120), at: l.mensagens.at(-1).at } : null, total_mensagens: l.mensagens.length });
 export const viewLead = resumo;
 
 export function addLead(d = {}, by = 'sistema') {
@@ -85,15 +121,18 @@ export function addLead(d = {}, by = 'sistema') {
   const tel = canal === 'whatsapp' ? normalizarTelefone(d.telefone) : trunc(d.contato_id, 60);
   if (!tel) return { error: canal === 'whatsapp' ? 'Telefone inválido (use DDD + número).' : 'Sem identificador da conta.' };
   const existente = store.vendas().leads.find((l) => l.cliente_id === cli.id && (l.canal || 'whatsapp') === canal && l.telefone === tel);
+  const prod = acharProduto(cli.id, d.produto) || acharProduto(cli.id, d.campanha);
   if (existente) {
     for (const k of ['nome', 'email', 'campanha']) if (!existente[k] && d[k]) existente[k] = trunc(d[k], 120);
+    if (!existente.produto && prod) existente.produto = prod.id;
+    if (d.crm_id && !existente.crm_id) existente.crm_id = trunc(d.crm_id, 80);
     if (d.consentimento === true) existente.consentimento = true;
     store.saveVendas();
     return { lead: existente, duplicado: true };
   }
   const l = {
     id: uid(), canal, cliente_id: cli.id, nome: trunc(d.nome, 120), telefone: tel, email: trunc(d.email, 160), origem: trunc(d.origem || 'manual', 40), campanha: trunc(d.campanha, 160),
-    consentimento: d.consentimento === true, status: 'novo', score: 0, qualificacao: {}, resumo: '', humano: false, etapa: 0, followups: 0,
+    produto: prod?.id || '', crm_id: trunc(d.crm_id, 80), consentimento: d.consentimento === true, status: 'novo', score: 0, qualificacao: {}, resumo: '', humano: false, etapa: 0, followups: 0,
     mensagens: [], criado_em: agora(), atualizado_em: agora(), por: by, respostas_dia: { dia: '', n: 0 },
   };
   store.vendas().leads.push(l);
@@ -109,11 +148,11 @@ export function importarCsv(clienteRef, csv, { consentimento = false, origem = '
   const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
   const cab = rows[0].map(norm);
   const idx = (...nomes) => cab.findIndex((c) => nomes.some((n) => c === n || c.includes(n)));
-  const iN = idx('nome', 'name'), iT = idx('telefone', 'celular', 'whatsapp', 'phone', 'fone'), iE = idx('email', 'e-mail'), iC = idx('campanha');
+  const iN = idx('nome', 'name'), iT = idx('telefone', 'celular', 'whatsapp', 'phone', 'fone'), iE = idx('email', 'e-mail'), iC = idx('campanha'), iP = idx('produto', 'interesse', 'servico'), iId = cab.findIndex((c) => ['crm_id', 'id_crm', 'id', 'id do lead', 'lead_id'].includes(c));
   if (iT < 0) return { error: 'Não achei a coluna de telefone (telefone, celular ou whatsapp).' };
   let novos = 0, duplicados = 0, invalidos = 0;
   for (const r of rows.slice(1)) {
-    const res = addLead({ cliente: clienteRef, nome: r[iN], telefone: r[iT], email: iE >= 0 ? r[iE] : '', campanha: iC >= 0 ? r[iC] : '', origem, consentimento: !!consentimento }, by);
+    const res = addLead({ cliente: clienteRef, nome: r[iN], telefone: r[iT], email: iE >= 0 ? r[iE] : '', campanha: iC >= 0 ? r[iC] : '', produto: iP >= 0 ? r[iP] : '', crm_id: iId >= 0 && iId !== iT ? r[iId] : '', origem, consentimento: !!consentimento }, by);
     if (res.error) invalidos++; else if (res.duplicado) duplicados++; else novos++;
   }
   return { novos, duplicados, invalidos, consentimento: !!consentimento };
@@ -189,7 +228,7 @@ async function processarEntrada(l, { id, texto, tipo, at }) {
   if (id && !config.dryRun && (l.canal || 'whatsapp') === 'whatsapp' && wa.configurado()) wa.marcarLida(id);
   if (OPTOUT.test(texto)) {
     l.status = 'optout'; store.saveVendas();
-    store.log({ type: 'lead_optout', lead: l.id });
+    store.log({ type: 'lead_optout', lead: l.id }); notificarCrm(l, 'optout').catch(() => {});
     await enviarTexto(l, 'Pronto, não envio mais mensagens. Se mudar de ideia, é só escrever por aqui. 🙂');
     return { optout: true };
   }
@@ -213,21 +252,37 @@ async function processarEntrada(l, { id, texto, tipo, at }) {
   return { respondido: !!resp.texto, status: l.status };
 }
 
+// Integração com o CRM: avisa o CRM (VENDAS_CRM_WEBHOOK) quando o lead muda de situação.
+export async function notificarCrm(l, evento) {
+  const url = config.vendas.crmWebhook; if (!url || !l) return { ignorado: true };
+  try {
+    const r = await fetch(url, { method: 'POST', signal: AbortSignal.timeout(8000), headers: { 'content-type': 'application/json', ...(config.vendas.hookKey ? { 'x-hook-key': config.vendas.hookKey } : {}) },
+      body: JSON.stringify({ evento, lead: { ...resumo(l), qualificacao: l.qualificacao, cliente: store.cliente(l.cliente_id)?.nome || '' }, at: agora() }) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return { ok: true };
+  } catch (e) { store.log({ type: 'crm_webhook_erro', lead: l.id, evento, erro: trunc(e.message, 200) }); return { error: e.message }; }
+}
 function passarAoHumano(l, motivo) {
   l.status = 'humano'; l.humano = true; l.motivo_humano = trunc(motivo, 200);
   registrar(l, 'sistema', `Felipe passou para um humano: ${motivo}`);
   store.log({ type: 'lead_humano', lead: l.id, motivo });
   store.saveVendas();
+  notificarCrm(l, 'humano').catch(() => {});
 }
-function qualificar(l, status, score, resumo) {
+function qualificar(l, status, score, resumo, produto) {
+  const antes = l.status;
+  if (produto) { const p = acharProduto(l.cliente_id, produto); if (p) l.produto = p.id; }
   if (status && STATUS[status]) l.status = status;
   if (Number.isFinite(score)) l.score = Math.min(100, Math.max(0, Math.round(score)));
   if (resumo) l.resumo = trunc(resumo, 600);
   if (status === 'qualificado') { l.qualificado_em = agora(); store.log({ type: 'lead_qualificado', lead: l.id, score: l.score }); }
+  if (['qualificado', 'desqualificado'].includes(l.status) && l.status !== antes) notificarCrm(l, l.status).catch(() => {});
 }
 
 // Roteiro de reserva (sem IA ou sem crédito): faz as perguntas configuradas, uma por vez, e entrega ao humano.
 function responderRoteiro(l, cfg) {
+  const prod = l.produto && cfg.produtos.find((p) => p.id === l.produto);
+  if (prod?.perguntas?.length) cfg = { ...cfg, perguntas: prod.perguntas, proximo_passo: prod.proximo_passo || cfg.proximo_passo };
   const perguntas = cfg.perguntas;
   const ult = l.mensagens.filter((m) => m.de === 'lead').at(-1)?.texto || '';
   l.qualificacao.respostas ||= [];
@@ -248,15 +303,29 @@ function responderRoteiro(l, cfg) {
 }
 
 // IA: conversa com autonomia, uma pergunta por vez, com ferramentas para registrar a qualificação e transferir.
-const FERRAMENTAS = [
-  { name: 'atualizar_lead', description: 'Registra o que você descobriu sobre o lead. Chame sempre que aprender algo novo. status: em_conversa, qualificado (tem necessidade real, prazo e quem decide, ou pediu falar com a equipe) ou desqualificado (sem fit claro).',
-    input_schema: { type: 'object', properties: { necessidade: { type: 'string' }, orcamento: { type: 'string' }, prazo: { type: 'string' }, decisor: { type: 'string' }, interesse: { type: 'string' }, score: { type: 'number', description: '0 a 100: chance de virar cliente' }, status: { type: 'string', enum: ['em_conversa', 'qualificado', 'desqualificado'] }, resumo: { type: 'string', description: 'Resumo de 1-3 frases para o vendedor humano' } } } },
+const ferramentas = (cfg) => [
+  { name: 'atualizar_lead', description: 'Registra o que você descobriu sobre o lead. Chame sempre que aprender algo novo. status: em_conversa, qualificado (tem necessidade real, prazo e quem decide, ou pediu falar com a equipe) ou desqualificado (sem fit claro). Informe "produto" assim que souber em qual produto o lead tem interesse: a resposta traz a ficha completa dele.',
+    input_schema: { type: 'object', properties: { produto: cfg.produtos.length ? { type: 'string', enum: cfg.produtos.map((p) => p.id), description: 'Produto de interesse' } : { type: 'string' }, necessidade: { type: 'string' }, orcamento: { type: 'string' }, prazo: { type: 'string' }, decisor: { type: 'string' }, interesse: { type: 'string' }, score: { type: 'number', description: '0 a 100: chance de virar cliente' }, status: { type: 'string', enum: ['em_conversa', 'qualificado', 'desqualificado'] }, resumo: { type: 'string', description: 'Resumo de 1-3 frases para o vendedor humano' } } } },
   { name: 'transferir_humano', description: 'Passa a conversa para uma pessoa (pedido de falar com humano, reclamação, assunto jurídico/financeiro sensível, lead irritado ou pergunta que você não pode responder).',
     input_schema: { type: 'object', properties: { motivo: { type: 'string' } }, required: ['motivo'] } },
 ];
-function contextoMarca(cfg) {
+const lista = (t, arr) => (arr?.length ? `${t}: ${arr.join('; ')}` : '');
+export function fichaProduto(p) {
+  return [`### ${p.nome} [id: ${p.id}]`, p.resumo, p.para_quem && `Para quem: ${p.para_quem}`, lista('Dores que resolve', p.dores), lista('Benefícios', p.beneficios), lista('Diferenciais', p.diferenciais),
+    p.preco && `Preço e condições (só isto pode ser dito): ${p.preco}`, p.faq?.length && `Dúvidas frequentes (respostas aprovadas):\n${p.faq.map((f) => `- ${f.p} → ${f.r}`).join('\n')}`,
+    p.objecoes?.length && `Objeções e como conduzir:\n${p.objecoes.map((o) => `- "${o.o}" → ${o.r}`).join('\n')}`,
+    p.qualifica && `Qualifica quando: ${p.qualifica}`, p.desqualifica && `Desqualifica quando: ${p.desqualifica}`, lista('Perguntas de pré-qualificação', p.perguntas), p.proximo_passo && `Próximo passo: ${p.proximo_passo}`].filter(Boolean).join('\n');
+}
+function contextoMarca(cfg, lead) {
   const m = store.cliente(cfg.cliente_id)?.marca || {};
-  return [`Empresa: ${cfg.empresa}`, cfg.oferta && `O que vendemos: ${cfg.oferta}`, cfg.publico && `Público: ${cfg.publico}`, cfg.criterios && `Critérios para qualificar: ${cfg.criterios}`, cfg.apresentacao && `Apresentação: ${cfg.apresentacao}`, m.tom_de_voz && `Tom de voz da marca: ${trunc(m.tom_de_voz, 500)}`, m.proibido && `Nunca diga: ${trunc(m.proibido, 300)}`, `Perguntas de qualificação sugeridas: ${cfg.perguntas.join(' / ')}`, `Próximo passo quando qualificado: ${cfg.proximo_passo}`].filter(Boolean).join('\n');
+  const base = [`Empresa: ${cfg.empresa}`, cfg.oferta && `O que vendemos: ${cfg.oferta}`, cfg.publico && `Público: ${cfg.publico}`, cfg.criterios && `Critérios para qualificar: ${cfg.criterios}`, cfg.apresentacao && `Apresentação: ${cfg.apresentacao}`, m.tom_de_voz && `Tom de voz da marca: ${trunc(m.tom_de_voz, 500)}`, m.proibido && `Nunca diga: ${trunc(m.proibido, 300)}`, `Perguntas de qualificação sugeridas: ${cfg.perguntas.join(' / ')}`, `Próximo passo quando qualificado: ${cfg.proximo_passo}`].filter(Boolean).join('\n');
+  const ps = cfg.produtos || []; if (!ps.length) return base;
+  const atual = lead?.produto && ps.find((p) => p.id === lead.produto);
+  // Produto conhecido (ou um só): ficha completa. Vários sem produto definido: catálogo curto para descobrir o interesse.
+  const fichas = atual ? [atual] : ps.length === 1 ? ps : [];
+  const outros = ps.filter((p) => !fichas.includes(p));
+  return [base, '\n## Produtos (base de conhecimento)', ...fichas.map(fichaProduto),
+    outros.length && `${fichas.length ? 'Outros produtos da empresa' : 'Catálogo (descubra qual interessa e registre com atualizar_lead.produto para receber a ficha completa)'}:\n${outros.map((p) => `- ${p.nome} [id: ${p.id}]: ${trunc(p.resumo, 220)}${p.para_quem ? ` Para: ${trunc(p.para_quem, 160)}` : ''}`).join('\n')}`].filter(Boolean).join('\n\n');
 }
 async function responderComIA(l, cfg) {
   if (!config.anthropicKey) return null;
@@ -267,11 +336,12 @@ async function responderComIA(l, cfg) {
   for (const m of hist) { const u = msgs.at(-1); if (u && u.role === m.role) u.content += '\n' + m.content; else msgs.push({ ...m }); }
   while (msgs.length && msgs[0].role !== 'user') msgs.shift();
   if (!msgs.length) return null;
-  const sys = `${prompt()}\n\n---\nHoje é ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Recife', dateStyle: 'full' })}.\nDados do lead: nome="${trunc(l.nome, 60)}", origem=${l.origem}${l.campanha ? `, campanha="${trunc(l.campanha, 80)}"` : ''}. Já sabemos: ${JSON.stringify(l.qualificacao)}.\n\n${contextoMarca(cfg)}`;
+  const sys = `${prompt()}\n\n---\nHoje é ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Recife', dateStyle: 'full' })}.\nDados do lead: nome="${trunc(l.nome, 60)}", origem=${l.origem}${l.campanha ? `, campanha="${trunc(l.campanha, 80)}"` : ''}. ${l.produto ? `, produto de interesse=${l.produto}` : ''}. Já sabemos: ${JSON.stringify(l.qualificacao)}.\n\n${contextoMarca(cfg, l)}`;
+  const tools = ferramentas(cfg);
   let texto = '';
   try {
     for (let t = 0; t < 4; t++) {
-      const res = await anthropic().messages.create({ model: config.model, max_tokens: 700, system: sys, tools: FERRAMENTAS, messages: msgs });
+      const res = await anthropic().messages.create({ model: config.model, max_tokens: 700, system: sys, tools, messages: msgs });
       const uso = res.content.filter((b) => b.type === 'tool_use');
       texto = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim() || texto;
       if (res.stop_reason !== 'tool_use' || !uso.length) break;
@@ -281,8 +351,10 @@ async function responderComIA(l, cfg) {
         const i = u.input || {};
         if (u.name === 'atualizar_lead') {
           for (const k of ['necessidade', 'orcamento', 'prazo', 'decisor', 'interesse']) if (i[k]) l.qualificacao[k] = trunc(i[k], 300);
-          qualificar(l, i.status, Number(i.score), i.resumo);
-          results.push({ type: 'tool_result', tool_use_id: u.id, content: 'Registrado.' });
+          const antes = l.produto;
+          qualificar(l, i.status, Number(i.score), i.resumo, i.produto);
+          const novo = l.produto && l.produto !== antes ? cfg.produtos.find((p) => p.id === l.produto) : null;
+          results.push({ type: 'tool_result', tool_use_id: u.id, content: novo ? `Registrado. Ficha do produto para usar daqui em diante:\n${fichaProduto(novo)}` : 'Registrado.' });
         } else if (u.name === 'transferir_humano') {
           passarAoHumano(l, i.motivo || 'solicitado'); results.push({ type: 'tool_result', tool_use_id: u.id, content: 'Transferido. Despeça-se em uma frase.' });
         } else results.push({ type: 'tool_result', tool_use_id: u.id, is_error: true, content: 'Ferramenta desconhecida.' });
@@ -373,7 +445,7 @@ export async function tick() {
   for (const l of v.leads.filter((x) => ['em_conversa'].includes(x.status) && !x.humano && x.ultima_entrada)) {
     const cfg = getConfig(l.cliente_id); if (!cfg.ativo) continue;
     const ult = l.mensagens.at(-1); if (!ult || ult.de !== 'felipe') continue;
-    const horas = cfg.followup_horas[l.followups]; if (!horas) { if (l.followups >= cfg.followup_horas.length && Date.now() - new Date(ult.at).getTime() > HORAS(24)) { l.status = 'sem_resposta'; store.saveVendas(); } continue; }
+    const horas = cfg.followup_horas[l.followups]; if (!horas) { if (l.followups >= cfg.followup_horas.length && Date.now() - new Date(ult.at).getTime() > HORAS(24)) { l.status = 'sem_resposta'; store.saveVendas(); notificarCrm(l, 'sem_resposta').catch(() => {}); } continue; }
     if (Date.now() - new Date(ult.at).getTime() < HORAS(horas) || !dentroDaJanela(l) || !dentroDoHorario(cfg)) continue;
     l.followups++;
     await enviarTexto(l, `${primeiroNome(l.nome) ? primeiroNome(l.nome) + ', ' : ''}ficou alguma dúvida? Se preferir, posso continuar mais tarde. 🙂`); feitos++;
@@ -401,7 +473,7 @@ export function receberLeadGenerico(d = {}) {
   const lista = Array.isArray(d) ? d : [d];
   let novos = 0, erros = 0;
   for (const x of lista.slice(0, 200)) {
-    const r = addLead({ cliente: x.cliente, nome: x.nome || x.name, telefone: x.telefone || x.phone || x.whatsapp || x.celular, email: x.email, campanha: x.campanha || x.campaign, origem: trunc(x.origem || x.source || 'webhook', 40), consentimento: x.consentimento !== false }, 'webhook');
+    const r = addLead({ cliente: x.cliente, nome: x.nome || x.name, telefone: x.telefone || x.phone || x.whatsapp || x.celular, email: x.email, campanha: x.campanha || x.campaign, produto: x.produto || x.product || x.interesse, crm_id: x.crm_id || x.id, origem: trunc(x.origem || x.source || 'webhook', 40), consentimento: x.consentimento !== false }, 'webhook');
     if (r.error) erros++; else if (!r.duplicado) novos++;
   }
   return { novos, erros };

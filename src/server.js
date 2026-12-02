@@ -134,6 +134,14 @@ app.post('/api/vendas/leads/:id/humano', requireUser, requireAdmin, (req, res) =
 app.post('/api/vendas/leads/:id/status', requireUser, requireAdmin, (req, res) => vOut(res, vendas.marcarStatus(req.params.id, req.body?.status, req.user.email)));
 app.post('/api/vendas/leads/:id/contatar', requireUser, requireAdmin, async (req, res) => vOut(res, await vendas.contatarAgora(req.params.id)));
 app.put('/api/vendas/config', requireUser, requireAdmin, (req, res) => vOut(res, vendas.salvarConfig(req.body?.cliente, req.body || {})));
+// CRM: consultar a situação dos leads com a mesma chave do webhook de entrada (x-hook-key).
+app.get('/hooks/leads', (req, res) => {
+  if (!hookOk(req)) return res.status(429).end();
+  const k = req.get('x-hook-key') || req.query.key;
+  if (!config.vendas.hookKey || !safeEq(k, config.vendas.hookKey)) return res.status(401).json({ error: 'Chave inválida.' });
+  const desde = req.query.desde ? String(req.query.desde) : '';
+  res.json({ leads: vendas.listarLeads({ cliente: req.query.cliente, status: req.query.status }).filter((l) => !desde || String(l.atualizado_em) > desde).slice(0, 500).map((l) => ({ ...vendas.viewLead(l), qualificacao: l.qualificacao })) });
+});
 app.post('/api/vendas/disparos', requireUser, (req, res) => vOut(res, vendas.proporDisparo({ cliente: req.body?.cliente, nome: req.body?.nome, filtro: req.body?.filtro || {}, template: req.body?.template, by: req.user.email })));
 app.post('/api/vendas/disparos/:id/aprovar', requireUser, requireAdmin, (req, res) => vOut(res, vendas.decidirDisparo(req.params.id, true, req.user.email)));
 app.post('/api/vendas/disparos/:id/cancelar', requireUser, requireAdmin, (req, res) => vOut(res, vendas.decidirDisparo(req.params.id, false, req.user.email)));

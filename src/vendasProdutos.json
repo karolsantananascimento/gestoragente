@@ -1,0 +1,246 @@
+{
+  "_sobre": "Base de conhecimento do Felipe (SDR) por cliente e produto. Só fatos confirmados no cadastro da marca. O que não está aqui, ele não afirma: diz que a equipe confirma. Pode ser substituída pelo painel (Vendas > Configurar Felipe > Produtos).",
+  "disco": [
+    {
+      "id": "disco-midia", "nome": "Disco Mídia",
+      "resumo": "Tráfego pago, estratégia, dados e aquisição de clientes. Olha para resultado de negócio (caixa, custo por cliente, processo), não para métrica de vaidade.",
+      "para_quem": "Empresas e profissionais que precisam crescer e conquistar clientes, com forte experiência no nicho jurídico (escritórios de advocacia, marketing jurídico) e também educação e outros negócios.",
+      "dores": ["investe em anúncio e não sabe o que volta", "custo por cliente alto ou desconhecido", "depende de indicação para ter clientes novos", "não tem quem cuide de estratégia e dados"],
+      "beneficios": ["estratégia de aquisição pensada para o negócio", "campanhas acompanhadas com dados", "um time só: criativo, mídia e tecnologia conversando"],
+      "diferenciais": ["profissionais com mais de 20 anos de experiência", "cases de resultado", "três frentes (Criativo, Mídia, Tech) trabalhando como um time"],
+      "preco": "Sob proposta, depois de um diagnóstico. Nunca citar valores.",
+      "faq": [
+        {"p": "Vocês garantem resultado?", "r": "Não prometemos número. A Disco trabalha com estratégia e dados e mostra o que acontece; a equipe apresenta cases na conversa."},
+        {"p": "Atendem escritório de advocacia?", "r": "Sim, o nicho jurídico é uma das áreas com mais experiência da Disco."}
+      ],
+      "objecoes": [
+        {"o": "Já tive agência e não deu certo", "r": "Reconheça a frustração e pergunte o que faltou (estratégia, acompanhamento, dados). Explique que a Disco olha resultado de negócio e não curtida."}
+      ],
+      "qualifica": "Tem negócio ativo, quer conquistar mais clientes, pretende investir em mídia nos próximos meses e fala com quem decide (ou é o decisor).",
+      "desqualifica": "Quer só seguidores ou curtidas, sem negócio para vender; procura emprego ou freelance; não pretende investir.",
+      "perguntas": ["Hoje, como chegam os clientes novos do seu negócio?", "Vocês já anunciam? Em quais canais?", "Qual é a meta para os próximos meses?", "Quem participa da decisão de contratar?"],
+      "proximo_passo": "Agendar um diagnóstico com um especialista da Disco.",
+      "palavras_chave": ["trafego", "tráfego", "midia", "mídia", "anuncio", "anúncio", "ads", "aquisicao", "leads", "juridico", "jurídico", "advocacia"]
+    },
+    {
+      "id": "disco-criativo", "nome": "Disco Criativo",
+      "resumo": "Conteúdo e planejamento: o que publicar, com qual objetivo e com a cara da marca. Conteúdo que ensina, revela algo útil ou conta uma história que atrai cliente.",
+      "para_quem": "Empresas e profissionais que querem presença consistente e conteúdo que gere negócio, não só alcance.",
+      "dores": ["posta sem estratégia", "não tem tempo nem equipe para produzir", "conteúdo não traz cliente", "marca sem identidade clara"],
+      "beneficios": ["planejamento de conteúdo com objetivo de negócio", "storytelling que atrai cliente", "consistência de marca"],
+      "diferenciais": ["trabalha junto com a frente de Mídia", "foco em autoridade e resultado, não em métrica de vaidade"],
+      "preco": "Sob proposta. Nunca citar valores.",
+      "faq": [], "objecoes": [],
+      "qualifica": "Tem negócio ativo, quer organizar ou terceirizar conteúdo e tem prazo para começar.",
+      "desqualifica": "Procura só um post avulso barato ou não tem negócio a divulgar.",
+      "perguntas": ["Como está a produção de conteúdo hoje: quem faz e com que frequência?", "O que você espera que o conteúdo traga para o negócio?", "Para quando gostaria de começar?"],
+      "proximo_passo": "Agendar uma conversa com a equipe da Disco Criativo.",
+      "palavras_chave": ["conteudo", "conteúdo", "social media", "redes sociais", "instagram", "planejamento", "marca", "branding"]
+    },
+    {
+      "id": "disco-tech", "nome": "Disco Tech",
+      "resumo": "Desenvolvimento de software (SaaS) e tecnologia para tirar ideias e processos do papel.",
+      "para_quem": "Empresas que precisam de um sistema, plataforma ou automação sob medida.",
+      "dores": ["processo manual demais", "ideia de produto digital parada", "ferramentas que não conversam"],
+      "beneficios": ["desenvolvimento junto com estratégia de marketing", "um time só do problema à solução"],
+      "diferenciais": ["parte de uma companhia criativa com Criativo e Mídia"],
+      "preco": "Sob proposta, depois de entender o escopo. Nunca citar valores nem prazos.",
+      "faq": [], "objecoes": [],
+      "qualifica": "Tem um problema ou projeto definido, prazo e quem decide.",
+      "desqualifica": "Só curiosidade, sem projeto, ou busca emprego.",
+      "perguntas": ["Que problema ou ideia você quer resolver com tecnologia?", "Já existe algum sistema hoje?", "Para quando precisa disso funcionando?"],
+      "proximo_passo": "Agendar uma conversa de escopo com a Disco Tech.",
+      "palavras_chave": ["sistema", "software", "saas", "app", "aplicativo", "desenvolvimento", "tecnologia", "automacao", "automação"]
+    }
+  ],
+  "operizy": [
+    {
+      "id": "operizy", "nome": "Operizy (loja virtual)",
+      "resumo": "Plataforma brasileira de loja virtual para varejo e atacado: loja, atendimento, automações e canais de venda no mesmo painel, sem apps de terceiros, sem código e sem depender de agência.",
+      "para_quem": "Lojistas de varejo e atacado (pequenas e médias lojas), quem vende por Instagram/WhatsApp e quer profissionalizar, quem quer sair de agência e desenvolvedor, quem quer vender sem estoque (dropshipping) ou abastecer revendedores (Trade).",
+      "dores": ["várias ferramentas e assinaturas para manter a loja", "depende de agência ou desenvolvedor", "vende no WhatsApp/Instagram de forma desorganizada", "atacado e varejo em lugares separados", "carrinho abandonado sem recuperação"],
+      "beneficios": ["atacado e varejo na mesma loja: um catálogo, um estoque, um painel", "automações prontas por WhatsApp e e-mail", "atendimento unificado", "um fornecedor, uma fatura, um suporte"],
+      "diferenciais": ["Izy, a IA da plataforma: analisa a loja, cria produto a partir de foto, monta promoções, prevê estoque e atende 24h", "41+ automações prontas por WhatsApp e e-mail", "mais de 30 apps nativos incluídos", "dropshipping e Trade (rede de revenda)"],
+      "preco": "Teste de 7 dias grátis, sem cartão. Valores de plano: a equipe confirma (não citar números).",
+      "faq": [
+        {"p": "Precisa saber programar?", "r": "Não. A loja é montada sem código, no próprio painel."},
+        {"p": "Tem teste grátis?", "r": "Sim, 7 dias grátis sem cartão."},
+        {"p": "Dá para vender no atacado e no varejo?", "r": "Sim, na mesma loja, com um catálogo e um estoque."}
+      ],
+      "objecoes": [
+        {"o": "Já tenho loja em outra plataforma", "r": "Pergunte quantas ferramentas e assinaturas usa hoje e o que mais dá trabalho; mostre que na Operizy fica tudo num painel só."}
+      ],
+      "qualifica": "Vende (ou vai vender) produtos online, tem interesse em atacado, varejo, dropshipping ou revenda, e quer começar em breve.",
+      "desqualifica": "Não vende produtos físicos ou digitais, ou procura só marketplace de terceiros.",
+      "perguntas": ["Você já vende online hoje? Por onde?", "Vende no varejo, no atacado ou nos dois?", "O que mais dá trabalho na rotina da loja?", "Para quando quer a loja no ar?"],
+      "proximo_passo": "Começar o teste grátis de 7 dias (sem cartão) com ajuda da equipe.",
+      "palavras_chave": ["loja", "loja virtual", "ecommerce", "e-commerce", "atacado", "varejo", "dropshipping", "revenda", "operizy"]
+    }
+  ],
+  "lumiere": [
+    {
+      "id": "lumiere-grau", "nome": "Óculos de grau (armações)",
+      "resumo": "Armações para óculos de grau com atendimento próximo para achar o modelo certo para cada rosto.",
+      "para_quem": "Moradores do Jardim Atlântico, de Olinda e de Recife que querem óculos bonitos e atendimento cuidadoso.",
+      "dores": ["dificuldade de achar armação que combine com o rosto", "atendimento apressado em ótica grande"],
+      "beneficios": ["ajuda para escolher pelo formato do rosto", "visual sofisticado com atendimento de bairro"],
+      "diferenciais": ["ótica de bairro com padrão de boutique", "linha própria Óculos Lumi"],
+      "preco": "Preços, marcas, exames e condições de pagamento só a loja confirma. Nunca citar valores.",
+      "faq": [
+        {"p": "Onde fica a loja?", "r": "No Jardim Atlântico, em Olinda (PE). Para endereço e horário exatos, a equipe da loja confirma."}
+      ],
+      "objecoes": [],
+      "qualifica": "Precisa de óculos de grau (tem receita ou vai fazer exame) e pode visitar a loja em breve.",
+      "desqualifica": "Mora longe e não pode ir à loja, ou procura só conserto fora do que a loja faz (a equipe confirma).",
+      "perguntas": ["Você já tem a receita do oftalmologista?", "Procura armação para o dia a dia ou algo mais marcante?", "Quando fica bom passar na loja?"],
+      "proximo_passo": "Combinar uma visita à loja com a equipe da Lumière.",
+      "palavras_chave": ["grau", "receita", "armacao", "armação", "lente", "miopia", "astigmatismo"]
+    },
+    {
+      "id": "lumiere-sol", "nome": "Óculos de sol",
+      "resumo": "Óculos de sol escolhidos com atendimento próximo, para cada estilo e rosto.",
+      "para_quem": "Quem quer óculos de sol bonitos com ajuda para escolher.",
+      "dores": ["não sabe qual modelo combina"], "beneficios": ["atendimento personalizado"], "diferenciais": ["visual sofisticado", "linha Óculos Lumi"],
+      "preco": "Só a loja confirma preços e condições.",
+      "faq": [], "objecoes": [],
+      "qualifica": "Tem interesse em comprar e pode visitar a loja.",
+      "desqualifica": "Não pode ir à loja.",
+      "perguntas": ["É para você ou para presente?", "Tem algum estilo em mente?", "Quando fica bom passar na loja?"],
+      "proximo_passo": "Combinar uma visita à loja.",
+      "palavras_chave": ["sol", "oculos de sol", "óculos de sol", "solar"]
+    },
+    {
+      "id": "lumiere-lumi", "nome": "Linha Óculos Lumi",
+      "resumo": "Linha própria da Lumière. Assinatura: \"Feitos para ver bem. Criados para ser inesquecíveis.\"",
+      "para_quem": "Quem quer um óculos com a cara da Lumière.",
+      "dores": [], "beneficios": ["modelos exclusivos da loja"], "diferenciais": ["linha própria"],
+      "preco": "Só a loja confirma preços e modelos disponíveis.",
+      "faq": [], "objecoes": [],
+      "qualifica": "Interesse real e possibilidade de ir à loja.", "desqualifica": "",
+      "perguntas": ["Quer de grau ou de sol?", "Quando fica bom conhecer os modelos na loja?"],
+      "proximo_passo": "Combinar uma visita para ver a linha Lumi.",
+      "palavras_chave": ["lumi", "linha lumi"]
+    }
+  ],
+  "profeflow": [
+    {
+      "id": "profeflow", "nome": "ProfeFlow (gestão de academias)",
+      "resumo": "Sistema de gestão para academias de jiu-jítsu, artes marciais e escolas de esporte: chamada, graduação, mensalidades, loja e recados para os pais no mesmo fluxo, do tatame ao Pix, sem planilha e sem caderno. Funciona no celular.",
+      "para_quem": "Donos, mestres e professores de academias de jiu-jítsu e artes marciais (judô, karatê, taekwondo, muay thai, capoeira), e escolas de natação, futebol/futsal, dança e vôlei. Academias pequenas e médias (até uns 300 alunos) que usam caderno, planilha e grupo de WhatsApp.",
+      "dores": ["chamada no caderno", "graduação injusta ou aluno esquecido", "mensalidade atrasada e cobrança constrangedora", "recado perdido no grupo dos pais", "tempo de tatame gasto com burocracia"],
+      "beneficios": ["chamada em poucos toques pelo celular", "frequência e tempo de faixa contados sozinhos, com lista de aptos a graduar", "lembrete antes do vencimento e Pix, cartão ou débito automático", "portal da família com frequência, faixa, cobranças e mensagens", "começar fácil trazendo a planilha que já existe"],
+      "diferenciais": ["feito por quem entende a rotina de academia", "fase piloto com conversa direta com quem desenvolve e suporte por perto nas primeiras semanas", "módulos: faixas e graduação, financeiro, portal do responsável, seminários e eventos, campeonatos, níveis com habilidades, comunicados, agenda e turmas, vídeos, alunos em risco, app no celular, matrícula e equipe, loja da academia"],
+      "preco": "Fase piloto: condições combinadas na demonstração, conforme o tamanho da academia. Nunca citar valor.",
+      "faq": [
+        {"p": "Vocês cobram taxa no Pix?", "r": "O ProfeFlow não cobra nada sobre o Pix com a chave da academia; o dinheiro cai direto na conta dela. Para baixa automática, o Pix pode ser recebido pelo Mercado Pago, PagBank ou Asaas, com a taxa deles. No cartão vale a taxa do provedor."},
+        {"p": "Precisa instalar?", "r": "Não. Funciona no navegador e pode ir para a tela do celular como app, sem loja de aplicativos."},
+        {"p": "Tenho tudo em planilha. Perco?", "r": "Não. Dá para importar Excel ou CSV com alunos e responsáveis, e na implantação a equipe ajuda com turmas e mensalidades."},
+        {"p": "De quem são os dados?", "r": "Da academia. Cada escola só enxerga os próprios dados."},
+        {"p": "Serve para judô/karatê/natação?", "r": "Sim: faixas do jiu-jítsu, kyu e dan do judô e do karatê, gub do taekwondo, prajied do muay thai, cordas da capoeira e níveis para natação, tênis, balé e dança. Tudo ajustável pela escola."}
+      ],
+      "objecoes": [
+        {"o": "Meus alunos não vão usar", "r": "Explique que a chamada é feita pelo professor no celular e que os pais usam um portal simples, sem instalar nada."},
+        {"o": "Já uso planilha e dá certo", "r": "Pergunte quanto tempo gasta com chamada, graduação e cobrança por mês; mostre que a planilha pode ser importada."}
+      ],
+      "qualifica": "É dono, mestre ou gestor de academia ou escola de esporte em atividade, com alunos e mensalidades, e topa ver uma demonstração.",
+      "desqualifica": "Não tem academia ou escola (ex.: aluno, atleta individual) ou procura só um app de treino pessoal.",
+      "perguntas": ["Qual modalidade vocês ensinam e mais ou menos quantos alunos têm?", "Hoje como vocês fazem chamada e controle de mensalidade?", "O que mais toma tempo na gestão?", "Você é quem decide sobre o sistema ou tem sócio?"],
+      "proximo_passo": "Agendar uma demonstração e entrar na fase piloto (profeflow.com.br).",
+      "palavras_chave": ["academia", "jiu", "jiu-jitsu", "judo", "judô", "karate", "karatê", "taekwondo", "muay", "capoeira", "natacao", "natação", "escola de esporte", "chamada", "graduacao", "graduação", "mensalidade", "profeflow"]
+    }
+  ],
+  "midiaut": [
+    {
+      "id": "midiaut", "nome": "MidIAut (tráfego pago com IA)",
+      "resumo": "SaaS que transforma um briefing em texto em campanhas estruturadas para Google Ads (Pesquisa) e Meta Ads (Facebook e Instagram). A IA prepara o rascunho; a pessoa revisa, cria a campanha pausada e decide quando ativar.",
+      "para_quem": "Gestores de tráfego, agências, departamentos de marketing, pequenas e médias empresas e negócios locais (clínicas, restaurantes, lojas, estúdios), e-commerces, autônomos e quem gerencia os próprios anúncios.",
+      "dores": ["tempo perdido configurando cada anúncio", "complexidade de objetivos, públicos e orçamentos", "medo de gastar por erro de configuração", "dificuldade de atender vários clientes"],
+      "beneficios": ["do briefing à campanha em minutos", "campanhas criadas pausadas, ativação só com confirmação", "validação antes da criação", "limite de orçamento diário por campanha", "acompanhar investimento, impressões, cliques e conversões dos últimos 7 dias"],
+      "diferenciais": ["campanhas nas contas do próprio cliente", "credenciais criptografadas", "configuração sem desenvolvedor", "multi-clientes nos planos Agência e Escala", "Meta Ads (Tráfego, Reconhecimento, Leads, Vendas, Engajamento; carrossel até 10 itens) e Google Ads Pesquisa com sugestões de palavras-chave"],
+      "preco": "Valores do site em 01/12/2026 (sempre dizer que a confirmação é em midiaut.space): Grátis R$ 0 (1 campanha/mês, sem cartão); Solo R$ 370/mês; Agência R$ 760/mês (até 3 clientes); Escala R$ 950/mês (até 5 clientes); campanha avulsa R$ 15; adicional BI + relatórios R$ 50/mês. Teste de 7 dias sem cartão, sem fidelidade. O investimento em mídia é pago direto às plataformas.",
+      "faq": [
+        {"p": "A IA ativa campanha sozinha?", "r": "Não. As campanhas são criadas pausadas e só ativam quando você confirma."},
+        {"p": "O dinheiro dos anúncios passa por vocês?", "r": "Não. O investimento em mídia é pago direto ao Google e à Meta, nas suas próprias contas."},
+        {"p": "Tem fidelidade?", "r": "Não, a assinatura é mensal e sem fidelidade."}
+      ],
+      "objecoes": [
+        {"o": "Tenho medo de a IA gastar meu dinheiro", "r": "Explique que nada é ativado sem confirmação e que dá para pôr limite de orçamento diário por campanha."}
+      ],
+      "qualifica": "Anuncia ou vai anunciar no Google ou na Meta, gerencia uma ou mais contas e quer ganhar tempo.",
+      "desqualifica": "Não pretende anunciar, ou quer que alguém faça a gestão completa por ele (encaminhar para humano oferecer outra solução).",
+      "perguntas": ["Você anuncia no Google, na Meta ou nos dois?", "Cuida só do seu negócio ou de vários clientes?", "O que mais toma tempo na criação das campanhas hoje?"],
+      "proximo_passo": "Começar o teste de 7 dias sem cartão em midiaut.space (ou o plano Grátis).",
+      "palavras_chave": ["midiaut", "google ads", "meta ads", "campanha", "gestor de trafego", "gestor de tráfego", "anuncios com ia", "anúncios com ia"]
+    }
+  ],
+  "gestor-agent": [
+    {
+      "id": "gestor-agent", "nome": "Gestor Agent (time de marketing com IA)",
+      "resumo": "Plataforma SaaS de marketing operada por um time de agentes de IA: planejamento de conteúdo, design, vídeo, agendamento, tráfego pago e pré-vendas. A IA executa; a pessoa direciona, aprova e acompanha.",
+      "para_quem": "Agências de marketing e social media que atendem vários clientes; empresários e gestores de pequenas e médias empresas que querem marketing consistente sem equipe grande; profissionais de marketing que querem escalar a produção.",
+      "dores": ["falta de equipe para produzir com constância", "muitos clientes para atender", "conteúdo e anúncios sem consistência de marca"],
+      "beneficios": ["conteúdo (pautas, artes e vídeos)", "tráfego pago na Meta e no Google com aprovação", "SDR de IA no WhatsApp", "aprovação e agendamento multicliente", "integrações com Instagram, Facebook e LinkedIn"],
+      "diferenciais": ["nada vai ao ar sem aprovação humana", "consistência de marca por cliente"],
+      "preco": "A equipe apresenta na demonstração. Nunca citar valores.",
+      "faq": [
+        {"p": "A IA publica sozinha?", "r": "Não. Nada vai ao ar sem aprovação de uma pessoa."}
+      ],
+      "objecoes": [],
+      "qualifica": "Agência com clientes ativos ou empresa que publica/anuncia e quer escalar, com quem decide na conversa.",
+      "desqualifica": "Não faz marketing nem pretende fazer, ou procura só um designer avulso.",
+      "perguntas": ["Você é de agência ou cuida do marketing da sua própria empresa?", "Quantos clientes ou marcas vocês atendem hoje?", "O que mais trava a produção hoje?"],
+      "proximo_passo": "Agendar uma demonstração da plataforma.",
+      "palavras_chave": ["gestor agent", "agentes de ia", "agencia", "agência", "social media", "agendamento", "marketing com ia"]
+    }
+  ],
+  "otter": [
+    {
+      "id": "otter-marketing-cultural", "nome": "Marketing cultural",
+      "resumo": "Planejamento estratégico de comunicação, posicionamento de artistas e projetos, estratégias de divulgação, desenvolvimento de público, campanhas e estratégias de lançamento.",
+      "para_quem": "Artistas independentes, cantores e compositores, bandas, produtores, festivais, coletivos, selos e empresários artísticos; também instituições culturais, teatros, museus e patrocinadores.",
+      "dores": ["alcançar novos públicos", "falta de planejamento de comunicação", "baixo reconhecimento artístico", "divulgação sem estratégia", "lançamentos com baixo alcance", "dependência de algoritmos"],
+      "beneficios": ["estratégia para ampliar alcance, construir presença e fortalecer carreiras", "comunicação que respeita a identidade do projeto"],
+      "diferenciais": ["especializada no mercado cultural, com forte conexão com a produção pernambucana e nordestina", "olha relevância, circulação, público e sustentabilidade, não só curtidas"],
+      "preco": "Sob proposta, conforme o escopo. Nunca citar valores. Validar com a equipe a disponibilidade de cada serviço.",
+      "faq": [
+        {"p": "Vocês garantem viralizar?", "r": "Não. A Otter trabalha estratégia para ampliar alcance e construir carreira; viralização não se promete."}
+      ],
+      "objecoes": [],
+      "qualifica": "Tem projeto artístico ou cultural ativo (lançamento, show, festival, carreira) e um prazo ou data.",
+      "desqualifica": "Quer só seguidores ou curtidas sem projeto; procura emprego.",
+      "perguntas": ["Me conta do seu projeto: é música, festival, espetáculo...?", "Tem lançamento ou data marcada?", "Como está a comunicação hoje?"],
+      "proximo_passo": "Agendar uma conversa de diagnóstico com a equipe da Otter.",
+      "palavras_chave": ["artista", "musica", "música", "banda", "lancamento", "lançamento", "show", "festival", "carreira"]
+    },
+    {
+      "id": "otter-midia-cultural", "nome": "Mídia paga para cultura",
+      "resumo": "Tráfego para projetos culturais: venda de ingressos, lançamentos musicais, reconhecimento, aquisição de público e distribuição de conteúdo.",
+      "para_quem": "Produtores, artistas e eventos que precisam vender ingresso ou divulgar lançamento.",
+      "dores": ["dificuldade de vender ingressos", "lançamento com pouco alcance"],
+      "beneficios": ["mídia pensada para o comportamento de consumo cultural"], "diferenciais": ["inteligência de mídia aplicada à cultura"],
+      "preco": "Sob proposta. Nunca citar valores.",
+      "faq": [], "objecoes": [],
+      "qualifica": "Tem evento ou lançamento com data e verba (ou intenção de investir) em mídia.",
+      "desqualifica": "Não tem projeto nem data.",
+      "perguntas": ["Qual é o evento ou lançamento e a data?", "Já tem verba para anúncios?"],
+      "proximo_passo": "Agendar conversa com a equipe da Otter.",
+      "palavras_chave": ["ingresso", "ingressos", "evento", "espetaculo", "espetáculo", "trafego", "tráfego"]
+    },
+    {
+      "id": "otter-projetos", "nome": "Projetos culturais e incentivados",
+      "resumo": "Comunicação de projetos incentivados e aprovados, consultoria de marketing cultural, estratégias de difusão, divulgação para editais e produção cultural conforme escopo.",
+      "para_quem": "Gestores de projetos culturais, produtores e instituições com projetos em editais (Lei Rouanet, Aldir Blanc, Funcultura etc.).",
+      "dores": ["projeto aprovado em edital sem plano de divulgação", "pouco conhecimento de marketing cultural"],
+      "beneficios": ["plano de comunicação para projetos aprovados", "estratégia de difusão"], "diferenciais": ["entende as particularidades de projetos incentivados"],
+      "preco": "Sob proposta. Nunca citar valores.",
+      "faq": [
+        {"p": "Vocês garantem aprovação no edital?", "r": "Não. Aprovação em edital não se garante; a Otter ajuda no planejamento de marketing e na comunicação."}
+      ],
+      "objecoes": [],
+      "qualifica": "Tem projeto aprovado ou em inscrição, com prazo.", "desqualifica": "Sem projeto.",
+      "perguntas": ["O projeto já foi aprovado ou ainda vai se inscrever? Em qual edital?", "Qual é o prazo de execução?"],
+      "proximo_passo": "Agendar conversa com a equipe da Otter.",
+      "palavras_chave": ["edital", "rouanet", "aldir blanc", "funcultura", "incentivado", "projeto cultural", "patrocinio", "patrocínio"]
+    }
+  ]
+}

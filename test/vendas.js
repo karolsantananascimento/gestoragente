@@ -8,9 +8,16 @@ process.env.META_PAGE_ACCESS_TOKEN = 'pt';
 process.env.VENDAS_MAX_DISPAROS_DIA = '3';
 fs.rmSync('./data/vendas-test', { recursive: true, force: true });
 let fails = 0; const ok = (c, m) => { console.log(c ? 'ok   ' : 'FALHA', m); if (!c) fails++; };
-const enviados = []; let passoIA = 0; let iaModo = 'off';
+const enviados = []; let passoIA = 0; let iaModo = 'off'; const crm = []; const iaReqs = [];
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url); const j = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
+  if (u.startsWith('https://crm.test')) { crm.push({ body: JSON.parse(opts.body), key: opts.headers?.['x-hook-key'] }); return j({ ok: true }); }
+  if (u.includes('api.anthropic.com') && iaModo === 'produto') {
+    const body = JSON.parse(opts.body); iaReqs.push(body);
+    const base = { id: 'm', type: 'message', role: 'assistant', model: 'x', usage: { input_tokens: 1, output_tokens: 1 } };
+    if (iaReqs.length % 2 === 1) return j({ ...base, stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'tp' + iaReqs.length, name: 'atualizar_lead', input: { produto: 'disco-tech', necessidade: 'sistema interno', status: 'em_conversa' } }] });
+    return j({ ...base, stop_reason: 'end_turn', content: [{ type: 'text', text: 'Entendi! Que problema você quer resolver com o sistema?' }] });
+  }
   if (u.includes('graph.facebook.com') && /\/messages(\?|$)/.test(u)) { const b = JSON.parse(opts.body); b.__url = u; if (b.status === 'read') return j({ success: true }); enviados.push(b); return j({ messages: [{ id: 'wamid.' + enviados.length }] }); }
   if (/graph\.facebook\.com\/v[\d.]+\/me\?/.test(u)) return j({ id: 'PG1', name: 'Disco', instagram_business_account: { id: 'IG1', username: 'bydiscomidia' } });
   if (u.includes('api.anthropic.com')) {
@@ -104,5 +111,39 @@ ok(ig && ig.status === 'em_conversa' && enviados.length === nIg + 1 && enviados.
 await v.receberMensagem({ canal: 'facebook', id: 'm9', de: 'PSID9', texto: 'PARAR' });
 ok(v.listarLeads().find((l) => l.canal === 'facebook').status === 'optout', 'PARAR também vale no Messenger');
 ok((await v.contatarAgora(ig.id)).error?.includes('WhatsApp'), 'não existe primeiro contato ativo por DM');
+// Base de conhecimento por produto
+const pf = v.getConfig('operizy');
+ok(pf.produtos.length === 1 && pf.produtos_origem === 'base' && pf.produtos[0].faq.some((f) => /teste/i.test(f.p)), 'cada cliente já vem com a base de produtos padrão');
+ok(v.getConfig('disco').produtos.length === 3 && v.getConfig('michie-farfan').produtos.length === 0, 'Disco tem 3 produtos; cliente sem cadastro fica sem base');
+ok(v.acharProduto('disco', 'Campanha TRÁFEGO advocacia nov')?.id === 'disco-midia' && v.acharProduto('disco', 'Disco Tech')?.id === 'disco-tech' && !v.acharProduto('disco', 'xyz'), 'produto é reconhecido por nome, id ou palavra-chave (com ou sem acento)');
+const imp2 = v.importarCsv('operizy', 'nome,whatsapp,produto,crm_id,cidade\nMestre Zé,81955550001,Operizy,CRM-77,Recife\n', { consentimento: true });
+const ze = v.listarLeads({ cliente: 'operizy' }).find((l) => l.nome === 'Mestre Zé');
+ok(imp2.novos === 1 && ze.produto === 'operizy' && ze.crm_id === 'CRM-77', 'lista do CRM traz produto e id do CRM (coluna "cidade" não vira id)');
+const gen = v.receberLeadGenerico({ cliente: 'disco', nome: 'Bia', telefone: '81944440001', campanha: 'Leads conteúdo instagram', crm_id: 'X1' });
+const bia = v.listarLeads({ cliente: 'disco' }).find((l) => l.nome === 'Bia');
+ok(gen.novos === 1 && bia.produto === 'disco-criativo' && v.viewLead(bia).produto_nome === 'Disco Criativo', 'lead de campanha recebe o produto pela campanha');
+ok(v.salvarConfig('lumiere', { produtos: [{ nome: 'Lentes de contato', perguntas: ['Já usa lentes?'] }] }).config.produtos[0].id === 'lentes-de-contato' && v.getConfig('lumiere').produtos_origem === 'painel', 'painel substitui a base de produtos');
+ok(v.salvarConfig('lumiere', { produtos: [{ resumo: 'sem nome' }] }).error && v.salvarConfig('lumiere', { produtos: null }).config.produtos.length === 3, 'produto sem nome é recusado e null volta à base');
+// IA: catálogo → descobre o produto → recebe a ficha completa
+config.anthropicKey = 'sk-ant-teste'; iaStatus.erro = ''; iaModo = 'produto';
+const tec = v.addLead({ cliente: 'disco', nome: 'Rui', telefone: '81933330001', origem: 'meta_lead_ads', consentimento: true }).lead;
+await v.receberMensagem({ id: 'w20', de: '5581933330001', texto: 'Preciso de um sistema para minha empresa' });
+ok(/Catálogo/.test(iaReqs[0].system) && /disco-tech/.test(iaReqs[0].system) && iaReqs[0].tools[0].input_schema.properties.produto.enum.includes('disco-mida') === false, 'sem produto definido o Felipe recebe o catálogo');
+ok(tec.produto === 'disco-tech' && /Ficha do produto[\s\S]*Disco Tech/.test(JSON.stringify(iaReqs[1].messages)), 'ao identificar o produto, a ficha completa volta para a IA');
+await v.receberMensagem({ id: 'w21', de: '5581933330001', texto: 'É para controlar pedidos' });
+ok(/### Disco Tech/.test(iaReqs[2].system) && !/### Disco Mídia/.test(iaReqs[2].system), 'com produto conhecido, a conversa usa só a ficha dele');
+config.anthropicKey = ''; iaModo = 'off';
+// Roteiro sem IA usa as perguntas do produto
+const zeMsg = v.addLead({ cliente: 'operizy', nome: 'Ana Loja', telefone: '81922220001', produto: 'Operizy', origem: 'crm', consentimento: true }).lead;
+await v.receberMensagem({ id: 'w22', de: '5581922220001', texto: 'oi' });
+ok(/vende online/.test(zeMsg.mensagens.at(-1).texto), 'sem IA, o roteiro usa as perguntas do produto');
+// CRM: aviso de mudança de situação
+config.vendas.crmWebhook = 'https://crm.test/hook'; config.vendas.hookKey = 'chave-crm';
+const q = v.addLead({ cliente: 'disco', nome: 'Lia', telefone: '81911112222', crm_id: 'C-9', origem: 'crm', consentimento: true }).lead;
+v.definirHumano(q.id, false, 'adm');
+const before = crm.length;
+await v.receberMensagem({ id: 'w30', de: '5581911112222', texto: 'PARAR' });
+await new Promise((r) => setTimeout(r, 20));
+ok(crm.length === before + 1 && crm.at(-1).body.evento === 'optout' && crm.at(-1).body.lead.crm_id === 'C-9' && crm.at(-1).key === 'chave-crm', 'CRM é avisado quando o lead muda de situação (com id do CRM e chave)');
 console.log(fails ? `\n${fails} FALHA(S)` : '\nvendas: tudo certo');
 process.exit(fails ? 1 : 0);

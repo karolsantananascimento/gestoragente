@@ -163,6 +163,13 @@ Aba **💼 Vendas**. Felipe recebe leads (Lead Ads da Meta, formulários/CRM por
 - Lead Ads: `https://SEU-APP/hooks/meta-leads` (assine `leadgen` na página; o token da página precisa de `leads_retrieval`)
 - Qualquer formulário/CRM: `POST https://SEU-APP/hooks/lead?key=VENDAS_HOOK_KEY` com `{nome, telefone, email, campanha, cliente}`
 
+**Produtos (base de conhecimento):** cada cliente tem fichas de produto em `src/vendasProdutos.json` (resumo, para quem, dores, benefícios, diferenciais, preço permitido, FAQ aprovado, objeções, quando qualifica/desqualifica, perguntas, próximo passo e palavras-chave). O Felipe aborda pelo produto do lead, tira dúvidas só com essas respostas e pré-qualifica pelos critérios do produto. Sem produto definido, ele recebe o catálogo, descobre o interesse e passa a usar a ficha completa. Para editar por cliente: Vendas → Configurar Felipe → Produtos (apagar tudo e salvar volta à base padrão).
+
+**Integração com CRM:**
+- Entrada (listas e leads de campanha): `POST /hooks/lead` (chave `x-hook-key` ou `?key=`), um lead ou uma lista de até 200: `{cliente, nome, telefone, email, campanha, produto, crm_id, consentimento}`. O `produto` pode ser o id, o nome ou um texto com palavras-chave; sem ele, o produto é deduzido pela campanha. CSV importado aceita as colunas `produto` e `crm_id`.
+- Consulta: `GET /hooks/leads?key=…&cliente=…&status=…&desde=2026-12-01T00:00:00Z` devolve situação, produto, score, resumo e qualificação.
+- Saída: com `VENDAS_CRM_WEBHOOK` (URL do CRM), o sistema faz `POST` a cada mudança de situação (`qualificado`, `desqualificado`, `humano`, `optout`, `sem_resposta`) com `{evento, lead: {crm_id, produto, score, resumo, qualificacao, ...}}` e o cabeçalho `x-hook-key` = `VENDAS_HOOK_KEY`.
+
 **Regras embutidas:** só fala com quem tem consentimento (lead de formulário ou quem escreveu primeiro; listas do CRM exigem marcar a confirmação LGPD); "PARAR" encerra e bloqueia; avisa que é assistente virtual; não inventa preço; contato ativo só das 8h às 20h (Recife, sem domingo; configurável); fora das 24h do WhatsApp só template; no máximo 2 follow-ups; disparo em massa só depois de aprovação de um administrador e dentro do limite diário; quando um humano assume, Felipe só registra.
 
 ### Instagram Direct e Messenger (Facebook) no Felipe

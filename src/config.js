@@ -51,6 +51,7 @@ export const config = {
   },
   vendas: {
     hookKey: process.env.VENDAS_HOOK_KEY || '',
+    crmWebhook: process.env.VENDAS_CRM_WEBHOOK || '', // o CRM recebe aqui as mudanças de situação dos leads
     maxDisparosDia: Number(process.env.VENDAS_MAX_DISPAROS_DIA || 50),
     clientePadrao: process.env.VENDAS_CLIENTE_PADRAO || '',
   },
