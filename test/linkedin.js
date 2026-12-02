@@ -10,8 +10,9 @@ const calls = [];
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url); calls.push({ u, m: opts.method || 'GET', body: opts.body, h: opts.headers });
   const j = (o, st = 200, h = {}) => new Response(JSON.stringify(o), { status: st, headers: { 'content-type': 'application/json', ...h } });
-  if (u.endsWith('/oauth/v2/accessToken')) return /code=ok/.test(String(opts.body)) ? j({ access_token: 'LAT', expires_in: 5184000 }) : j({ error: 'invalid' }, 400);
-  if (u.endsWith('/v2/userinfo')) return j({ sub: 'abc123', name: 'Karolina' });
+  if (u.endsWith('/oauth/v2/accessToken')) { const b = String(opts.body); if (/client_id=pcid/.test(b) && /client_secret=psec/.test(b)) return j({ access_token: 'PAGTK', expires_in: 5184000 }); return /code=ok/.test(b) ? j({ access_token: 'LAT', expires_in: 5184000 }) : j({ error: 'invalid' }, 400); }
+  if (u.endsWith('/v2/userinfo')) return opts.headers?.authorization === 'Bearer PAGTK' ? j({ message: 'not enough permissions' }, 403) : j({ sub: 'abc123', name: 'Karolina' });
+  if (u.endsWith('/v2/me')) return j({ id: 'pg77', localizedFirstName: 'Karolina', localizedLastName: 'N' });
   if (u.includes('/rest/images?action=initializeUpload')) return j({ value: { uploadUrl: 'https://upload.li/x', image: 'urn:li:image:I' + calls.length } });
   if (u.startsWith('https://upload.li')) return new Response('', { status: 201 });
   if (u.startsWith('https://img.exemplo.com')) return new Response(Buffer.from('jpg'), { status: 200, headers: { 'content-type': 'image/jpeg' } });
@@ -47,5 +48,11 @@ ok(st.conectado && st.origem === 'aba Chaves do cliente' && redesDe('disco').lin
 store.cliente('disco').contas = { linkedin_author: 'urn:li:person:ruim' };
 let err = ''; try { await adapters.linkedin.publicar({ cliente_id: 'disco', legenda: 'x' }); } catch (e) { err = e.message; }
 ok(/403/.test(err) && /Compartilhar no LinkedIn/.test(err), 'erro de permissão vem com explicação');
+process.env.LINKEDIN_PAGES_CLIENT_ID = 'pcid'; process.env.LINKEDIN_PAGES_CLIENT_SECRET = 'psec';
+const urlPg = new URL(li.authUrl('a@b.c', 'https://x/cb', true));
+ok(urlPg.searchParams.get('client_id') === 'pcid' && !/openid/.test(urlPg.searchParams.get('scope')) && /w_organization_social/.test(urlPg.searchParams.get('scope')), 'conectar para página usa o app de páginas, sem OpenID');
+ok(new URL(li.authUrl('a@b.c', 'https://x/cb')).searchParams.get('client_id') === 'cid', 'conectar perfil continua no app principal');
+const wp = await li.callback(urlPg.searchParams.get('state'), 'ok', '', 'https://x/cb');
+ok(store.integ('linkedin').access_token === 'PAGTK' && store.integ('linkedin').urn === 'urn:li:person:pg77' && wp.usuario === 'Karolina N', 'app de páginas troca o código com o próprio secret e descobre o usuário por /v2/me');
 fs.rmSync('./data/li-test', { recursive: true, force: true });
 console.log(fails ? `${fails} falha(s)` : 'linkedin ok'); process.exit(fails ? 1 : 0);

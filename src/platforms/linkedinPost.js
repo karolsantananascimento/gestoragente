@@ -14,12 +14,27 @@ const saved = () => { const t = store.integ('linkedin'); return t && t.expira &&
 const token = () => chaveDe(clienteAtual(), 'linkedin_token') || saved()?.access_token || config.social.linkedinToken || '';
 export const conectado = (clienteId) => (clienteId ? comCliente(clienteId, () => !!token()) : !!token());
 
+// Páginas exigem a API de Gerenciamento de Comunidade, que o LinkedIn só libera num app em que ela é o ÚNICO produto
+// (sem OpenID). Por isso pode haver um segundo app só para páginas: LINKEDIN_PAGES_CLIENT_ID/SECRET.
+const pagesApp = () => !!(process.env.LINKEDIN_PAGES_CLIENT_ID && process.env.LINKEDIN_PAGES_CLIENT_SECRET);
+const credenciais = (paginas) => (paginas && pagesApp()
+  ? { id: process.env.LINKEDIN_PAGES_CLIENT_ID, secret: process.env.LINKEDIN_PAGES_CLIENT_SECRET, scope: process.env.LINKEDIN_PAGES_SCOPES || 'r_basicprofile w_member_social rw_organization_admin w_organization_social r_organization_social' }
+  : { id: process.env.LINKEDIN_CLIENT_ID, secret: process.env.LINKEDIN_CLIENT_SECRET, scope: process.env.LINKEDIN_SCOPES || (paginas ? 'openid profile w_member_social rw_organization_admin w_organization_social' : 'openid profile w_member_social') });
 const nonces = new Map();
 export function authUrl(email, redirect, paginas = false) {
   const state = crypto.randomBytes(18).toString('hex');
-  nonces.set(state, { email, exp: Date.now() + 10 * 60e3 });
-  const q = new URLSearchParams({ response_type: 'code', client_id: process.env.LINKEDIN_CLIENT_ID, redirect_uri: redirect, state, scope: process.env.LINKEDIN_SCOPES || (paginas ? 'openid profile w_member_social rw_organization_admin w_organization_social' : 'openid profile w_member_social') });
+  nonces.set(state, { email, paginas, exp: Date.now() + 10 * 60e3 });
+  const c = credenciais(paginas);
+  const q = new URLSearchParams({ response_type: 'code', client_id: c.id, redirect_uri: redirect, state, scope: c.scope });
   return `https://www.linkedin.com/oauth/v2/authorization?${q}`;
+}
+// Quem autorizou: OpenID (/v2/userinfo) no app de perfil; /v2/me (r_basicprofile) no app de páginas.
+async function quemSou(tk) {
+  const u = await call('/v2/userinfo', { tk });
+  if (u.status < 300 && u.j?.sub) return { urn: `urn:li:person:${u.j.sub}`, nome: u.j.name || '' };
+  const m = await call('/v2/me', { tk });
+  if (m.status < 300 && m.j?.id) return { urn: `urn:li:person:${m.j.id}`, nome: [m.j.localizedFirstName, m.j.localizedLastName].filter(Boolean).join(' ') };
+  return { urn: '', nome: '' };
 }
 const call = async (path, { method = 'GET', body, headers = {}, raw, tk } = {}) => {
   const r = await fetch(path.startsWith('http') ? path : API + path, {
@@ -35,13 +50,13 @@ export async function callback(state, code, error, redirect) {
   if (!n || n.exp < Date.now()) throw new Error('Pedido de conexão expirado. Tente de novo.');
   if (error) throw new Error('Autorização negada no LinkedIn.');
   if (!code) throw new Error('O LinkedIn não devolveu o código de autorização.');
-  const r = await fetch('https://www.linkedin.com/oauth/v2/accessToken', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirect, client_id: process.env.LINKEDIN_CLIENT_ID, client_secret: process.env.LINKEDIN_CLIENT_SECRET }).toString() });
+  const c = credenciais(n.paginas);
+  const r = await fetch('https://www.linkedin.com/oauth/v2/accessToken', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirect, client_id: c.id, client_secret: c.secret }).toString() });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.access_token) throw new Error(`O LinkedIn recusou a autorização (${j.error_description || j.error || r.status}). Confira client id/secret e o redirect uri.`);
-  const me = await call('/v2/userinfo', { tk: j.access_token });
-  const urn = me.j?.sub ? `urn:li:person:${me.j.sub}` : '';
-  store.setInteg('linkedin', { access_token: j.access_token, expira: new Date(Date.now() + (j.expires_in || 5184000) * 1000).toISOString(), usuario: me.j?.name || '', urn, em: new Date().toISOString(), por: n.email });
-  return { by: n.email, usuario: me.j?.name || '' };
+  const me = await quemSou(j.access_token);
+  store.setInteg('linkedin', { access_token: j.access_token, expira: new Date(Date.now() + (j.expires_in || 5184000) * 1000).toISOString(), usuario: me.nome, urn: me.urn, paginas: !!n.paginas, em: new Date().toISOString(), por: n.email });
+  return { by: n.email, usuario: me.nome };
 }
 
 const esc = (t) => String(t).replace(/[\\|{}@\[\]()<>~_*]/g, (c) => '\\' + c); // caracteres reservados do "little text" (# fica livre: vira hashtag)
@@ -97,9 +112,10 @@ async function statusComo(clienteId) {
   out.conectado = true;
   if (doCliente) {
     out.origem = 'aba Chaves do cliente';
-    const me = await call('/v2/userinfo').catch(() => null);
-    if (me?.status === 401) { out.conectado = false; out.dicas.push('O token do LinkedIn na aba Chaves deste cliente é inválido ou venceu. Troque-o na aba Chaves.'); return out; }
-    out.usuario = me?.j?.name || '(token da aba Chaves)'; out.urn = me?.j?.sub ? `urn:li:person:${me.j.sub}` : '';
+    const u = await call('/v2/userinfo').catch(() => null);
+    if (u?.status === 401) { out.conectado = false; out.dicas.push('O token do LinkedIn na aba Chaves deste cliente é inválido ou venceu. Troque-o na aba Chaves.'); return out; }
+    const me = await quemSou(token()).catch(() => ({ urn: '', nome: '' }));
+    out.usuario = me.nome || '(token da aba Chaves)'; out.urn = me.urn;
   } else { out.usuario = t?.usuario || '(token por variável de ambiente)'; out.urn = t?.urn || ''; }
   if (!doCliente && t?.expira) { out.dias = Math.max(0, Math.round((Date.parse(t.expira) - Date.now()) / 86400e3)); if (out.dias <= 7) out.dicas.push(`O token vence em ${out.dias} dia(s): reconecte em breve.`); }
   try { const pg = await paginas(); out.paginas = pg.lista; if (pg.erro) out.paginas_erro = pg.erro; } catch (e) { out.paginas_erro = String(e.message).slice(0, 160); }

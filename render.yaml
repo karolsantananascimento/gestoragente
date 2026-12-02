@@ -80,5 +80,9 @@ services:
         sync: false
       - key: LINKEDIN_AD_ACCOUNT_ID
         sync: false
+      - key: LINKEDIN_PAGES_CLIENT_ID
+        sync: false          # app só com a API de Gerenciamento de Comunidade (publicar como página)
+      - key: LINKEDIN_PAGES_CLIENT_SECRET
+        sync: false
       - key: LINKEDIN_API_VERSION
         value: "202510"
