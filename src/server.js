@@ -656,6 +656,11 @@ await store.init().then((m) => console.log(`[store] armazenamento: ${m}`));
   const limpar = () => { try { const v = limparVideos(48 * 3600e3); if (v) console.log(`[media] ${v} vídeo(s) temporário(s) apagado(s)`); const n = store.limparMediaTemp(48 * 3600e3); if (n) console.log(`[media] ${n} criativo(s) temporário(s) apagado(s)`); } catch (e) { console.error('[media]', e.message); } };
   limpar(); setInterval(limpar, 3600e3).unref();
 }
+if (!store.settings().cliente_ju_almeida_cordeiro_20261202) { // ajuste único pedido em 02/12/2026: cria o cliente Ju Almeida Cordeiro (meta padrão do painel: 3/semana)
+  const nome = 'Ju Almeida Cordeiro';
+  if (!getCliente(nome)) { const c = store.addCliente({ id: slug(nome), nome, meta_semanal: 3, padrao: false, contas: {}, marca: { nome }, criado_em: new Date().toISOString() }); store.log({ type: 'cliente_criado', id: c.id, by: 'sistema' }); console.log(`[clientes] criado: ${nome}`); }
+  store.setSettings({ cliente_ju_almeida_cordeiro_20261202: true });
+}
 if (!store.settings().clientes_arquivados_20261201) { // ajuste único pedido em 01/12/2026: arquiva Operizy, Senhorita Moça e ContraFluxo Pratas
   const feitos = [];
   for (const id of ['operizy', 'senhorita-moca', 'contrafluxo-pratas']) { const c = getCliente(id); if (c && !c.arquivado && !arquivarCliente(c, true, 'sistema').error) feitos.push(c.nome); }
