@@ -37,9 +37,8 @@ export const VIDEO_URL_RE = /\/video\/([a-f0-9]{32})\.(mp4|mov)$/;
 
 // Move o upload temporário para o armazenamento definitivo. Devolve o id do vídeo guardado.
 export async function guardarVideoPauta(tmpId, tipo, store) {
-  const buf = fs.readFileSync(caminho(tmpId));
   const id = crypto.randomBytes(16).toString('hex');
-  await store.blobPut(id, tipo, buf);
+  await store.blobPutFile(id, tipo, caminho(tmpId)); // em partes: o vídeo nunca fica inteiro na memória
   try { fs.renameSync(caminho(tmpId), cacheDe(id)); } catch { apagarVideo(tmpId); }
   return id;
 }
@@ -49,11 +48,7 @@ export async function arquivoDoVideo(id, store) {
   if (!idValido(id)) return null;
   const c = cacheDe(id);
   if (fs.existsSync(c)) return c;
-  const b = await store.blobGet(id);
-  if (!b) return null;
-  const tmp = `${c}.${process.pid}.part`;
-  fs.writeFileSync(tmp, b.data); fs.renameSync(tmp, c);
-  return c;
+  return (await store.blobToFile(id, c)) ? c : null;
 }
 export function apagarCacheVideo(id) { try { fs.unlinkSync(cacheDe(id)); } catch {} }
 

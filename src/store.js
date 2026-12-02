@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
 import { fileURLToPath } from 'node:url';
@@ -59,7 +60,38 @@ const normalize = (s) => {
 function load() {
   if (state) return state;
   try { state = JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { state = {}; }
-  return (state = normalize(state));
+  state = normalize(state);
+  migrarMidias().catch((e) => console.error('[store] falha ao migrar imagens:', e.message));
+  return state;
+}
+
+// Imagens (capas, lâminas, artes geradas): os BYTES ficam fora do estado JSON, na tabela media_blob (ou DATA_DIR/blobs),
+// com uma cópia em disco local para servir rápido. No estado fica só { type, at, temp, bytes }.
+// Antes os bytes ficavam em base64 dentro do estado: cada imagem engordava o JSON gravado inteiro a cada mudança,
+// a memória estourava, o processo caía e as gravações dos últimos segundos se perdiam.
+const cacheMidia = (id) => path.join(os.tmpdir(), `gestoragente-mcache-${id}`);
+const ID_BLOB = /^[a-f0-9]{32}$/;
+function gravarCacheMidia(id, buf) {
+  try { const tmp = `${cacheMidia(id)}.${process.pid}.part`; fs.writeFileSync(tmp, buf); fs.renameSync(tmp, cacheMidia(id)); } catch (e) { console.error('[store] cache da imagem:', e.message); }
+}
+function apagarCacheMidia(id) { try { fs.unlinkSync(cacheMidia(id)); } catch {} }
+
+// Move para fora do estado as imagens que ainda estão em base64 (estado antigo). Grava o blob antes de tirar do JSON.
+let migrando = null;
+function migrarMidias() {
+  if (migrando) return migrando;
+  migrando = (async () => {
+    const md = state.media; let n = 0;
+    for (const [id, m] of Object.entries(md)) {
+      if (!m || typeof m.data !== 'string') continue;
+      const buf = Buffer.from(m.data, 'base64');
+      if (ID_BLOB.test(id)) { gravarCacheMidia(id, buf); await store.blobPut(id, m.type || 'image/jpeg', buf); }
+      else continue; // id fora do padrão: fica como está (não é servido por /media)
+      delete m.data; m.bytes = buf.length; n++;
+    }
+    if (n) { console.log(`[store] ${n} imagem(ns) movida(s) para fora do estado`); save(); await store.flush(); }
+  })().finally(() => { migrando = null; });
+  return migrando;
 }
 
 // Gravação no Postgres: no máximo UMA em andamento. Se houver novas mudanças enquanto grava, regrava uma vez ao final
@@ -94,10 +126,12 @@ async function saveNow() {
   }
 }
 
+let pendingSave = false;
 function save() {
   if (!pool) return saveNow();
+  pendingSave = true;
   clearTimeout(timer);
-  timer = setTimeout(saveNow, 1500); // agrupa gravações seguidas
+  timer = setTimeout(() => { timer = null; pendingSave = false; saveNow(); }, 1500); // agrupa gravações seguidas
 }
 
 export const store = {
@@ -124,9 +158,18 @@ export const store = {
       }
     }
     state = normalize(r.rows[0]?.value || {});
+    await migrarMidias();
     return 'postgres';
   },
-  async flush() { if (pool) { clearTimeout(timer); await saveNow(); await writing; } },
+  // Grava agora o que estiver pendente. As rotas que alteram dados chamam antes de responder (ver server.js):
+  // assim "salvo" na resposta quer dizer salvo no banco, mesmo que o processo caia logo depois.
+  async flush() {
+    if (!pool) return;
+    clearTimeout(timer); timer = null;
+    if (pendingSave) { pendingSave = false; await saveNow(); }
+    await writing;
+  },
+  pendente: () => !!(pool && (pendingSave || inflight)),
   mode: () => (pool ? 'postgres' : 'arquivo'),
 
   actions: () => load().actions,
@@ -180,15 +223,80 @@ export const store = {
   pedidos: () => load().pedidos,
   addPedido(x) { load().pedidos.unshift(x); load().pedidos = load().pedidos.slice(0, 200); save(); return x; },
   updatePedido(id, patch) { const x = load().pedidos.find((p) => p.id === id); if (x) { Object.assign(x, patch); save(); } return x; },
+  // Metadados da imagem ({ type, at, temp, bytes }); os bytes vêm de mediaData().
   media: (id) => load().media[id],
-  setMedia(id, m) { load().media[id] = m; save(); },
-  delMedia(id) { const md = load().media; if (!(id in md)) return false; delete md[id]; save(); return true; },
+  // Guarda uma imagem. Aceita m.buf (Buffer) ou m.data (base64). Os bytes vão para a cópia local na hora
+  // e para o banco antes de a promessa resolver: quem devolve o link ao usuário deve aguardar.
+  async setMedia(id, m) {
+    const { data, buf: b, ...meta } = m;
+    const buf = b || Buffer.from(String(data || ''), 'base64');
+    gravarCacheMidia(id, buf);
+    load().media[id] = { ...meta, bytes: buf.length };
+    save();
+    if (ID_BLOB.test(id)) await store.blobPut(id, meta.type || 'image/jpeg', buf);
+  },
+  // Bytes da imagem: cópia local; sem ela (ex.: depois de um deploy), busca no banco e refaz a cópia.
+  async mediaData(id) {
+    const m = load().media[id];
+    if (!m) return null;
+    try { return fs.readFileSync(cacheMidia(id)); } catch {}
+    if (typeof m.data === 'string') return Buffer.from(m.data, 'base64'); // ainda não migrada
+    const b = await store.blobGet(id);
+    if (!b) return null;
+    gravarCacheMidia(id, b.data);
+    return b.data;
+  },
+  // Caminho da cópia local da imagem (para servir com sendFile).
+  async mediaFile(id) {
+    try { fs.accessSync(cacheMidia(id)); return cacheMidia(id); } catch {}
+    return (await store.mediaData(id)) ? cacheMidia(id) : null;
+  },
+  delMedia(id) {
+    const md = load().media; if (!(id in md)) return false;
+    delete md[id]; save(); apagarCacheMidia(id);
+    store.blobDel(id).catch((e) => console.error('[store] apagar imagem:', e.message));
+    return true;
+  },
   // Arquivos grandes (vídeos das pautas): ficam FORA do estado JSON. No Postgres, tabela própria (media_blob); sem banco, em DATA_DIR/blobs.
   async blobPut(id, type, buf) {
     if (!/^[a-f0-9]{32}$/.test(id)) throw new Error('id inválido');
     if (pool) { await pool.query('insert into media_blob (id, type, bytes, data) values ($1, $2, $3, $4) on conflict (id) do update set type = excluded.type, bytes = excluded.bytes, data = excluded.data', [id, type, buf.length, buf]); return; }
     const dir = path.join(config.dataDir, 'blobs'); fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, id), buf); fs.writeFileSync(path.join(dir, `${id}.type`), type);
+  },
+  // Grava um arquivo grande em partes, sem carregar tudo na memória de uma vez (vídeos de até 60 MB).
+  async blobPutFile(id, type, arquivo, parte = 4 * 1024 * 1024) {
+    if (!/^[a-f0-9]{32}$/.test(id)) throw new Error('id inválido');
+    if (!pool) { const dir = path.join(config.dataDir, 'blobs'); fs.mkdirSync(dir, { recursive: true }); fs.copyFileSync(arquivo, path.join(dir, id)); fs.writeFileSync(path.join(dir, `${id}.type`), type); return; }
+    const total = fs.statSync(arquivo).size;
+    const fd = fs.openSync(arquivo, 'r');
+    try {
+      await pool.query("insert into media_blob (id, type, bytes, data) values ($1, $2, $3, ''::bytea) on conflict (id) do update set type = excluded.type, bytes = excluded.bytes, data = ''::bytea", [id, type, total]);
+      const buf = Buffer.alloc(Math.min(parte, Math.max(total, 1)));
+      for (let pos = 0; pos < total;) {
+        const n = fs.readSync(fd, buf, 0, buf.length, pos);
+        await pool.query('update media_blob set data = data || $2 where id = $1', [id, n === buf.length ? buf : buf.subarray(0, n)]);
+        pos += n;
+      }
+    } catch (e) { await pool.query('delete from media_blob where id = $1', [id]).catch(() => {}); throw e; }
+    finally { fs.closeSync(fd); }
+  },
+  // Copia um blob para um arquivo em partes (o bytea inteiro de um vídeo viraria uma string hex do dobro do tamanho).
+  async blobToFile(id, destino, parte = 4 * 1024 * 1024) {
+    if (!/^[a-f0-9]{32}$/.test(String(id || ''))) return false;
+    if (!pool) { try { fs.copyFileSync(path.join(config.dataDir, 'blobs', id), destino); return true; } catch { return false; } }
+    const r = await pool.query('select octet_length(data) as n from media_blob where id = $1', [id]);
+    if (!r.rows[0]) return false;
+    const total = Number(r.rows[0].n); const tmp = `${destino}.${process.pid}.part`;
+    const fd = fs.openSync(tmp, 'w');
+    try {
+      for (let pos = 0; pos < total; pos += parte) {
+        const c = await pool.query('select substring(data from $2 for $3) as d from media_blob where id = $1', [id, pos + 1, parte]);
+        fs.writeSync(fd, c.rows[0].d);
+      }
+    } finally { fs.closeSync(fd); }
+    fs.renameSync(tmp, destino);
+    return true;
   },
   async blobGet(id) {
     if (!/^[a-f0-9]{32}$/.test(String(id || ''))) return null;
@@ -204,7 +312,7 @@ export const store = {
     return ok;
   },
   // Apaga imagens temporárias (criativos de campanha enviados e nunca usados) mais velhas que maxMs.
-  limparMediaTemp(maxMs) { const md = load().media; let n = 0; for (const [id, m] of Object.entries(md)) if (m?.temp && Date.now() - new Date(m.at).getTime() > maxMs) { delete md[id]; n++; } if (n) save(); return n; },
+  limparMediaTemp(maxMs) { const md = load().media; let n = 0; for (const [id, m] of Object.entries(md)) if (m?.temp && Date.now() - new Date(m.at).getTime() > maxMs && store.delMedia(id)) n++; return n; },
   // Kit da marca: o que foi salvo no painel; se estiver vazio, usa o kit padrão do repositório (src/brandDefault.json).
   clientes: () => load().clientes,
   cliente: (idOuNome) => {

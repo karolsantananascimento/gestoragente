@@ -5,12 +5,14 @@ import { catalogo } from './formatos.js';
 import { receberMensagem, receberLeadsMeta, receberLeadGenerico } from './vendas.js';
 import * as wa from './platforms/whatsapp.js';
 import * as metaDm from './platforms/metaDm.js';
+import * as emailVendas from './platforms/email.js';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { config, platformStatus, socialStatus, secretFilesUsados } from './config.js';
 import { store } from './store.js';
+import { salvarAntesDeResponder } from './persistir.js';
 import { buildMcpServer } from './mcp.js';
 import { diagnostico } from './platforms/social.js';
 import * as reddit from './platforms/reddit.js';
@@ -44,6 +46,7 @@ app.set('trust proxy', 1); // Render termina o HTTPS num proxy
 app.use('/api/media/upload', express.json({ limit: '12mb' }));
 app.use('/api/content/:id/upload', express.json({ limit: '40mb' })); // imagens dos slides em base64
 app.use(express.json({ limit: '1mb', verify: (req, _res, buf) => { if (req.originalUrl.startsWith('/hooks/')) req.rawBody = buf; } }));
+app.use(salvarAntesDeResponder(store)); // "salvo" na resposta = gravado no banco
 
 const safeEq = (a, b) => {
   const x = Buffer.from(String(a || ''));
@@ -103,6 +106,38 @@ app.post('/hooks/meta-dm', (req, res) => {
   if (!wa.assinaturaValida(req.rawBody, req.get('x-hub-signature-256'))) return res.status(401).end();
   res.sendStatus(200);
   for (const m of metaDm.extrairMensagens(req.body)) receberMensagem(m).catch((e) => console.error('[felipe]', e.message));
+  // Comentários em posts/anúncios (resposta privada) e Lead Ads, quando a Página aponta só para este webhook.
+  (async () => { for (const c of metaDm.extrairComentarios(req.body)) await vendas.receberComentario(c); })().catch((e) => console.error('[felipe]', e.message));
+  if (req.body?.object === 'page' && (req.body.entry || []).some((e) => (e.changes || []).some((c) => c.field === 'leadgen'))) receberLeadsMeta(req.body).catch((e) => console.error('[felipe]', e.message));
+});
+// E-mail: respostas dos leads (Resend Inbound assinado com Svix, ou outro serviço com a chave do webhook).
+app.post('/hooks/email', async (req, res) => {
+  if (!hookOk(req)) return res.status(429).end();
+  const k = req.get('x-hook-key') || req.query.key;
+  const porChave = config.vendas.hookKey && safeEq(k, config.vendas.hookKey);
+  const porSvix = emailVendas.assinaturaSvixValida(req.rawBody, { 'svix-id': req.get('svix-id'), 'svix-timestamp': req.get('svix-timestamp'), 'svix-signature': req.get('svix-signature') });
+  if (!porChave && !porSvix) return res.status(401).json({ error: 'Assinatura ou chave inválida.' });
+  if (req.body?.type && req.body.type !== 'email.received') return res.json({ ignorado: req.body.type });
+  try {
+    const m = await emailVendas.extrairRecebido(req.body);
+    if (!m) return res.json({ ignorado: 'sem remetente' });
+    res.json({ ok: true });
+    receberMensagem({ canal: 'email', id: m.id || undefined, de: m.de, nome: m.nome, texto: m.texto, assunto: m.assunto, message_id: m.message_id }).catch((e) => console.error('[felipe]', e.message));
+  } catch (e) { if (!res.headersSent) res.status(400).json({ error: e.message }); }
+});
+// Descadastro do e-mail. GET mostra a confirmação (leitores de link não descadastram sozinhos); POST confirma (inclui "one-click" do Gmail).
+const paginaSair = (titulo, corpo) => `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${titulo}</title><body style="font-family:Arial,sans-serif;max-width:480px;margin:60px auto;padding:0 16px;color:#222;background:#fff"><h1 style="font-size:20px">${titulo}</h1>${corpo}</body></html>`;
+app.get('/hooks/email/sair', (req, res) => {
+  const l = String(req.query.l || ''), t = String(req.query.t || '');
+  if (!emailVendas.tokenSairValido(l, t)) return res.status(400).type('html').send(paginaSair('Link inválido', '<p>Este link de descadastro não é válido.</p>'));
+  const q = new URLSearchParams({ l, t }).toString();
+  res.type('html').send(paginaSair('Parar de receber e-mails?', `<form method="post" action="/hooks/email/sair?${q}"><p>Confirme e não enviaremos mais e-mails comerciais para você.</p><button style="padding:10px 18px;font-size:15px">Confirmar descadastro</button></form>`));
+});
+app.post('/hooks/email/sair', express.urlencoded({ extended: false }), (req, res) => {
+  if (!hookOk(req)) return res.status(429).end();
+  const r = vendas.sairEmail(String(req.query.l || ''), String(req.query.t || ''));
+  if (r.error) return res.status(400).type('html').send(paginaSair('Link inválido', '<p>Este link de descadastro não é válido.</p>'));
+  res.type('html').send(paginaSair('Pronto', `<p>Você não vai mais receber e-mails comerciais${r.empresa ? ' da ' + r.empresa.replace(/[<>&"]/g, '') : ''}.</p>`));
 });
 app.post('/hooks/meta-leads', (req, res) => {
   if (!hookOk(req)) return res.status(429).end();
@@ -127,12 +162,13 @@ app.post('/api/vendas/meta-dm/vincular', requireUser, requireAdmin, async (req, 
 app.post('/api/vendas/leads', requireUser, requireAdmin, (req, res) => vOut(res, vendas.addLead({ ...req.body, origem: 'manual', consentimento: req.body?.consentimento === true }, req.user.email)));
 app.post('/api/vendas/import', requireUser, requireAdmin, (req, res) => {
   if (req.body?.consentimento !== true) return res.status(400).json({ error: 'Confirme que estes contatos autorizaram receber mensagens (LGPD).' });
-  vOut(res, vendas.importarCsv(req.body.cliente, req.body.csv, { consentimento: true, by: req.user.email }));
+  vOut(res, vendas.importarCsv(req.body.cliente, req.body.csv, { consentimento: true, by: req.user.email, canal: req.body.canal === 'email' ? 'email' : '' }));
 });
 app.post('/api/vendas/leads/:id/mensagem', requireUser, requireAdmin, async (req, res) => vOut(res, await vendas.responderManual(req.params.id, req.body?.texto, req.user.email)));
 app.post('/api/vendas/leads/:id/humano', requireUser, requireAdmin, (req, res) => vOut(res, vendas.definirHumano(req.params.id, req.body?.humano !== false, req.user.email)));
 app.post('/api/vendas/leads/:id/status', requireUser, requireAdmin, (req, res) => vOut(res, vendas.marcarStatus(req.params.id, req.body?.status, req.user.email)));
 app.post('/api/vendas/leads/:id/contatar', requireUser, requireAdmin, async (req, res) => vOut(res, await vendas.contatarAgora(req.params.id)));
+app.post('/api/vendas/leads/:id/email', requireUser, requireAdmin, async (req, res) => vOut(res, await vendas.contatarPorEmail(req.params.id)));
 app.put('/api/vendas/config', requireUser, requireAdmin, (req, res) => vOut(res, vendas.salvarConfig(req.body?.cliente, req.body || {})));
 // CRM: consultar a situação dos leads com a mesma chave do webhook de entrada (x-hook-key).
 app.get('/hooks/leads', (req, res) => {
@@ -142,7 +178,7 @@ app.get('/hooks/leads', (req, res) => {
   const desde = req.query.desde ? String(req.query.desde) : '';
   res.json({ leads: vendas.listarLeads({ cliente: req.query.cliente, status: req.query.status }).filter((l) => !desde || String(l.atualizado_em) > desde).slice(0, 500).map((l) => ({ ...vendas.viewLead(l), qualificacao: l.qualificacao })) });
 });
-app.post('/api/vendas/disparos', requireUser, (req, res) => vOut(res, vendas.proporDisparo({ cliente: req.body?.cliente, nome: req.body?.nome, filtro: req.body?.filtro || {}, template: req.body?.template, by: req.user.email })));
+app.post('/api/vendas/disparos', requireUser, (req, res) => vOut(res, vendas.proporDisparo({ cliente: req.body?.cliente, nome: req.body?.nome, filtro: req.body?.filtro || {}, template: req.body?.template, canal: req.body?.canal === 'email' ? 'email' : 'whatsapp', by: req.user.email })));
 app.post('/api/vendas/disparos/:id/aprovar', requireUser, requireAdmin, (req, res) => vOut(res, vendas.decidirDisparo(req.params.id, true, req.user.email)));
 app.post('/api/vendas/disparos/:id/cancelar', requireUser, requireAdmin, (req, res) => vOut(res, vendas.decidirDisparo(req.params.id, false, req.user.email)));
 
@@ -620,10 +656,14 @@ app.put('/api/settings', requireUser, requireAdmin, (req, res) => {
 });
 
 // Imagens das artes (link público e difícil de adivinhar, usado pelas redes sociais)
-app.get('/media/:id', (req, res) => {
+app.get('/media/:id', async (req, res) => {
   const m = /^[a-f0-9]{32}$/.test(req.params.id) && store.media(req.params.id);
   if (!m) return res.status(404).end();
-  res.set('content-type', m.type).set('cache-control', 'public, max-age=86400').send(Buffer.from(m.data, 'base64'));
+  try {
+    const p = await store.mediaFile(req.params.id);
+    if (!p) return res.status(404).end();
+    res.sendFile(p, { headers: { 'Content-Type': m.type, 'Cache-Control': 'public, max-age=86400' } });
+  } catch (e) { console.error('[media]', e.message); if (!res.headersSent) res.status(500).end(); }
 });
 
 // Vídeos das pautas (link público e difícil de adivinhar). sendFile responde a Range: o player do painel avança e o Instagram baixa em partes.

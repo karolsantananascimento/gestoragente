@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { platformStatus } from './config.js';
+import { config, platformStatus } from './config.js';
 import { store } from './store.js';
 import { redesDe } from './platforms/social.js';
 
@@ -62,10 +62,10 @@ export const AGENTS = [
   },
   {
     id: 'felipe', nome: 'Felipe Macedo', cargo: 'Vendedor / SDR (IA)', emoji: '💼',
-    funcao: 'Recebe leads das campanhas, responde no WhatsApp, aborda listas do CRM (com consentimento e aprovação) e pré-qualifica conversando, passando os bons leads para a equipe.',
+    funcao: 'Recebe leads das campanhas, conversa no WhatsApp, no Direct do Instagram, no Messenger e por e-mail, aborda quem comenta nos posts e anúncios e listas do CRM (com consentimento e aprovação) e pré-qualifica, passando os bons leads para a equipe.',
     entrega: 'Leads qualificados com resumo, score e conversa completa',
     ferramentas: 'felipe_listar_leads, felipe_ver_conversa',
-    integracoes: () => { const p = platformStatus(); return [{ nome: 'WhatsApp Business', ok: !!p.whatsapp }]; },
+    integracoes: () => { const p = platformStatus(); return [{ nome: 'WhatsApp Business', ok: !!p.whatsapp }, { nome: 'Instagram e Messenger', ok: !!(config.social.fbPageToken || config.meta.token) }, { nome: 'E-mail (Resend)', ok: !!(config.resendKey && (config.vendas.emailFrom || config.mailFrom)) }]; },
   },
 ];
 

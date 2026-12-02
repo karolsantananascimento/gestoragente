@@ -8,6 +8,7 @@ import { httpJson } from './http.js';
 import { parseCsv } from './planilha.js';
 import * as wa from './platforms/whatsapp.js';
 import * as dm from './platforms/metaDm.js';
+import * as email from './platforms/email.js';
 
 // Felipe Macedo — SDR (pré-vendas) com IA. Modelo: SDR conversacional BANT/SPIN (como 11x Alice, Artisan Ava, HubSpot Breeze, salesbots do Kommo):
 // recebe lead de campanha → primeiro contato (template aprovado) → conversa curta e uma pergunta por vez → qualifica → entrega ao humano.
@@ -50,7 +51,11 @@ const PADRAO = {
   ativo: false, empresa: '', oferta: '', apresentacao: '', publico: '', criterios: '',
   perguntas: ['Qual é o principal desafio que você quer resolver hoje?', 'Para quando você pretende resolver isso?', 'Você é quem decide ou mais alguém participa da decisão?'],
   horario_inicio: 8, horario_fim: 20, template: '', max_respostas_dia: 30, followup_horas: [4, 20], proximo_passo: 'Um especialista da nossa equipe vai continuar com você por aqui.',
+  // Comentários no Instagram/Facebook: desligado | palavras (só comentários com as palavras-chave) | todos.
+  comentarios: 'desligado', comentarios_palavras: ['quero', 'preço', 'preco', 'valor', 'quanto', 'como funciona', 'info', 'interesse', 'orçamento', 'eu', 'link'], comentarios_mensagem: '',
+  email_followup_dias: [3, 7],
 };
+export const MODOS_COMENTARIO = ['desligado', 'palavras', 'todos'];
 export function getConfig(clienteRef) {
   const c = store.cliente(clienteRef) || store.cliente();
   const salvo = store.vendas().config[c.id] || {};
@@ -92,6 +97,10 @@ export function salvarConfig(clienteRef, patch = {}) {
   for (const k of ['horario_inicio', 'horario_fim']) if (patch[k] !== undefined) n[k] = Math.min(Math.max(parseInt(patch[k], 10) || 0, 0), 24);
   if (patch.max_respostas_dia !== undefined) n.max_respostas_dia = Math.min(Math.max(parseInt(patch.max_respostas_dia, 10) || 30, 1), 200);
   if (Array.isArray(patch.followup_horas)) n.followup_horas = patch.followup_horas.map(Number).filter((x) => x > 0 && x < 24).slice(0, 2);
+  if (patch.comentarios !== undefined) { if (!MODOS_COMENTARIO.includes(patch.comentarios)) return { error: 'Comentários: use desligado, palavras ou todos.' }; n.comentarios = patch.comentarios; }
+  if (patch.comentarios_palavras !== undefined) n.comentarios_palavras = LISTA(patch.comentarios_palavras, 40, 60).map((x) => x.toLowerCase());
+  if (patch.comentarios_mensagem !== undefined) n.comentarios_mensagem = trunc(patch.comentarios_mensagem, 900);
+  if (patch.email_followup_dias !== undefined) n.email_followup_dias = (Array.isArray(patch.email_followup_dias) ? patch.email_followup_dias : String(patch.email_followup_dias).split(/[,;\s]+/)).map(Number).filter((x) => x > 0 && x <= 30).slice(0, 3);
   if (patch.produtos === null) delete n.produtos; // volta para a base padrão
   else if (Array.isArray(patch.produtos)) {
     const ps = patch.produtos.slice(0, 20).map(limparProduto).filter(Boolean);
@@ -112,14 +121,17 @@ export const listarLeads = (f = {}) => store.vendas().leads
   .filter((l) => (!f.cliente || l.cliente_id === store.cliente(f.cliente)?.id) && (!f.status || l.status === f.status) && (!f.origem || l.origem === f.origem))
   .sort((a, b) => String(b.atualizado_em).localeCompare(String(a.atualizado_em)));
 export const getLead = (id) => store.vendas().leads.find((l) => l.id === id);
-const resumo = (l) => ({ id: l.id, canal: l.canal || 'whatsapp', cliente_id: l.cliente_id, produto: l.produto || '', produto_nome: (l.produto && produtosDe(l.cliente_id).find((p) => p.id === l.produto)?.nome) || '', crm_id: l.crm_id || '', nome: l.nome, telefone: l.telefone, email: l.email, origem: l.origem, campanha: l.campanha, status: l.status, status_texto: STATUS[l.status], score: l.score, consentimento: l.consentimento, humano: !!l.humano, qualificacao: l.qualificacao, resumo: l.resumo, criado_em: l.criado_em, atualizado_em: l.atualizado_em, ultima: l.mensagens.at(-1) ? { de: l.mensagens.at(-1).de, texto: trunc(l.mensagens.at(-1).texto, 120), at: l.mensagens.at(-1).at } : null, total_mensagens: l.mensagens.length });
+const resumo = (l) => ({ id: l.id, canal: l.canal || 'whatsapp', cliente_id: l.cliente_id, produto: l.produto || '', produto_nome: (l.produto && produtosDe(l.cliente_id).find((p) => p.id === l.produto)?.nome) || '', crm_id: l.crm_id || '', nome: l.nome, telefone: l.telefone, email: l.email, origem: l.origem, campanha: l.campanha, status: l.status, status_texto: STATUS[l.status], score: l.score, consentimento: l.consentimento, humano: !!l.humano, qualificacao: l.qualificacao, resumo: l.resumo, comentario: l.comentario || null, criado_em: l.criado_em, atualizado_em: l.atualizado_em, ultima: l.mensagens.at(-1) ? { de: l.mensagens.at(-1).de, texto: trunc(l.mensagens.at(-1).texto, 120), at: l.mensagens.at(-1).at } : null, total_mensagens: l.mensagens.length });
 export const viewLead = resumo;
 
 export function addLead(d = {}, by = 'sistema') {
   const cli = store.cliente(d.cliente) || clientePadraoVendas();
-  const canal = ['instagram', 'facebook'].includes(d.canal) ? d.canal : 'whatsapp';
-  const tel = canal === 'whatsapp' ? normalizarTelefone(d.telefone) : trunc(d.contato_id, 60);
-  if (!tel) return { error: canal === 'whatsapp' ? 'Telefone inválido (use DDD + número).' : 'Sem identificador da conta.' };
+  // Sem telefone válido mas com e-mail: o lead é de e-mail.
+  let canal = ['instagram', 'facebook', 'email'].includes(d.canal) ? d.canal : 'whatsapp';
+  if (canal === 'whatsapp' && !d.canal && !normalizarTelefone(d.telefone) && email.normalizarEmail(d.email)) canal = 'email';
+  const tel = canal === 'whatsapp' ? normalizarTelefone(d.telefone) : canal === 'email' ? email.normalizarEmail(d.email || d.contato_id) : trunc(d.contato_id, 60);
+  if (!tel) return { error: canal === 'whatsapp' ? 'Telefone inválido (use DDD + número).' : canal === 'email' ? 'E-mail inválido.' : 'Sem identificador da conta.' };
+  if (canal === 'email') d = { ...d, email: tel };
   const existente = store.vendas().leads.find((l) => l.cliente_id === cli.id && (l.canal || 'whatsapp') === canal && l.telefone === tel);
   const prod = acharProduto(cli.id, d.produto) || acharProduto(cli.id, d.campanha);
   if (existente) {
@@ -142,17 +154,18 @@ export function addLead(d = {}, by = 'sistema') {
 }
 
 // CSV de uma lista do CRM. Colunas aceitas: nome, telefone/celular/whatsapp, email, campanha. Só entra com consentimento declarado.
-export function importarCsv(clienteRef, csv, { consentimento = false, origem = 'crm', by = 'painel' } = {}) {
+// canal "email": todos viram leads de e-mail; sem canal: WhatsApp quando há telefone válido, senão e-mail.
+export function importarCsv(clienteRef, csv, { consentimento = false, origem = 'crm', by = 'painel', canal = '' } = {}) {
   const rows = parseCsv(csv).filter((r) => r.some((c) => String(c).trim()));
   if (rows.length < 2) return { error: 'O CSV precisa ter cabeçalho e ao menos uma linha.' };
   const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
   const cab = rows[0].map(norm);
   const idx = (...nomes) => cab.findIndex((c) => nomes.some((n) => c === n || c.includes(n)));
   const iN = idx('nome', 'name'), iT = idx('telefone', 'celular', 'whatsapp', 'phone', 'fone'), iE = idx('email', 'e-mail'), iC = idx('campanha'), iP = idx('produto', 'interesse', 'servico'), iId = cab.findIndex((c) => ['crm_id', 'id_crm', 'id', 'id do lead', 'lead_id'].includes(c));
-  if (iT < 0) return { error: 'Não achei a coluna de telefone (telefone, celular ou whatsapp).' };
+  if (canal === 'email' ? iE < 0 : iT < 0 && iE < 0) return { error: canal === 'email' ? 'Não achei a coluna de e-mail.' : 'Não achei a coluna de telefone (telefone, celular ou whatsapp) nem de e-mail.' };
   let novos = 0, duplicados = 0, invalidos = 0;
   for (const r of rows.slice(1)) {
-    const res = addLead({ cliente: clienteRef, nome: r[iN], telefone: r[iT], email: iE >= 0 ? r[iE] : '', campanha: iC >= 0 ? r[iC] : '', produto: iP >= 0 ? r[iP] : '', crm_id: iId >= 0 && iId !== iT ? r[iId] : '', origem, consentimento: !!consentimento }, by);
+    const res = addLead({ cliente: clienteRef, canal: canal === 'email' ? 'email' : undefined, nome: r[iN], telefone: iT >= 0 ? r[iT] : '', email: iE >= 0 ? r[iE] : '', campanha: iC >= 0 ? r[iC] : '', produto: iP >= 0 ? r[iP] : '', crm_id: iId >= 0 && iId !== iT ? r[iId] : '', origem, consentimento: !!consentimento }, by);
     if (res.error) invalidos++; else if (res.duplicado) duplicados++; else novos++;
   }
   return { novos, duplicados, invalidos, consentimento: !!consentimento };
@@ -164,23 +177,148 @@ function registrar(l, de, texto, extra = {}) {
   if (l.mensagens.length > 100) l.mensagens.splice(0, l.mensagens.length - 100);
   l.atualizado_em = agora();
 }
-const dentroDaJanela = (l) => !!l.ultima_entrada && Date.now() - new Date(l.ultima_entrada).getTime() < HORAS(24);
+// E-mail não tem janela de 24h; WhatsApp e Direct/Messenger só respondem quem escreveu nas últimas 24h.
+const dentroDaJanela = (l) => (l.canal === 'email') || (!!l.ultima_entrada && Date.now() - new Date(l.ultima_entrada).getTime() < HORAS(24));
+const assuntoResposta = (l) => { const a = l.email_assunto || `Contato da ${getConfig(l.cliente_id).empresa}`; return /^re:/i.test(a) ? a : `Re: ${a}`; };
 
-async function enviarTexto(l, texto, de = 'felipe') {
+async function enviarTexto(l, texto, de = 'felipe', { assunto } = {}) {
   if (l.status === 'optout') return { error: 'Lead pediu para parar.' };
   const canal = l.canal || 'whatsapp';
   if (!dentroDaJanela(l)) return { error: canal === 'whatsapp' ? 'Fora da janela de 24h do WhatsApp: só é possível enviar um template aprovado.' : 'Fora da janela de 24h do Instagram/Messenger: só dá para responder quem escreveu há menos de 24h.' };
-  if (config.dryRun) { registrar(l, de, texto, { simulado: true }); store.saveVendas(); return { ok: true, simulado: true }; }
-  try { const r = canal === 'whatsapp' ? await wa.enviarTexto(l.telefone, texto) : await dm.enviarTexto(l.telefone, texto); registrar(l, de, texto, { wa_id: r?.messages?.[0]?.id || r?.message_id }); store.saveVendas(); return { ok: true }; }
-  catch (e) { registrar(l, 'sistema', `Falha ao enviar: ${trunc(e.message, 200)}`, { erro: true }); store.saveVendas(); return { error: e.message }; }
+  const extra = canal === 'email' ? { assunto: assunto || assuntoResposta(l) } : {};
+  if (config.dryRun) { registrar(l, de, texto, { ...extra, simulado: true }); store.saveVendas(); return { ok: true, simulado: true }; }
+  try {
+    let r;
+    if (canal === 'email') r = await email.enviar({ para: l.telefone, assunto: extra.assunto, texto, empresa: getConfig(l.cliente_id).empresa, leadId: l.id, emResposta: l.email_ultimo_id });
+    else r = canal === 'whatsapp' ? await wa.enviarTexto(l.telefone, texto) : await dm.enviarTexto(l.telefone, texto);
+    registrar(l, de, texto, { ...extra, wa_id: r?.messages?.[0]?.id || r?.message_id || r?.id }); store.saveVendas(); return { ok: true };
+  } catch (e) { registrar(l, 'sistema', `Falha ao enviar: ${trunc(e.message, 200)}`, { erro: true }); store.saveVendas(); return { error: e.message }; }
 }
-function contaTemplatesHoje() {
-  const v = store.vendas(); const hoje = hojeRecife();
-  v.contador ||= { dia: '', n: 0 };
-  if (v.contador.dia !== hoje) v.contador = { dia: hoje, n: 0 };
-  return v.contador;
+// Contadores diários de abordagens ativas, um por tipo (WhatsApp por template, e-mail, resposta a comentário).
+const LIMITES = { template: () => config.vendas.maxDisparosDia, email: () => config.vendas.maxEmailsDia, comentario: () => config.vendas.maxComentariosDia };
+function contaHoje(tipo = 'template') {
+  const v = store.vendas(); const hoje = hojeRecife(); const k = tipo === 'template' ? 'contador' : `contador_${tipo}`;
+  v[k] ||= { dia: '', n: 0 };
+  if (v[k].dia !== hoje) v[k] = { dia: hoje, n: 0 };
+  return v[k];
 }
-export const limiteDisparosRestante = () => Math.max(0, config.vendas.maxDisparosDia - contaTemplatesHoje().n);
+const contaTemplatesHoje = () => contaHoje('template');
+export const limiteDisparosRestante = (tipo = 'template') => Math.max(0, LIMITES[tipo]() - contaHoje(tipo).n);
+
+// Primeiro contato pelo canal do lead.
+export async function enviarPrimeiroContato(l, opts = {}) {
+  const canal = l.canal || 'whatsapp';
+  if (canal === 'email') return enviarEmailInicial(l, opts);
+  if (canal !== 'whatsapp') return l.comentario ? responderComentario(l) : { error: 'No Instagram/Messenger o Felipe só aborda quem comentou num post ou anúncio, ou quem escreveu primeiro.' };
+  return enviarTemplateLead(l, opts);
+}
+
+// ---------- E-mail ativo ----------
+function perguntaInicial(l, cfg) {
+  const prod = l.produto && cfg.produtos.find((p) => p.id === l.produto);
+  return (prod?.perguntas?.length ? prod.perguntas : cfg.perguntas)[0] || 'Qual é o principal desafio que você quer resolver hoje?';
+}
+function emailInicialRoteiro(l, cfg) {
+  const prod = l.produto && cfg.produtos.find((p) => p.id === l.produto);
+  const nome = primeiroNome(l.nome);
+  const assunto = prod ? `${nome ? nome + ', ' : ''}sobre ${prod.nome}` : `${nome ? nome + ', ' : ''}uma pergunta rápida`;
+  const contexto = prod ? `Estou entrando em contato por causa do seu interesse em ${prod.nome}${prod.resumo ? `: ${trunc(prod.resumo, 220)}` : '.'}` : (cfg.oferta ? `Estou entrando em contato porque trabalhamos com ${trunc(cfg.oferta, 220)}` : 'Estou entrando em contato para entender se podemos ajudar você.');
+  const texto = [`Olá${nome ? ', ' + nome : ''}!`, `Aqui é o Felipe, assistente virtual da ${cfg.empresa}. ${cfg.apresentacao || ''}`.trim(), contexto, `Para eu entender se faz sentido para você: ${perguntaInicial(l, cfg)}`, 'É só responder este e-mail.'].join('\n\n');
+  return { assunto, texto };
+}
+async function emailInicialIA(l, cfg) {
+  if (!config.anthropicKey) return null;
+  const { anthropic, iaComProblema, marcarIA } = await import('./agent.js');
+  if (iaComProblema()) return null;
+  const sys = `${prompt()}\n\n---\nCANAL: e-mail. Você vai escrever o PRIMEIRO e-mail para este lead.\nDados do lead: nome="${trunc(l.nome, 60)}", origem=${l.origem}${l.campanha ? `, campanha="${trunc(l.campanha, 80)}"` : ''}${l.produto ? `, produto de interesse=${l.produto}` : ''}.\n\n${contextoMarca(cfg, l)}`;
+  const pedido = `Escreva o primeiro e-mail: apresente-se como Felipe, assistente virtual da empresa; conecte com a dor que o produto resolve; termine com UMA pergunta de qualificação (sugestão: "${perguntaInicial(l, cfg)}"). Até 90 palavras no corpo, sem emoji, sem promessas, sem assinatura nem link de descadastro (são adicionados automaticamente).\nFormato exato: primeira linha "Assunto: ..." (até 60 caracteres), uma linha em branco e o corpo.`;
+  try {
+    const res = await anthropic().messages.create({ model: config.model, max_tokens: 500, system: sys, messages: [{ role: 'user', content: pedido }] });
+    marcarIA(null);
+    const t = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
+    const m = t.match(/^\s*Assunto:\s*(.+)\n+([\s\S]+)$/i);
+    return m ? { assunto: trunc(m[1].trim(), 80), texto: trunc(m[2].replace(/\*\*/g, '').trim(), 2000) } : null;
+  } catch (e) { marcarIA(e); return null; }
+}
+export async function enviarEmailInicial(l, { motivo = 'primeiro_contato' } = {}) {
+  if (l.canal !== 'email') return { error: 'Este lead não é de e-mail.' };
+  if (!config.dryRun && !email.configurado()) return { error: 'E-mail não configurado (RESEND_API_KEY e VENDAS_EMAIL_FROM ou MAIL_FROM).' };
+  if (l.consentimento !== true) return { error: 'Lead sem consentimento registrado.' };
+  if (['optout', 'humano'].includes(l.status)) return { error: `Lead está como "${STATUS[l.status]}".` };
+  const c = contaHoje('email');
+  if (c.n >= config.vendas.maxEmailsDia) return { error: `Limite diário de ${config.vendas.maxEmailsDia} e-mails atingido.` };
+  const cfg = getConfig(l.cliente_id);
+  const msg = (await emailInicialIA(l, cfg)) || emailInicialRoteiro(l, cfg);
+  l.email_assunto = msg.assunto;
+  const r = await enviarTexto(l, msg.texto, 'felipe', { assunto: msg.assunto });
+  if (r.error) { l.falhas = (l.falhas || 0) + 1; store.saveVendas(); return r; }
+  c.n++;
+  l.mensagens.at(-1).motivo = motivo;
+  if (!l.etapa) l.etapa = 1; // o roteiro sem IA continua da 2ª pergunta
+  if (l.status === 'novo') l.status = 'contatado';
+  l.contatado_em = agora(); l.followups = 0;
+  store.saveVendas();
+  return { ok: true };
+}
+export function sairEmail(leadId, token) {
+  const l = getLead(leadId);
+  if (!l || !email.tokenSairValido(leadId, token)) return { error: 'Link inválido.' };
+  if (l.status !== 'optout') { l.status = 'optout'; l.humano = false; registrar(l, 'sistema', 'Descadastrou-se pelo link do e-mail.'); store.saveVendas(); store.log({ type: 'lead_optout', lead: l.id, canal: 'email' }); notificarCrm(l, 'optout').catch(() => {}); }
+  return { ok: true, empresa: getConfig(l.cliente_id).empresa };
+}
+
+// ---------- Comentários no Instagram/Facebook (resposta privada oficial da Meta) ----------
+const COMENTARIO_VALIDADE = HORAS(24 * 7) - HORAS(6); // a Meta aceita até 7 dias; margem de 6h
+function comentarioInteressa(cfg, texto) {
+  if (cfg.comentarios === 'todos') return true;
+  if (cfg.comentarios !== 'palavras') return false;
+  const t = ` ${sem(texto).replace(/[^a-z0-9]+/g, ' ')} `;
+  return (cfg.comentarios_palavras || []).some((k) => { const p = sem(k).replace(/[^a-z0-9]+/g, ' ').trim(); return p && t.includes(` ${p} `); });
+}
+export async function receberComentario({ canal, comment_id, autor_id, nome, texto, post_id, at } = {}) {
+  if (!comment_id || !autor_id || !['instagram', 'facebook'].includes(canal)) return { ignorado: true };
+  const v = store.vendas(); v.vistos ||= [];
+  const chave = 'c:' + comment_id; if (v.vistos.includes(chave)) return { duplicado: true };
+  const cli = clientePadraoVendas(); const cfg = getConfig(cli.id);
+  if (!cfg.ativo || cfg.comentarios === 'desligado') return { ignorado: 'comentários desligados' };
+  if (!comentarioInteressa(cfg, texto)) return { ignorado: 'sem palavra-chave' };
+  v.vistos.push(chave); if (v.vistos.length > 500) v.vistos.splice(0, v.vistos.length - 500);
+  const existente = v.leads.find((l) => l.cliente_id === cli.id && l.canal === canal && (l.telefone === autor_id || l.comentario_autor === autor_id));
+  if (existente && existente.status !== 'novo') { store.saveVendas(); return { ignorado: 'já em contato', lead: existente }; }
+  const r = existente ? { lead: existente } : addLead({ cliente: cli.id, canal, contato_id: autor_id, nome, origem: 'comentario', produto: texto, consentimento: true }, canal);
+  if (r.error) return r;
+  const l = r.lead;
+  l.comentario = { id: trunc(comment_id, 120), texto: trunc(texto, 500), post_id: trunc(post_id, 120), at: at || agora() }; l.comentario_autor = autor_id;
+  if (!l.produto) { const p = acharProduto(cli.id, texto); if (p) l.produto = p.id; }
+  registrar(l, 'lead', `(comentário público) ${texto || ''}`.trim(), { comentario: true });
+  store.saveVendas();
+  if (dentroDoHorario(cfg)) await responderComentario(l);
+  return { lead: l };
+}
+function mensagemComentario(l, cfg) {
+  const nome = primeiroNome(l.nome); const pergunta = perguntaInicial(l, cfg);
+  if (cfg.comentarios_mensagem) return cfg.comentarios_mensagem.replace(/\{nome\}/g, nome).replace(/\{empresa\}/g, cfg.empresa).replace(/\{pergunta\}/g, pergunta).replace(/\{comentario\}/g, trunc(l.comentario?.texto, 120)).replace(/\s+([,!.?])/g, '$1').trim();
+  return `Oi${nome ? ', ' + nome : ''}! Aqui é o Felipe, assistente virtual da ${cfg.empresa}. Vi seu comentário e vim te responder por aqui. ${pergunta}`;
+}
+export async function responderComentario(l) {
+  if (!l.comentario?.id || l.comentario.respondido) return { error: 'Sem comentário pendente para responder.' };
+  if (['optout', 'humano'].includes(l.status)) return { error: `Lead está como "${STATUS[l.status]}".` };
+  if (Date.now() - new Date(l.comentario.at).getTime() > COMENTARIO_VALIDADE) { l.status = 'sem_resposta'; l.comentario.respondido = 'expirado'; registrar(l, 'sistema', 'Comentário com mais de 7 dias: a Meta não permite mais a resposta privada.'); store.saveVendas(); return { error: 'Comentário expirado (mais de 7 dias).' }; }
+  const c = contaHoje('comentario'); if (c.n >= config.vendas.maxComentariosDia) return { error: `Limite diário de ${config.vendas.maxComentariosDia} respostas a comentários atingido.` };
+  const cfg = getConfig(l.cliente_id); const texto = mensagemComentario(l, cfg);
+  try {
+    let r = {};
+    if (!config.dryRun) r = await dm.enviarRespostaPrivada(l.comentario.id, texto);
+    // A Meta devolve o id da pessoa na conversa (PSID/IGSID): é por ele que a resposta dela chega.
+    if (r?.recipient_id && r.recipient_id !== l.telefone) l.telefone = trunc(r.recipient_id, 60);
+    c.n++; l.comentario.respondido = agora();
+    registrar(l, 'felipe', texto, { motivo: 'comentario', wa_id: r?.message_id, simulado: config.dryRun || undefined });
+    if (l.status === 'novo') l.status = 'contatado';
+    if (!l.etapa) l.etapa = 1;
+    l.contatado_em = agora(); store.saveVendas();
+    return { ok: true };
+  } catch (e) { l.falhas = (l.falhas || 0) + 1; registrar(l, 'sistema', `Falha na resposta privada: ${trunc(e.message, 200)}`, { erro: true }); if (l.falhas >= 3) l.comentario.respondido = 'falhou'; store.saveVendas(); return { error: e.message }; }
+}
 
 // Primeiro contato (ou disparo): template aprovado pela Meta, que é o único formato permitido fora da janela de 24h.
 export async function enviarTemplateLead(l, { template, motivo = 'primeiro_contato' } = {}) {
@@ -208,17 +346,18 @@ export async function enviarTemplateLead(l, { template, motivo = 'primeiro_conta
 const emFila = new Map();
 const serializar = (id, fn) => { const p = (emFila.get(id) || Promise.resolve()).catch(() => {}).then(fn); emFila.set(id, p); p.finally(() => { if (emFila.get(id) === p) emFila.delete(id); }).catch(() => {}); return p; };
 
-export function receberMensagem({ canal = 'whatsapp', id, de, nome, texto, tipo = 'text', at } = {}) {
-  const tel = canal === 'whatsapp' ? normalizarTelefone(de) : trunc(de, 60);
+export function receberMensagem({ canal = 'whatsapp', id, de, nome, texto, tipo = 'text', at, assunto, message_id } = {}) {
+  const tel = canal === 'whatsapp' ? normalizarTelefone(de) : canal === 'email' ? email.normalizarEmail(de) : trunc(de, 60);
   if (!tel) return Promise.resolve({ ignorado: true });
   const v = store.vendas(); v.vistos ||= [];
   if (id) { if (v.vistos.includes(id)) return Promise.resolve({ duplicada: true }); v.vistos.push(id); if (v.vistos.length > 500) v.vistos.splice(0, v.vistos.length - 500); }
   let l = v.leads.filter((x) => x.telefone === tel && (x.canal || 'whatsapp') === canal).sort((a, b) => String(b.contatado_em || b.criado_em).localeCompare(String(a.contatado_em || a.criado_em)))[0];
   if (!l) {
-    const r = addLead({ canal, telefone: tel, contato_id: tel, nome, origem: canal, consentimento: true }, canal); // quem escreve primeiro está iniciando a conversa
+    const r = addLead({ canal, telefone: tel, contato_id: tel, email: canal === 'email' ? tel : '', nome, origem: canal, consentimento: true }, canal); // quem escreve primeiro está iniciando a conversa
     l = r.lead;
   }
   if (!l.nome && nome) l.nome = trunc(nome, 120);
+  if (canal === 'email') { if (message_id) l.email_ultimo_id = trunc(message_id, 300); if (!l.email_assunto && assunto) l.email_assunto = trunc(assunto, 200); }
   return serializar(l.id, () => processarEntrada(l, { id, texto: texto || '', tipo, at }));
 }
 
@@ -334,9 +473,11 @@ async function responderComIA(l, cfg) {
   const hist = l.mensagens.filter((m) => ['lead', 'felipe', 'humano'].includes(m.de) && !m.erro).slice(-24).map((m) => ({ role: m.de === 'lead' ? 'user' : 'assistant', content: trunc(m.texto, 1200) }));
   const msgs = []; // alterna papéis e começa com 'user'
   for (const m of hist) { const u = msgs.at(-1); if (u && u.role === m.role) u.content += '\n' + m.content; else msgs.push({ ...m }); }
-  while (msgs.length && msgs[0].role !== 'user') msgs.shift();
-  if (!msgs.length) return null;
-  const sys = `${prompt()}\n\n---\nHoje é ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Recife', dateStyle: 'full' })}.\nDados do lead: nome="${trunc(l.nome, 60)}", origem=${l.origem}${l.campanha ? `, campanha="${trunc(l.campanha, 80)}"` : ''}. ${l.produto ? `, produto de interesse=${l.produto}` : ''}. Já sabemos: ${JSON.stringify(l.qualificacao)}.\n\n${contextoMarca(cfg, l)}`;
+  // A conversa começou pelo Felipe (template, e-mail ou resposta a comentário): mantém o que ele disse como contexto.
+  if (msgs.length && msgs[0].role !== 'user') msgs.unshift({ role: 'user', content: '(Início do histórico: o Felipe fez o primeiro contato abaixo.)' });
+  if (!msgs.some((m) => m.role === 'user' && !m.content.startsWith('(Início do histórico'))) return null;
+  const CANAL = { whatsapp: 'WhatsApp', instagram: 'Direct do Instagram', facebook: 'Messenger (Facebook)', email: 'e-mail (pode usar 2 a 5 frases em parágrafos curtos, sem emoji; não escreva saudação de despedida, assinatura nem link de descadastro: são adicionados automaticamente)' };
+  const sys = `${prompt()}\n\n---\nCanal desta conversa: ${CANAL[l.canal || 'whatsapp'] || 'WhatsApp'}.${l.comentario ? ` O lead chegou por um comentário público: "${trunc(l.comentario.texto, 200)}".` : ''}\nHoje é ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Recife', dateStyle: 'full' })}.\nDados do lead: nome="${trunc(l.nome, 60)}", origem=${l.origem}${l.campanha ? `, campanha="${trunc(l.campanha, 80)}"` : ''}. ${l.produto ? `, produto de interesse=${l.produto}` : ''}. Já sabemos: ${JSON.stringify(l.qualificacao)}.\n\n${contextoMarca(cfg, l)}`;
   const tools = ferramentas(cfg);
   let texto = '';
   try {
@@ -363,7 +504,7 @@ async function responderComIA(l, cfg) {
     }
     marcarIA(null);
   } catch (e) { marcarIA(e); throw e; }
-  texto = trunc(texto.replace(/\*\*/g, '*'), 900);
+  texto = trunc(texto.replace(/\*\*/g, l.canal === 'email' ? '' : '*'), l.canal === 'email' ? 1800 : 900);
   if (!texto) return null;
   return { texto };
 }
@@ -389,21 +530,34 @@ export function marcarStatus(id, status, by) {
 }
 export async function contatarAgora(id) {
   const l = getLead(id); if (!l) return { error: 'Lead não encontrado.' };
-  return enviarTemplateLead(l);
+  return enviarPrimeiroContato(l);
+}
+// Lead de WhatsApp (ou de Instagram/Facebook) com e-mail: cria o lead de e-mail da mesma pessoa e envia o primeiro e-mail.
+export async function contatarPorEmail(id) {
+  const l = getLead(id); if (!l) return { error: 'Lead não encontrado.' };
+  if (l.canal === 'email') return enviarEmailInicial(l);
+  if (!email.normalizarEmail(l.email)) return { error: 'Este lead não tem e-mail.' };
+  if (l.status === 'optout') return { error: 'Lead pediu para parar.' };
+  const r = addLead({ cliente: l.cliente_id, canal: 'email', email: l.email, nome: l.nome, campanha: l.campanha, produto: l.produto, crm_id: l.crm_id, origem: l.origem, consentimento: l.consentimento === true }, 'painel');
+  if (r.error) return r;
+  if (!r.lead.produto && l.produto) r.lead.produto = l.produto;
+  const e = await enviarEmailInicial(r.lead);
+  return e.error ? e : { lead: r.lead };
 }
 
 // ---------- Disparos para listas do CRM (com aprovação) ----------
-function elegiveis(cliente_id, filtro = {}) {
-  return store.vendas().leads.filter((l) => l.cliente_id === cliente_id && l.consentimento === true && !['optout', 'humano', 'qualificado', 'desqualificado'].includes(l.status)
+function elegiveis(cliente_id, filtro = {}, canal = 'whatsapp') {
+  return store.vendas().leads.filter((l) => l.cliente_id === cliente_id && (l.canal || 'whatsapp') === canal && l.consentimento === true && !['optout', 'humano', 'qualificado', 'desqualificado'].includes(l.status)
     && (!filtro.status || l.status === filtro.status) && (!filtro.origem || l.origem === filtro.origem) && (!filtro.campanha || l.campanha === filtro.campanha));
 }
-export function proporDisparo({ cliente, nome, filtro = {}, template, by }) {
+export function proporDisparo({ cliente, nome, filtro = {}, template, canal = 'whatsapp', by }) {
   const cli = store.cliente(cliente); if (!cli) return { error: 'Cliente não encontrado.' };
-  const tpl = template || getConfig(cli.id).template || config.whatsapp.template;
-  if (!tpl) return { error: 'Informe o template aprovado pela Meta (ou configure WHATSAPP_TEMPLATE).' };
-  const ids = elegiveis(cli.id, filtro).filter((l) => l.status === 'novo' || filtro.status).map((l) => l.id);
-  if (!ids.length) return { error: 'Nenhum lead elegível (precisa ter consentimento e não ter pedido para parar).' };
-  const d = { id: uid(), cliente_id: cli.id, nome: trunc(nome || `Disparo ${new Date().toLocaleDateString('pt-BR')}`, 80), filtro, template: trunc(tpl, 80), ids, enviados: 0, falhas: 0, estado: 'pendente', por: by, criado_em: agora() };
+  if (!['whatsapp', 'email'].includes(canal)) return { error: 'Disparo só por WhatsApp ou e-mail.' };
+  const tpl = canal === 'email' ? '' : template || getConfig(cli.id).template || config.whatsapp.template;
+  if (canal === 'whatsapp' && !tpl) return { error: 'Informe o template aprovado pela Meta (ou configure WHATSAPP_TEMPLATE).' };
+  const ids = elegiveis(cli.id, filtro, canal).filter((l) => l.status === 'novo' || filtro.status).map((l) => l.id);
+  if (!ids.length) return { error: `Nenhum lead ${canal === 'email' ? 'de e-mail ' : 'de WhatsApp '}elegível (precisa ter consentimento e não ter pedido para parar).` };
+  const d = { id: uid(), cliente_id: cli.id, canal, nome: trunc(nome || `Disparo ${new Date().toLocaleDateString('pt-BR')}`, 80), filtro, template: canal === 'email' ? 'e-mail' : trunc(tpl, 80), ids, enviados: 0, falhas: 0, estado: 'pendente', por: by, criado_em: agora() };
   store.vendas().disparos.unshift(d); store.saveVendas();
   store.log({ type: 'disparo_proposto', cliente: cli.nome, total: ids.length, by });
   return { disparo: d };
@@ -417,7 +571,7 @@ export function decidirDisparo(id, aprovar, by) {
 
 // ---------- Ciclo automático (a cada minuto) ----------
 export async function tick() {
-  if (!config.dryRun && !wa.configurado() && !dm.configurado()) return { parado: 'canais não configurados' };
+  if (!config.dryRun && !wa.configurado() && !dm.configurado() && !email.configurado()) return { parado: 'canais não configurados' };
   const v = store.vendas(); let feitos = 0;
   // 1) disparos aprovados
   for (const d of v.disparos.filter((x) => ['aprovado', 'enviando'].includes(x.estado))) {
@@ -427,7 +581,7 @@ export async function tick() {
     for (const lid of d.ids.slice(0, 40)) {
       const l = getLead(lid); d.ids = d.ids.filter((x) => x !== lid);
       if (!l || l.consentimento !== true || ['optout', 'humano'].includes(l.status)) continue;
-      const r = await enviarTemplateLead(l, { template: d.template, motivo: 'disparo' });
+      const r = d.canal === 'email' ? await enviarEmailInicial(l, { motivo: 'disparo' }) : await enviarTemplateLead(l, { template: d.template, motivo: 'disparo' });
       if (r.ok) d.enviados++; else { d.falhas++; if (/Limite diário/.test(r.error || '')) { d.ids.unshift(lid); d.pausado = 'limite diário'; break; } }
       feitos++; await new Promise((r2) => setTimeout(r2, config.dryRun ? 0 : 1200));
     }
@@ -435,20 +589,42 @@ export async function tick() {
     store.saveVendas();
   }
   // 2) primeiro contato de leads de campanha (cliente ativo, horário comercial)
-  for (const l of v.leads.filter((x) => x.status === 'novo' && x.consentimento === true && (x.falhas || 0) < 3 && (x.canal || 'whatsapp') === 'whatsapp' && x.origem !== 'whatsapp' && x.origem !== 'crm')) {
+  //    WhatsApp por template, e-mail e resposta privada a comentários que chegaram fora do horário.
+  const TIPO = { whatsapp: 'template', email: 'email', instagram: 'comentario', facebook: 'comentario' };
+  for (const l of v.leads.filter((x) => x.status === 'novo' && x.consentimento === true && (x.falhas || 0) < 3 && !['whatsapp', 'crm', 'email'].includes(x.origem)
+    && ((x.canal || 'whatsapp') === 'whatsapp' || x.canal === 'email' || (x.comentario && !x.comentario.respondido)))) {
     const cfg = getConfig(l.cliente_id);
     if (!cfg.ativo || !dentroDoHorario(cfg)) continue;
-    if (limiteDisparosRestante() <= 0 || feitos >= 15) break;
-    await enviarTemplateLead(l); feitos++;
+    if (feitos >= 15) break;
+    if (limiteDisparosRestante(TIPO[l.canal || 'whatsapp']) <= 0) continue;
+    await enviarPrimeiroContato(l); feitos++;
   }
   // 3) follow-up (só dentro da janela de 24h, no máximo 2 toques) e encerramento
-  for (const l of v.leads.filter((x) => ['em_conversa'].includes(x.status) && !x.humano && x.ultima_entrada)) {
+  for (const l of v.leads.filter((x) => ['em_conversa'].includes(x.status) && !x.humano && x.ultima_entrada && x.canal !== 'email')) {
     const cfg = getConfig(l.cliente_id); if (!cfg.ativo) continue;
     const ult = l.mensagens.at(-1); if (!ult || ult.de !== 'felipe') continue;
     const horas = cfg.followup_horas[l.followups]; if (!horas) { if (l.followups >= cfg.followup_horas.length && Date.now() - new Date(ult.at).getTime() > HORAS(24)) { l.status = 'sem_resposta'; store.saveVendas(); notificarCrm(l, 'sem_resposta').catch(() => {}); } continue; }
     if (Date.now() - new Date(ult.at).getTime() < HORAS(horas) || !dentroDaJanela(l) || !dentroDoHorario(cfg)) continue;
     l.followups++;
     await enviarTexto(l, `${primeiroNome(l.nome) ? primeiroNome(l.nome) + ', ' : ''}ficou alguma dúvida? Se preferir, posso continuar mais tarde. 🙂`); feitos++;
+  }
+  // 4) e-mail: follow-up em dias (padrão: 3 e 7 dias sem resposta) e encerramento
+  for (const l of v.leads.filter((x) => x.canal === 'email' && ['contatado', 'em_conversa'].includes(x.status) && !x.humano)) {
+    const cfg = getConfig(l.cliente_id); if (!cfg.ativo) continue;
+    const ult = l.mensagens.filter((m) => !m.erro && m.de !== 'sistema').at(-1); if (!ult || ult.de !== 'felipe') continue;
+    const dias = cfg.email_followup_dias[l.followups || 0]; const passou = Date.now() - new Date(ult.at).getTime();
+    if (!dias) { if (passou > HORAS(24 * 4)) { l.status = 'sem_resposta'; registrar(l, 'sistema', 'Sem resposta aos e-mails.'); store.saveVendas(); notificarCrm(l, 'sem_resposta').catch(() => {}); } continue; }
+    if (passou < HORAS(24 * dias) || !dentroDoHorario(cfg)) continue;
+    if (feitos >= 30) break;
+    const nome = primeiroNome(l.nome);
+    const texto = l.status === 'contatado'
+      ? `${nome ? nome + ', ' : ''}só retomando meu e-mail anterior. ${perguntaInicial(l, cfg)}
+
+Se não for o momento, sem problema: é só me avisar que não envio mais.`
+      : `${nome ? nome + ', ' : ''}ficou alguma dúvida sobre o que conversamos? Posso continuar por aqui quando for melhor para você.`;
+    l.followups = (l.followups || 0) + 1;
+    const r = await enviarTexto(l, texto); if (r.ok) l.mensagens.at(-1).motivo = 'followup';
+    store.saveVendas(); feitos++;
   }
   return { feitos };
 }
@@ -485,9 +661,9 @@ export function painel(clienteRef) {
   const base = config.publicUrl || '';
   return {
     cliente: { id: cli.id, nome: cli.nome },
-    conexao: { whatsapp: wa.configurado(), meta_dm: dm.configurado() && !!config.whatsapp.appSecret, template: !!(getConfig(cli.id).template || config.whatsapp.template), assinatura: !!config.whatsapp.appSecret, verify: !!config.whatsapp.verifyToken, hook_key: !!config.vendas.hookKey, ia: !!config.anthropicKey, modo: config.dryRun ? 'simulação' : 'real' },
-    urls: { whatsapp: `${base}/hooks/whatsapp`, meta_dm: `${base}/hooks/meta-dm`, meta_leads: `${base}/hooks/meta-leads`, leads: `${base}/hooks/lead` },
-    kpis: { total: leads.length, novos: cont('novo'), em_conversa: cont('em_conversa') + cont('contatado'), qualificados: cont('qualificado'), humano: cont('humano'), desqualificados: cont('desqualificado'), optout: cont('optout'), templates_hoje: contaTemplatesHoje().n, limite_dia: config.vendas.maxDisparosDia },
+    conexao: { whatsapp: wa.configurado(), meta_dm: dm.configurado() && !!config.whatsapp.appSecret, email: email.configurado(), email_respostas: !!(config.vendas.resendWebhookSecret || config.vendas.hookKey), comentarios: getConfig(cli.id).comentarios, template: !!(getConfig(cli.id).template || config.whatsapp.template), assinatura: !!config.whatsapp.appSecret, verify: !!config.whatsapp.verifyToken, hook_key: !!config.vendas.hookKey, ia: !!config.anthropicKey, modo: config.dryRun ? 'simulação' : 'real' },
+    urls: { whatsapp: `${base}/hooks/whatsapp`, meta_dm: `${base}/hooks/meta-dm`, meta_leads: `${base}/hooks/meta-leads`, leads: `${base}/hooks/lead`, email: `${base}/hooks/email` },
+    kpis: { total: leads.length, novos: cont('novo'), em_conversa: cont('em_conversa') + cont('contatado'), qualificados: cont('qualificado'), humano: cont('humano'), desqualificados: cont('desqualificado'), optout: cont('optout'), templates_hoje: contaTemplatesHoje().n, limite_dia: config.vendas.maxDisparosDia, emails_hoje: contaHoje('email').n, limite_emails: config.vendas.maxEmailsDia, comentarios_hoje: contaHoje('comentario').n, limite_comentarios: config.vendas.maxComentariosDia },
     config: getConfig(cli.id),
     disparos: store.vendas().disparos.filter((d) => d.cliente_id === cli.id).slice(0, 10).map((d) => ({ ...d, ids: undefined, restantes: d.ids.length })),
   };

@@ -21,7 +21,7 @@ async function cacheArt(url, origin) {
   try { const sharp = (await import('sharp')).default; buf = await sharp(buf).flatten({ background: '#ffffff' }).jpeg({ quality: 92, mozjpeg: true }).toBuffer(); outType = 'image/jpeg'; } catch { /* sem conversão: segue com o original */ }
   if (buf.length > MAX_IMG) throw new Error('imagem maior que 4 MB depois de otimizar');
   const id = crypto.randomBytes(16).toString('hex');
-  store.setMedia(id, { type: outType, data: buf.toString('base64'), at: new Date().toISOString() });
+  await store.setMedia(id, { type: outType, buf, at: new Date().toISOString() });
   return { url: `${origin}/media/${id}` };
 }
 
@@ -681,7 +681,7 @@ export async function guardarImagem(dataUrl, { temp = false } = {}) {
   catch { return { error: 'Não consegui ler a imagem.' }; }
   if (buf.length > MAX_IMG) return { error: 'A imagem passa de 4 MB depois de otimizar. Reduza o tamanho.' };
   const id = crypto.randomBytes(16).toString('hex');
-  store.setMedia(id, { type: 'image/jpeg', data: buf.toString('base64'), at: new Date().toISOString(), ...(temp ? { temp: true } : {}) });
+  await store.setMedia(id, { type: 'image/jpeg', buf, at: new Date().toISOString(), ...(temp ? { temp: true } : {}) });
   return { url: `${origin}/media/${id}` };
 }
 
@@ -705,7 +705,7 @@ export async function uploadSlides(id, files, observacoes, by) {
     catch { return { error: `Não consegui ler a imagem ${i + 1}.` }; }
     if (buf.length > MAX_IMG) return { error: `A imagem ${i + 1} passa de 4 MB depois de otimizar. Reduza o tamanho.` };
     const mid = crypto.randomBytes(16).toString('hex');
-    store.setMedia(mid, { type: 'image/jpeg', data: buf.toString('base64'), at: new Date().toISOString() });
+    await store.setMedia(mid, { type: 'image/jpeg', buf, at: new Date().toISOString() });
     urls.push(`${origin}/media/${mid}`);
   }
   return submitArt(id, { arte_url: urls[0], arte_urls: urls, observacoes }, by);

@@ -147,7 +147,7 @@ Atenção: o Reddit exige aprovação de acesso à API para apps novos e cada su
 ## Subir campanhas pelo painel (Meta)
 Na aba Tráfego, "Nova campanha" cria campanha, conjunto, criativo e anúncio, tudo pausado, com uma única aprovação. Requisitos: token do Meta com `ads_management`, a página do Facebook do cliente cadastrada na aba Marca (ou META_PAGE_ID para a Disco) e, para Leads/Vendas no site, o pixel (campo no formulário ou variável opcional `META_PIXEL_ID`). O destino WhatsApp exige um número do WhatsApp Business conectado à página.
 
-## Felipe Macedo (vendedor / SDR com IA no WhatsApp)
+## Felipe Macedo (vendedor / SDR com IA no WhatsApp, Instagram, Facebook e e-mail)
 
 Aba **💼 Vendas**. Felipe recebe leads (Lead Ads da Meta, formulários/CRM por webhook, lista importada em CSV), faz o primeiro contato por **template aprovado**, responde no WhatsApp, pré-qualifica (necessidade, prazo, decisor) e passa os qualificados para a equipe com resumo e score. Modelo: SDR conversacional BANT/SPIN (como 11x Alice, Artisan Ava, HubSpot Breeze). Sem crédito/chave da Anthropic ele usa um roteiro de perguntas configurável.
 
@@ -170,12 +170,27 @@ Aba **💼 Vendas**. Felipe recebe leads (Lead Ads da Meta, formulários/CRM por
 - Consulta: `GET /hooks/leads?key=…&cliente=…&status=…&desde=2026-12-01T00:00:00Z` devolve situação, produto, score, resumo e qualificação.
 - Saída: com `VENDAS_CRM_WEBHOOK` (URL do CRM), o sistema faz `POST` a cada mudança de situação (`qualificado`, `desqualificado`, `humano`, `optout`, `sem_resposta`) com `{evento, lead: {crm_id, produto, score, resumo, qualificacao, ...}}` e o cabeçalho `x-hook-key` = `VENDAS_HOOK_KEY`.
 
-**Regras embutidas:** só fala com quem tem consentimento (lead de formulário ou quem escreveu primeiro; listas do CRM exigem marcar a confirmação LGPD); "PARAR" encerra e bloqueia; avisa que é assistente virtual; não inventa preço; contato ativo só das 8h às 20h (Recife, sem domingo; configurável); fora das 24h do WhatsApp só template; no máximo 2 follow-ups; disparo em massa só depois de aprovação de um administrador e dentro do limite diário; quando um humano assume, Felipe só registra.
+**Regras embutidas:** só fala com quem tem consentimento (lead de formulário, quem escreveu ou comentou primeiro; listas do CRM exigem marcar a confirmação LGPD); "PARAR" (ou o link de descadastro do e-mail) encerra e bloqueia; avisa que é assistente virtual; não inventa preço; contato ativo só das 8h às 20h (Recife, sem domingo; configurável); fora das 24h do WhatsApp só template; no máximo 2 follow-ups; disparo em massa só depois de aprovação de um administrador e dentro do limite diário; quando um humano assume, Felipe só registra.
 
 ### Instagram Direct e Messenger (Facebook) no Felipe
 - Webhook: `https://SEU-APP/hooks/meta-dm` (mesmo `WHATSAPP_VERIFY_TOKEN` e `WHATSAPP_APP_SECRET`). No app da Meta, produto **Messenger/Instagram**, assine os campos `messages` da Página (objeto *page*) e da conta do Instagram (objeto *instagram*).
 - Usa `META_PAGE_ACCESS_TOKEN` (token da Página, com `pages_messaging` e `instagram_manage_messages`; em produção a Meta exige App Review dessas permissões).
-- Regras da Meta: o Felipe só responde quem escreveu primeiro e em até 24h. Não existe DM ativo a frio. Quem comenta/clica num anúncio "Enviar mensagem" entra aqui.
+- Regras da Meta: o Felipe só responde quem escreveu primeiro e em até 24h. Não existe DM ativo a frio (abordar perfis aleatórios por automação viola os termos e derruba a conta). Quem clica num anúncio "Enviar mensagem" entra aqui.
+
+### Abordagem de quem comenta (Instagram e Facebook)
+O jeito oficial de o Felipe puxar conversa no Direct/Messenger: quando alguém comenta num post ou anúncio, ele manda **uma resposta privada** para essa pessoa (a Meta permite uma por comentário, em até 7 dias). Se ela responder, a conversa segue normalmente com a janela de 24h.
+- Ligar: Vendas → Configurar Felipe → **Comentários no Instagram e Facebook**: *Só comentários com as palavras-chave* (recomendado; ex.: "quero", "preço", "eu") ou *Todos*. Mensagem opcional com {nome}, {empresa}, {comentario} e {pergunta}. O Felipe precisa estar **ativo**.
+- Webhook: o mesmo `/hooks/meta-dm`. Assine também o campo `feed` da Página (objeto *page*) e `comments` da conta do Instagram (objeto *instagram*). O botão **Vincular Instagram/Facebook** já faz isso (page: `messages,feed,leadgen`; instagram: `messages,comments`). Como o app só tem uma URL por objeto, os Lead Ads da Página também passam a chegar por aqui e são tratados normalmente.
+- Permissões extras do token da Página: `pages_read_engagement`, `pages_manage_metadata` (comentários do Facebook) e `instagram_manage_comments` (comentários do Instagram), além de `pages_messaging`/`instagram_manage_messages`. Em produção, todas passam por App Review.
+- Fora do horário comercial o comentário fica guardado e o Felipe responde no próximo horário válido (se ainda estiver dentro dos 7 dias). Quem já está em conversa não recebe nova abordagem. Limite diário: `VENDAS_MAX_COMENTARIOS_DIA` (padrão 100).
+
+### E-mail no Felipe
+O Felipe escreve o primeiro e-mail pelo produto do lead (com IA; sem IA, por um modelo pronto), responde quem responder na mesma conversa e faz follow-up se não houver resposta (padrão: 3 e 7 dias; depois marca "Sem resposta"). Todo e-mail sai com link de descadastro e cabeçalho `List-Unsubscribe` (descadastro com um clique no Gmail).
+- **Envio (Resend):** `RESEND_API_KEY` (o mesmo dos convites) e `VENDAS_EMAIL_FROM`, ex.: `Felipe · Disco <felipe@seudominio.com.br>`, de um **domínio verificado no Resend** (SPF e DKIM; configure também DMARC). Sem `VENDAS_EMAIL_FROM`, usa `MAIL_FROM`. Opcional: `VENDAS_MAX_EMAILS_DIA` (padrão 50; aumente aos poucos para aquecer o domínio) e `VENDAS_EMAIL_REPLY_TO`.
+- **Respostas:** ative o recebimento de e-mails no Resend (Inbound) para o domínio e crie um webhook `email.received` apontando para `https://SEU-APP/hooks/email`; copie o *signing secret* (`whsec_...`) para `RESEND_WEBHOOK_SECRET`. Se o recebimento for por outro serviço (Postmark, Cloudflare Email Workers etc.), faça `POST https://SEU-APP/hooks/email?key=VENDAS_HOOK_KEY` com `{from, subject, text}`. Use `VENDAS_EMAIL_REPLY_TO` se as respostas devem ir para um endereço diferente do remetente.
+- **Descadastro:** `PUBLIC_URL` precisa estar definido (https) para o link funcionar. Responder "PARAR" também descadastra.
+- **Quem recebe:** leads com e-mail e sem telefone válido viram leads de e-mail (webhook `/hooks/lead`, Lead Ads, CSV). No CSV, escolha *Só e-mail* para importar todos como e-mail. Leads de campanha recebem o primeiro e-mail sozinhos (Felipe ativo, horário comercial); listas do CRM só por **Propor disparo → Canal: E-mail**, com aprovação de administrador. Num lead de WhatsApp que tem e-mail, o botão **Enviar e-mail** abre a conversa por e-mail.
+- **LGPD:** só envia para quem tem consentimento registrado (formulário, ou confirmação marcada na importação). Para listas compradas ou "frias", não use: além do risco legal, derruba a reputação do domínio.
 - **LinkedIn:** a LinkedIn não oferece API aberta de mensagens (só para parceiros aprovados), e automatizar DM por fora viola os termos e leva a banimento. Leads de formulário do LinkedIn entram por `POST /hooks/lead` (via Zapier/CRM, `origem: "linkedin"`) e são abordados por WhatsApp.
 
 Botão **🔗 Vincular Instagram/Facebook** (aba Vendas): assina a Página do `META_PAGE_ACCESS_TOKEN` para entregar as DMs ao app e mostra a Página e o @ do Instagram encontrados. Se `META_APP_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` e `PUBLIC_URL` (https) estiverem no Render, ele também cadastra o webhook `/hooks/meta-dm` no app (objetos page e instagram).
