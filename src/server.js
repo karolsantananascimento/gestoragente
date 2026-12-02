@@ -1,4 +1,5 @@
 import path from 'node:path';
+import fs from 'node:fs';
 import * as vendas from './vendas.js';
 import { atividadeDe } from './atividade.js';
 import { catalogo } from './formatos.js';
@@ -710,6 +711,15 @@ if (!store.settings().cliente_ju_almeida_cordeiro_20261202) { // ajuste único p
   const nome = 'Ju Almeida Cordeiro';
   if (!getCliente(nome)) { const c = store.addCliente({ id: slug(nome), nome, meta_semanal: 3, padrao: false, contas: {}, marca: { nome }, criado_em: new Date().toISOString() }); store.log({ type: 'cliente_criado', id: c.id, by: 'sistema' }); console.log(`[clientes] criado: ${nome}`); }
   store.setSettings({ cliente_ju_almeida_cordeiro_20261202: true });
+}
+if (!store.settings().kit_ju_almeida_cordeiro_20261202) { // ajuste único pedido em 02/12/2026: aplica o kit da Ju (moodboard + Canva) por cima do que estiver no painel
+  const c = getCliente('ju-almeida-cordeiro');
+  if (c) {
+    const kit = JSON.parse(fs.readFileSync(path.join(here, 'kits', 'ju-almeida-cordeiro.json'), 'utf8'));
+    c.marca = { ...(c.marca || {}), ...kit, nome: c.nome };
+    store.saveClientes(); store.log({ type: 'brand_updated', id: c.id, by: 'sistema' }); console.log(`[clientes] kit de marca aplicado: ${c.nome}`);
+  }
+  store.setSettings({ kit_ju_almeida_cordeiro_20261202: true });
 }
 if (!store.settings().clientes_arquivados_20261201) { // ajuste único pedido em 01/12/2026: arquiva Operizy, Senhorita Moça e ContraFluxo Pratas
   const feitos = [];
