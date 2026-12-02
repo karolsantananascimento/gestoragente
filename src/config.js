@@ -1,3 +1,19 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+// Render "Secret Files": um arquivo com nome de variável (ex.: WHATSAPP_TOKEN) em /etc/secrets vale como variável
+// de ambiente, se ela não estiver definida. Variável de ambiente sempre tem prioridade.
+export function carregarSecretFiles(dir = process.env.SECRETS_DIR || '/etc/secrets') {
+  const usados = [];
+  let nomes = []; try { nomes = fs.readdirSync(dir); } catch { return usados; }
+  for (const nome of nomes) {
+    if (!/^[A-Z][A-Z0-9_]{1,80}$/.test(nome) || (process.env[nome] ?? '') !== '') continue;
+    try { const v = fs.readFileSync(path.join(dir, nome), 'utf8').trim(); if (v && v.length < 20000) { process.env[nome] = v; usados.push(nome); } } catch {}
+  }
+  return usados;
+}
+export const secretFilesUsados = carregarSecretFiles();
+
 const num = (v, d) => (v !== undefined && v !== '' && !Number.isNaN(Number(v)) ? Number(v) : d);
 
 export const config = {

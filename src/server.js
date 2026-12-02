@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { config, platformStatus, socialStatus } from './config.js';
+import { config, platformStatus, socialStatus, secretFilesUsados } from './config.js';
 import { store } from './store.js';
 import { buildMcpServer } from './mcp.js';
 import { diagnostico } from './platforms/social.js';
@@ -708,6 +708,7 @@ for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => store.flush().fin
 
 app.listen(config.port, () => {
   console.log(`traffic-agent na porta ${config.port} · modo ${config.dryRun ? 'SIMULAÇÃO (dry-run)' : 'REAL'} · admin ${config.adminEmail}`);
+if (secretFilesUsados.length) console.log(`[config] variáveis lidas de Secret Files: ${secretFilesUsados.join(', ')}`);
   if (!config.appPassword) console.warn('APP_PASSWORD ausente: o administrador não conseguirá entrar até que seja definida.');
   if (!config.mcpToken) console.warn('MCP_TOKEN ausente: o endpoint /mcp ficará bloqueado.');
 });
