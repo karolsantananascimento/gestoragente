@@ -40,6 +40,15 @@ calls.length = 0;
 await adapters.instagram.publicar(item({ formato: 'reels', arte_url: 'https://img.exemplo.com/v.mp4' }));
 ok(calls.some((c) => c.body.media_type === 'REELS' && c.body.video_url), 'reels com vídeo: media_type REELS');
 
+calls.length = 0;
+await adapters.instagram.publicar(item({ formato: 'reels', video_url: 'https://img.exemplo.com/video/x.mp4', arte_url: 'https://img.exemplo.com/capa.jpg' }));
+ok(calls.some((c) => c.body.media_type === 'REELS' && c.body.video_url.endsWith('x.mp4') && c.body.cover_url === 'https://img.exemplo.com/capa.jpg'), 'reels com vídeo do editor + capa: envia cover_url');
+calls.length = 0;
+await adapters.instagram.publicar(item({ formato: 'reels', video_url: 'https://img.exemplo.com/video/x.mp4', arte_url: '' }));
+ok(calls.some((c) => c.body.media_type === 'REELS') && !calls.some((c) => 'cover_url' in c.body), 'reels sem capa: não envia cover_url');
+let capaMsg = ''; try { await adapters.instagram.publicar(item({ formato: 'reels', video_url: 'https://img.exemplo.com/video/x.mp4', arte_url: 'https://img.exemplo.com/quebrado.jpg' })); } catch (e) { capaMsg = e.message; }
+ok(/precisa ser público/.test(capaMsg), 'capa do reels com link quebrado: erro claro antes de chamar o Meta');
+
 let msg = ''; try { await adapters.instagram.publicar(item({ arte_url: 'https://img.exemplo.com/quebrado.jpg' })); } catch (e) { msg = e.message; }
 ok(/precisa ser público/.test(msg), 'link da arte quebrado: erro claro antes de chamar o Meta');
 

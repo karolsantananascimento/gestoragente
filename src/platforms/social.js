@@ -72,7 +72,8 @@ export function redesDe(clienteId) {
 // ---------- mídia e erros ----------
 const VIDEO = /\.(mp4|mov)(\?|$)/i;
 const midia = (item) => {
-  if (item.video_url) return { urls: [item.video_url], video: true, carrossel: false }; // vídeo entregue pelo editor: publica o vídeo (a capa fica só no painel)
+  // Vídeo entregue pelo editor: publica o vídeo; a capa registrada (imagem https) vira a capa do Reels no Instagram.
+  if (item.video_url) { const capa = item.arte_url && item.arte_url !== item.video_url && /^https:\/\//i.test(item.arte_url) && !VIDEO.test(item.arte_url) ? item.arte_url : ''; return { urls: [item.video_url], video: true, carrossel: false, capa }; }
   const urls = (item.arte_urls?.length ? item.arte_urls : [item.arte_url]).filter(Boolean);
   return { urls, video: urls.length === 1 && VIDEO.test(urls[0]), carrossel: urls.length > 1 };
 };
@@ -154,7 +155,7 @@ export const adapters = {
         const c = contasDe(item.cliente_id); const ig = c.igUserId;
         const token = (await pageTokenValido(c)) || c.metaToken;
         const m = midia(item); const f = String(item.formato || '').toLowerCase();
-        for (const u of m.urls) await arteAcessivel(u);
+        for (const u of [...m.urls, ...(m.capa ? [m.capa] : [])]) await arteAcessivel(u);
         const cria = (form) => httpJson(`${G()}/${ig}/media`, { method: 'POST', form: { ...form, access_token: token } });
         let nota = ''; let container;
         if (m.carrossel) {
@@ -162,7 +163,7 @@ export const adapters = {
           for (const u of m.urls) { const x = await cria({ image_url: u, is_carousel_item: 'true' }); await esperarContainer(x.id, token); filhos.push(x.id); }
           container = await cria({ media_type: 'CAROUSEL', children: filhos.join(','), caption: item.legenda });
         } else if (m.video) {
-          container = await cria({ media_type: f === 'story' ? 'STORIES' : 'REELS', video_url: m.urls[0], ...(f === 'story' ? {} : { caption: item.legenda }) });
+          container = await cria({ media_type: f === 'story' ? 'STORIES' : 'REELS', video_url: m.urls[0], ...(f === 'story' ? {} : { caption: item.legenda, ...(m.capa ? { cover_url: m.capa } : {}) }) });
         } else if (f === 'story') {
           container = await cria({ media_type: 'STORIES', image_url: m.urls[0] }); nota = 'Story publicado sem legenda (o Instagram não aceita legenda em stories).';
         } else {
