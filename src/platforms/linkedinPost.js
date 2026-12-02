@@ -125,7 +125,7 @@ async function statusComo(clienteId) {
 // Páginas (organizações) que o usuário conectado administra. Precisa do escopo de páginas; sem ele devolve vazio.
 export async function paginas() {
   const r = await call('/rest/organizationAcls?q=roleAssignee&role=ADMINISTRATOR&state=APPROVED&count=50');
-  if (r.status >= 300) return { lista: [], erro: r.status === 403 || r.status === 401 ? 'Sem permissão de páginas: conecte com "Conectar para página" (o app precisa do produto de páginas aprovado pelo LinkedIn).' : `LinkedIn HTTP ${r.status}` };
+  if (r.status >= 300) return { lista: [], erro: [400, 401, 403].includes(r.status) ?'Sem permissão de páginas: conecte com "Conectar para página" (o app precisa do produto de páginas aprovado pelo LinkedIn).' : `LinkedIn HTTP ${r.status}` };
   const lista = [];
   for (const e of r.j.elements || []) {
     const urn = e.organization || ''; const id = urn.split(':').pop();
