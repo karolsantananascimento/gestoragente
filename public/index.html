@@ -660,7 +660,7 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
 <!-- ============ COMERCIAL ============ -->
 <section class="view hidden" id="v-vendas">
   <div class="page-head">
-    <div><h1 class="ptitle">Comercial</h1><p class="psub">O Felipe recebe os leads das campanhas, conversa no WhatsApp e pré-qualifica. Quem fecha é a sua equipe.</p></div>
+    <div><h1 class="ptitle">Comercial</h1><p class="psub">O Felipe recebe os leads das campanhas, aborda por WhatsApp, e-mail e comentários no Instagram/Facebook e pré-qualifica. Quem fecha é a sua equipe.</p></div>
     <div class="actions">
       <details class="menu"><summary class="icon" aria-label="Mais ações" title="Mais ações"><i data-i="more"></i></summary>
         <div class="menu-pop"><button type="button" id="vDmBtn"><i data-i="link"></i> Vincular Instagram e Facebook (DM)</button></div>
@@ -949,18 +949,20 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
   <div class="row" style="justify-content:space-between;margin:0"><h2 id="vmNome" style="margin:0"></h2><button class="icon-btn" id="vmClose" type="button" aria-label="Fechar"><i data-i="x"></i></button></div>
   <div class="note" id="vmInfo"></div><div id="vmChat" style="max-height:340px;overflow:auto;display:flex;flex-direction:column;gap:6px;margin:8px 0"></div>
   <div class="row"><input id="vmTxt" placeholder="Responder como humano (o Felipe pausa)" style="flex:1" aria-label="Resposta"><button id="vmSend" type="button">Enviar</button></div>
-  <div class="row"><button class="ghost" id="vmHum" type="button"></button><button class="ghost" id="vmCont" type="button">Enviar primeiro contato</button><button class="ghost" id="vmQual" type="button">Marcar qualificado</button><button class="danger" id="vmOpt" type="button">Não contatar mais</button></div>
+  <div class="row"><button class="ghost" id="vmHum" type="button"></button><button class="ghost" id="vmCont" type="button">Enviar primeiro contato</button><button class="ghost" id="vmEmail" type="button">Enviar e-mail</button><button class="ghost" id="vmQual" type="button">Marcar qualificado</button><button class="danger" id="vmOpt" type="button">Não contatar mais</button></div>
   <div class="note" id="vmErr"></div></div></div>
 <div class="overlay dim hidden" id="vImpModal" role="dialog" aria-modal="true"><form class="box wide modal form" id="vImpForm" style="max-width:600px">
-  <h2>Importar contatos do CRM</h2><div class="note">CSV com cabeçalho: nome, telefone (ou celular/whatsapp), email, campanha.</div>
+  <h2>Importar contatos do CRM</h2><div class="note">CSV com cabeçalho: nome, telefone (ou celular/whatsapp), email, campanha. Linhas sem telefone válido e com e-mail entram como leads de e-mail.</div>
+  <label>Canal<select name="canal"><option value="">WhatsApp (e-mail quando não houver telefone)</option><option value="email">Só e-mail</option></select></label>
   <label>Arquivo CSV<input type="file" id="vFile" accept=".csv,text/csv"></label><label>ou cole o CSV<textarea name="csv" rows="6"></textarea></label>
-  <label style="flex-direction:row;gap:8px;align-items:flex-start"><input type="checkbox" name="cons"> Confirmo que estes contatos autorizaram receber mensagens da empresa por WhatsApp (LGPD).</label>
+  <label style="flex-direction:row;gap:8px;align-items:flex-start"><input type="checkbox" name="cons"> Confirmo que estes contatos autorizaram receber mensagens da empresa por WhatsApp ou e-mail (LGPD).</label>
   <div class="row"><button type="submit">Importar</button><button type="button" class="ghost" id="vImpClose">Cancelar</button></div><div class="note" id="vImpMsg"></div></form></div>
 <div class="overlay dim hidden" id="vDispModal" role="dialog" aria-modal="true"><form class="box wide modal form" id="vDispForm" style="max-width:560px">
-  <h2>Propor disparo para a lista</h2><div class="note">Só leads com consentimento e que não pediram para parar. Envia o template aprovado pela Meta, em horário comercial e dentro do limite diário. Um administrador precisa aprovar.</div>
+  <h2>Propor disparo para a lista</h2><div class="note">Só leads com consentimento e que não pediram para parar. No WhatsApp envia o template aprovado pela Meta; no e-mail, o Felipe escreve o primeiro e-mail (com link de descadastro). Em horário comercial e dentro do limite diário. Um administrador precisa aprovar.</div>
+  <label>Canal<select name="canal"><option value="whatsapp">WhatsApp</option><option value="email">E-mail</option></select></label>
   <label>Nome<input name="nome" placeholder="Ex.: Reativação novembro"></label>
   <label>Origem dos leads<select name="origem"><option value="">Todas</option><option value="crm">Lista do CRM</option><option value="meta_lead_ads">Campanhas (Lead Ads)</option><option value="manual">Manual</option></select></label>
-  <label>Template aprovado (opcional se já configurado)<input name="template" placeholder="nome_do_template"></label>
+  <label>Template aprovado do WhatsApp (opcional se já configurado)<input name="template" placeholder="nome_do_template"></label>
   <div class="row"><button type="submit">Propor</button><button type="button" class="ghost" id="vDispClose">Cancelar</button></div><div class="note" id="vDispMsg"></div></form></div>
 <div class="overlay dim hidden" id="vCfgModal" role="dialog" aria-modal="true"><form class="box wide modal form" id="vCfgForm" style="max-width:640px">
   <h2>Configurar Felipe</h2>
@@ -972,6 +974,14 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
   <details class="disc"><summary>Produtos (base de conhecimento) <span class="note" id="vProdOrig"></span></summary><div class="in">
   <div class="note">O Felipe usa estas fichas para abordar, tirar dúvidas e pré-qualificar. Ele só afirma o que está aqui. Campos de cada produto: nome, resumo, para_quem, dores, beneficios, diferenciais, preco, faq [{p, r}], objecoes [{o, r}], qualifica, desqualifica, perguntas, proximo_passo, palavras_chave (para reconhecer o produto pela campanha ou pela coluna "produto" do CRM). Apague tudo e salve para voltar à base padrão.</div>
   <textarea name="produtos" rows="12" spellcheck="false" style="font-family:var(--mono,monospace);font-size:12px"></textarea></div></details>
+  <details class="disc"><summary>Comentários no Instagram e Facebook</summary><div class="in">
+  <div class="note">Quando alguém comenta num post ou anúncio, o Felipe manda uma mensagem privada no Direct/Messenger (regra oficial da Meta: uma mensagem por comentário, até 7 dias). Se a pessoa responder, a conversa segue normalmente.</div>
+  <label>Abordar quem comenta<select name="comentarios"><option value="desligado">Desligado</option><option value="palavras">Só comentários com as palavras-chave</option><option value="todos">Todos os comentários</option></select></label>
+  <label>Palavras-chave (uma por linha)<textarea name="comentarios_palavras" rows="3"></textarea></label>
+  <label>Mensagem (opcional; use {nome}, {empresa}, {comentario} e {pergunta})<textarea name="comentarios_mensagem" rows="2" placeholder="Em branco: o Felipe se apresenta e faz a 1ª pergunta"></textarea></label></div></details>
+  <details class="disc"><summary>E-mail</summary><div class="in">
+  <div class="note">O Felipe escreve o primeiro e-mail pelo produto do lead, responde quem responder e faz follow-up se não houver resposta. Todo e-mail sai com link de descadastro.</div>
+  <label>Follow-up após quantos dias sem resposta (separe por vírgula)<input name="email_followup_dias" placeholder="3, 7"></label></div></details>
   <details class="disc"><summary>Limites e template</summary><div class="in grid2">
   <label>Template aprovado<input name="template"></label><label>Máx. respostas por lead/dia<input name="max_respostas_dia" type="number" min="1"></label>
   <label>Horário de contato: início (h)<input name="horario_inicio" type="number" min="0" max="24"></label><label>fim (h)<input name="horario_fim" type="number" min="0" max="24"></label></div></details>
@@ -2302,16 +2312,17 @@ async function loadVendas() {
   const cli = CUR; const p = await api('/api/vendas?' + qc()); if (cli !== CUR) return; V_CFG = p.config;
   const c = p.conexao, conn = $('#vConn'); conn.innerHTML = '';
   const chip = (t, ok) => { const x = mkEl('span', null, 'tag ' + (ok ? 'ok' : 'warn')); x.append(icEl(ok ? 'check' : 'alert', 'sm'), t); return x; };
-  const lin = mkEl('div', null, 'chips'); lin.append(chip('WhatsApp', c.whatsapp), chip('Instagram e Messenger', c.meta_dm), chip('Template aprovado', c.template), chip('IA', c.ia), mkEl('span', p.config.ativo ? 'Felipe ativo' : 'Felipe desativado', 'tag ' + (p.config.ativo ? 'pri' : '')));
+  const lin = mkEl('div', null, 'chips'); lin.append(chip('WhatsApp', c.whatsapp), chip('Instagram e Messenger', c.meta_dm), chip('E-mail', c.email), chip('Template aprovado', c.template), chip('IA', c.ia), mkEl('span', { desligado: 'Comentários: desligado', palavras: 'Comentários: por palavra-chave', todos: 'Comentários: todos' }[c.comentarios] || '', 'tag'), mkEl('span', p.config.ativo ? 'Felipe ativo' : 'Felipe desativado', 'tag ' + (p.config.ativo ? 'pri' : '')));
   conn.append(lin);
   if (!p.config.ativo) conn.append(mkEl('div', 'O Felipe responde quem escreve, mas só aborda leads de campanha depois de ativado em "Configurar Felipe".', 'note'));
   if (!c.whatsapp) conn.append(mkEl('div', 'Falta conectar o WhatsApp no servidor (passo a passo no SETUP.md).', 'note'));
+  if (!c.email) conn.append(mkEl('div', 'Para o Felipe enviar e-mails, configure RESEND_API_KEY e VENDAS_EMAIL_FROM (domínio verificado no Resend). Passo a passo no SETUP.md.', 'note'));
   const det = mkEl('details', null, 'disc'); det.style.marginTop = '8px'; det.append(mkEl('summary', 'Detalhes técnicos (webhooks)'));
   const inn = mkEl('div', null, 'in meta'); inn.style.whiteSpace = 'pre-line';
-  inn.textContent = `Modo: ${c.modo} · Assinatura do webhook: ${c.assinatura ? 'ok' : 'pendente'}\nWhatsApp: ${p.urls.whatsapp}\nInstagram e Messenger (DM): ${p.urls.meta_dm}\nLead Ads: ${p.urls.meta_leads}\nFormulário ou CRM: ${p.urls.leads}?key=SUA_CHAVE`;
+  inn.textContent = `Modo: ${c.modo} · Assinatura do webhook: ${c.assinatura ? 'ok' : 'pendente'}\nWhatsApp: ${p.urls.whatsapp}\nInstagram e Messenger (DM): ${p.urls.meta_dm}\nLead Ads: ${p.urls.meta_leads}\nFormulário ou CRM: ${p.urls.leads}?key=SUA_CHAVE\nRespostas de e-mail: ${p.urls.email} (${c.email_respostas ? 'pronto' : 'falta RESEND_WEBHOOK_SECRET ou VENDAS_HOOK_KEY'})`;
   det.append(inn); conn.append(det);
   const k = p.kpis, kp = $('#vKpis'); kp.innerHTML = '';
-  for (const [t, v] of [['Leads', k.total], ['Novos', k.novos], ['Em conversa', k.em_conversa], ['Qualificados', k.qualificados], ['Com humano', k.humano], ['Mensagens hoje', k.templates_hoje + '/' + k.limite_dia]]) { const d = mkEl('div', '', 'kpi'); d.append(mkEl('small', t), mkEl('b', String(v))); kp.append(d); }
+  for (const [t, v] of [['Leads', k.total], ['Novos', k.novos], ['Em conversa', k.em_conversa], ['Qualificados', k.qualificados], ['Com humano', k.humano], ['WhatsApp hoje', k.templates_hoje + '/' + k.limite_dia], ['E-mails hoje', k.emails_hoje + '/' + k.limite_emails], ['Comentários hoje', k.comentarios_hoje + '/' + k.limite_comentarios]]) { const d = mkEl('div', '', 'kpi'); d.append(mkEl('small', t), mkEl('b', String(v))); kp.append(d); }
   $('#bdgVendas').textContent = (k.qualificados + k.humano) || '';
   const dp = $('#vDisp'); dp.innerHTML = ''; show(dp, p.disparos.length > 0);
   if (p.disparos.length) dp.append(mkEl('div', 'Disparos', 'lbl2'));
@@ -2330,7 +2341,7 @@ async function loadVendas() {
   const h = mkEl('tr'); for (const t of ['Lead', 'Contato', 'Origem', 'Status', 'Score', 'Última mensagem', '']) h.append(mkEl('th', t)); tb.append(h);
   for (const l of leads) {
     const r = mkEl('tr'); r.style.cursor = 'pointer'; r.tabIndex = 0;
-    r.append(mkEl('td', l.nome || '(sem nome)'), mkEl('td', (l.canal && l.canal !== 'whatsapp' ? (l.canal === 'instagram' ? 'Instagram' : 'Facebook') : l.telefone)), mkEl('td', l.origem + (l.campanha ? ' · ' + l.campanha : '')), mkEl('td', V_ST[l.status] || l.status), mkEl('td', l.score ? String(l.score) : '–'), mkEl('td', l.ultima ? `${l.ultima.de}: ${l.ultima.texto}`.slice(0, 80) : ''), mkEl('td', l.ultima ? quando(l.ultima.at) : ''));
+    r.append(mkEl('td', l.nome || '(sem nome)'), mkEl('td', (l.canal && l.canal !== 'whatsapp' ? ({ instagram: 'Instagram', facebook: 'Facebook', email: l.telefone }[l.canal] || l.canal) : l.telefone)), mkEl('td', l.origem + (l.campanha ? ' · ' + l.campanha : '')), mkEl('td', V_ST[l.status] || l.status), mkEl('td', l.score ? String(l.score) : '–'), mkEl('td', l.ultima ? `${l.ultima.de}: ${l.ultima.texto}`.slice(0, 80) : ''), mkEl('td', l.ultima ? quando(l.ultima.at) : ''));
     r.onclick = () => abrirLead(l.id); r.onkeydown = (e) => { if (e.key === 'Enter') abrirLead(l.id); }; tb.append(r);
   }
   show($('#vTab').parentElement, leads.length > 0);
@@ -2339,12 +2350,15 @@ async function loadVendas() {
 async function abrirLead(id) {
   const { lead } = await api('/api/vendas/leads/' + id); V_LEAD = lead; const admin = me?.role === 'admin';
   $('#vmNome').textContent = (lead.nome || lead.telefone) + ' · ' + (V_ST[lead.status] || lead.status);
-  $('#vmInfo').textContent = [lead.telefone, lead.email, lead.score ? 'score ' + lead.score : '', lead.resumo, lead.motivo_humano ? 'Motivo da transferência: ' + lead.motivo_humano : ''].filter(Boolean).join(' · ');
+  $('#vmInfo').textContent = [lead.telefone, lead.email !== lead.telefone ? lead.email : '', lead.score ? 'score ' + lead.score : '', lead.resumo, lead.motivo_humano ? 'Motivo da transferência: ' + lead.motivo_humano : ''].filter(Boolean).join(' · ');
   const ch = $('#vmChat'); ch.innerHTML = '';
   for (const m of lead.mensagens) { const d = mkEl('div', m.texto, 'msg ' + (m.de === 'lead' ? 'ai' : 'me')); d.style.maxWidth = '85%'; d.title = m.de + ' · ' + quando(m.at); const w = mkEl('div', m.de + ' · ' + quando(m.at) + (m.simulado ? ' · simulado' : '')); w.style.cssText = 'font-size:11px;opacity:.75;margin-bottom:2px'; d.prepend(w); ch.append(d); }
   ch.scrollTop = ch.scrollHeight;
   $('#vmHum').textContent = lead.humano ? 'Devolver ao Felipe' : 'Assumir conversa';
-  for (const b of ['#vmSend', '#vmHum', '#vmCont', '#vmQual', '#vmOpt']) $(b).disabled = !admin;
+  for (const b of ['#vmSend', '#vmHum', '#vmCont', '#vmQual', '#vmOpt', '#vmEmail']) $(b).disabled = !admin;
+  show($('#vmEmail'), !!lead.email && lead.canal !== 'email');
+  $('#vmCont').textContent = lead.canal === 'email' ? 'Enviar primeiro e-mail' : (lead.canal === 'instagram' || lead.canal === 'facebook') ? 'Responder comentário' : 'Enviar primeiro contato';
+  show($('#vmCont'), lead.canal === 'whatsapp' || (lead.canal === 'email' && lead.status === 'novo') || !!(lead.comentario && !lead.comentario.respondido));
   $('#vmErr').textContent = admin ? '' : 'Só administradores respondem e alteram leads.';
   show($('#vModal'), true);
 }
@@ -2353,6 +2367,7 @@ $('#vmClose').onclick = () => show($('#vModal'), false);
 $('#vmSend').onclick = async () => { const t = $('#vmTxt').value.trim(); if (!t) return; await vAcao('/mensagem', { texto: t }); $('#vmTxt').value = ''; };
 $('#vmHum').onclick = () => vAcao('/humano', { humano: !V_LEAD.humano });
 $('#vmCont').onclick = () => vAcao('/contatar');
+$('#vmEmail').onclick = () => vAcao('/email');
 $('#vmQual').onclick = () => vAcao('/status', { status: 'qualificado' });
 $('#vmOpt').onclick = () => vAcao('/status', { status: 'optout' });
 $('#vDmBtn').onclick = async () => {
@@ -2368,27 +2383,28 @@ $('#vImpClose').onclick = () => show($('#vImpModal'), false);
 $('#vFile').onchange = async (e) => { const f = e.target.files[0]; if (f) $('#vImpForm').csv.value = await f.text(); };
 $('#vImpForm').onsubmit = async (e) => {
   e.preventDefault(); const f = e.target;
-  try { const r = await api('/api/vendas/import', { method: 'POST', body: JSON.stringify({ cliente: CUR, csv: f.csv.value, consentimento: f.cons.checked }) }); $('#vImpMsg').textContent = `${r.novos} novo(s), ${r.duplicados} já existiam, ${r.invalidos} inválido(s).`; loadVendas().catch(() => {}); }
+  try { const r = await api('/api/vendas/import', { method: 'POST', body: JSON.stringify({ cliente: CUR, csv: f.csv.value, consentimento: f.cons.checked, canal: f.canal.value }) }); $('#vImpMsg').textContent = `${r.novos} novo(s), ${r.duplicados} já existiam, ${r.invalidos} inválido(s).`; loadVendas().catch(() => {}); }
   catch (err) { $('#vImpMsg').textContent = err.message; }
 };
 $('#vDispBtn').onclick = () => { $('#vDispMsg').textContent = ''; show($('#vDispModal'), true); };
 $('#vDispClose').onclick = () => show($('#vDispModal'), false);
 $('#vDispForm').onsubmit = async (e) => {
   e.preventDefault(); const f = e.target;
-  try { const r = await api('/api/vendas/disparos', { method: 'POST', body: JSON.stringify({ cliente: CUR, nome: f.nome.value, template: f.template.value, filtro: f.origem.value ? { origem: f.origem.value } : {} }) }); $('#vDispMsg').textContent = `Proposto para ${r.disparo.ids.length} lead(s). Aguardando aprovação de um administrador.`; loadVendas().catch(() => {}); }
+  try { const r = await api('/api/vendas/disparos', { method: 'POST', body: JSON.stringify({ cliente: CUR, canal: f.canal.value, nome: f.nome.value, template: f.template.value, filtro: f.origem.value ? { origem: f.origem.value } : {} }) }); $('#vDispMsg').textContent = `Proposto para ${r.disparo.ids.length} lead(s). Aguardando aprovação de um administrador.`; loadVendas().catch(() => {}); }
   catch (err) { $('#vDispMsg').textContent = err.message; }
 };
 $('#vCfgBtn').onclick = () => {
   const f = $('#vCfgForm'), c = V_CFG || {}; f.ativo.checked = !!c.ativo;
   for (const k of ['empresa', 'oferta', 'apresentacao', 'criterios', 'proximo_passo', 'template', 'max_respostas_dia', 'horario_inicio', 'horario_fim']) f[k].value = c[k] ?? '';
   f.perguntas.value = (c.perguntas || []).join('\n'); $('#vCfgMsg').textContent = '';
+  f.comentarios.value = c.comentarios || 'desligado'; f.comentarios_palavras.value = (c.comentarios_palavras || []).join('\n'); f.comentarios_mensagem.value = c.comentarios_mensagem || ''; f.email_followup_dias.value = (c.email_followup_dias || []).join(', ');
   f.produtos.value = (c.produtos || []).length ? JSON.stringify(c.produtos, null, 2) : ''; f.produtos.dataset.orig = f.produtos.value;
   $('#vProdOrig').textContent = `· ${(c.produtos || []).length} produto(s)${c.produtos_origem === 'base' ? ' · base padrão' : ' · editado no painel'}`;
   show($('#vCfgModal'), true);
 };
 $('#vCfgClose').onclick = () => show($('#vCfgModal'), false);
 $('#vCfgForm').onsubmit = async (e) => {
-  e.preventDefault(); const f = e.target; const b = { cliente: CUR, ativo: f.ativo.checked, perguntas: f.perguntas.value.split('\n') };
+  e.preventDefault(); const f = e.target; const b = { cliente: CUR, ativo: f.ativo.checked, perguntas: f.perguntas.value.split('\n'), comentarios: f.comentarios.value, comentarios_palavras: f.comentarios_palavras.value.split('\n'), comentarios_mensagem: f.comentarios_mensagem.value, email_followup_dias: f.email_followup_dias.value };
   for (const k of ['empresa', 'oferta', 'apresentacao', 'criterios', 'proximo_passo', 'template', 'max_respostas_dia', 'horario_inicio', 'horario_fim']) b[k] = f[k].value;
   const pv = f.produtos.value.trim();
   if (pv !== (f.produtos.dataset.orig || '').trim()) { // só envia se mudou: sem mudança, continua seguindo a base padrão

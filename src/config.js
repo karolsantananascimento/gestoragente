@@ -70,6 +70,12 @@ export const config = {
     crmWebhook: process.env.VENDAS_CRM_WEBHOOK || '', // o CRM recebe aqui as mudanças de situação dos leads
     maxDisparosDia: Number(process.env.VENDAS_MAX_DISPAROS_DIA || 50),
     clientePadrao: process.env.VENDAS_CLIENTE_PADRAO || '',
+    // E-mail do Felipe (Resend). Remetente num domínio verificado; respostas chegam pelo webhook /hooks/email.
+    emailFrom: process.env.VENDAS_EMAIL_FROM || '',
+    emailReplyTo: process.env.VENDAS_EMAIL_REPLY_TO || '',
+    maxEmailsDia: Number(process.env.VENDAS_MAX_EMAILS_DIA || 50),
+    maxComentariosDia: Number(process.env.VENDAS_MAX_COMENTARIOS_DIA || 100), // respostas privadas a comentários (Instagram/Facebook)
+    resendWebhookSecret: process.env.RESEND_WEBHOOK_SECRET || '',
   },
   reddit: { clientId: process.env.REDDIT_CLIENT_ID || '', clientSecret: process.env.REDDIT_CLIENT_SECRET || '', userAgent: process.env.REDDIT_USER_AGENT || 'web:gestoragente:1.0 (by /u/' + (process.env.REDDIT_USERNAME || 'gestoragente') + ')' },
   caps: {

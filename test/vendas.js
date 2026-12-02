@@ -6,11 +6,13 @@ process.env.DRY_RUN = 'false';
 process.env.WHATSAPP_TOKEN = 'wt'; process.env.WHATSAPP_PHONE_ID = 'PH1'; process.env.WHATSAPP_APP_SECRET = 'segredo-teste'; process.env.WHATSAPP_VERIFY_TOKEN = 'vt'; process.env.WHATSAPP_TEMPLATE = 'boas_vindas';
 process.env.META_PAGE_ACCESS_TOKEN = 'pt';
 process.env.VENDAS_MAX_DISPAROS_DIA = '3';
+process.env.RESEND_API_KEY = 're_teste'; process.env.VENDAS_EMAIL_FROM = 'Felipe <felipe@disco.test>'; process.env.PUBLIC_URL = 'https://app.test'; process.env.RESEND_WEBHOOK_SECRET = 'whsec_' + Buffer.from('segredo-svix').toString('base64');
 fs.rmSync('./data/vendas-test', { recursive: true, force: true });
 let fails = 0; const ok = (c, m) => { console.log(c ? 'ok   ' : 'FALHA', m); if (!c) fails++; };
-const enviados = []; let passoIA = 0; let iaModo = 'off'; const crm = []; const iaReqs = [];
+const enviados = []; const emails = []; let passoIA = 0; let iaModo = 'off'; const crm = []; const iaReqs = [];
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url); const j = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
+  if (u === 'https://api.resend.com/emails') { emails.push(JSON.parse(opts.body)); return j({ id: 'em' + emails.length }); }
   if (u.startsWith('https://crm.test')) { crm.push({ body: JSON.parse(opts.body), key: opts.headers?.['x-hook-key'] }); return j({ ok: true }); }
   if (u.includes('api.anthropic.com') && iaModo === 'produto') {
     const body = JSON.parse(opts.body); iaReqs.push(body);
@@ -18,7 +20,7 @@ globalThis.fetch = async (url, opts = {}) => {
     if (iaReqs.length % 2 === 1) return j({ ...base, stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'tp' + iaReqs.length, name: 'atualizar_lead', input: { produto: 'disco-tech', necessidade: 'sistema interno', status: 'em_conversa' } }] });
     return j({ ...base, stop_reason: 'end_turn', content: [{ type: 'text', text: 'Entendi! Que problema você quer resolver com o sistema?' }] });
   }
-  if (u.includes('graph.facebook.com') && /\/messages(\?|$)/.test(u)) { const b = JSON.parse(opts.body); b.__url = u; if (b.status === 'read') return j({ success: true }); enviados.push(b); return j({ messages: [{ id: 'wamid.' + enviados.length }] }); }
+  if (u.includes('graph.facebook.com') && /\/messages(\?|$)/.test(u)) { const b = JSON.parse(opts.body); b.__url = u; if (b.status === 'read') return j({ success: true }); enviados.push(b); if (b.recipient?.comment_id) return j({ recipient_id: 'IGSID-REAL', message_id: 'mid.c' + enviados.length }); return j({ messages: [{ id: 'wamid.' + enviados.length }] }); }
   if (/graph\.facebook\.com\/v[\d.]+\/me\?/.test(u)) return j({ id: 'PG1', name: 'Disco', instagram_business_account: { id: 'IG1', username: 'bydiscomidia' } });
   if (u.includes('api.anthropic.com')) {
     const base = { id: 'm', type: 'message', role: 'assistant', model: 'x', usage: { input_tokens: 1, output_tokens: 1 } };
@@ -110,7 +112,7 @@ const ig = v.listarLeads().find((l) => l.canal === 'instagram');
 ok(ig && ig.status === 'em_conversa' && enviados.length === nIg + 1 && enviados.at(-1).recipient?.id === 'IGSID1' && enviados.at(-1).__url.includes('/PG1/messages'), 'Felipe responde DM do Instagram pela API de mensagens da página');
 await v.receberMensagem({ canal: 'facebook', id: 'm9', de: 'PSID9', texto: 'PARAR' });
 ok(v.listarLeads().find((l) => l.canal === 'facebook').status === 'optout', 'PARAR também vale no Messenger');
-ok((await v.contatarAgora(ig.id)).error?.includes('WhatsApp'), 'não existe primeiro contato ativo por DM');
+ok(/comentou/.test((await v.contatarAgora(ig.id)).error || ''), 'não existe primeiro contato ativo por DM sem comentário');
 // Base de conhecimento por produto
 const pf = v.getConfig('operizy');
 ok(pf.produtos.length === 1 && pf.produtos_origem === 'base' && pf.produtos[0].faq.some((f) => /teste/i.test(f.p)), 'cada cliente já vem com a base de produtos padrão');
@@ -145,5 +147,74 @@ const before = crm.length;
 await v.receberMensagem({ id: 'w30', de: '5581911112222', texto: 'PARAR' });
 await new Promise((r) => setTimeout(r, 20));
 ok(crm.length === before + 1 && crm.at(-1).body.evento === 'optout' && crm.at(-1).body.lead.crm_id === 'C-9' && crm.at(-1).key === 'chave-crm', 'CRM é avisado quando o lead muda de situação (com id do CRM e chave)');
+// ---------- E-mail ativo ----------
+const em = await import('../src/platforms/email.js');
+ok(em.normalizarEmail('"Carla" <Carla@Exemplo.com>') === 'carla@exemplo.com' && em.normalizarEmail('sem-arroba') === null, 'e-mail é normalizado');
+const ge = v.receberLeadGenerico({ cliente: 'disco', nome: 'Carla Dias', email: 'carla@exemplo.com', campanha: 'Disco Tech sistemas' });
+const carla = v.listarLeads({ cliente: 'disco' }).find((l) => l.canal === 'email' && l.telefone === 'carla@exemplo.com');
+ok(ge.novos === 1 && carla && carla.email === 'carla@exemplo.com' && carla.status === 'novo', 'lead sem telefone mas com e-mail vira lead de e-mail');
+ok(v.addLead({ cliente: 'disco', canal: 'email', email: 'CARLA@exemplo.com', consentimento: true }).duplicado, 'mesmo e-mail não duplica');
+const ne = emails.length; const rc = await v.contatarAgora(carla.id); const e1 = emails.at(-1);
+ok(rc.ok && emails.length === ne + 1 && e1.to[0] === 'carla@exemplo.com' && e1.from === 'Felipe <felipe@disco.test>' && /Felipe, assistente virtual da Disco/.test(e1.text) && e1.subject.length > 3, 'primeiro contato por e-mail sai pelo Resend com apresentação do Felipe');
+ok(e1.headers['List-Unsubscribe'].includes('https://app.test/hooks/email/sair?l=' + carla.id) && e1.headers['List-Unsubscribe-Post'] === 'List-Unsubscribe=One-Click' && /Descadastrar/.test(e1.html) && /sair\?l=/.test(e1.text), 'todo e-mail tem descadastro (link e cabeçalho one-click)');
+ok(carla.status === 'contatado' && carla.email_assunto === e1.subject && v.painel('disco').kpis.emails_hoje >= 1, 'lead fica contatado e o contador de e-mails sobe');
+const semCe = v.addLead({ cliente: 'disco', canal: 'email', email: 'semc@exemplo.com', origem: 'crm' }).lead;
+ok(/consentimento/.test((await v.contatarAgora(semCe.id)).error || ''), 'e-mail sem consentimento não é enviado');
+// resposta por e-mail → conversa continua (roteiro: 2ª pergunta), na mesma thread
+const rec = await em.extrairRecebido({ type: 'email.received', data: { email_id: 'in1', from: 'Carla Dias <carla@exemplo.com>', subject: 'Re: ' + e1.subject, text: 'Preciso organizar os pedidos.\n\nEm ter., 1 de dez. de 2026, Felipe escreveu:\n> Olá, Carla!', message_id: '<abc@mail.test>' } });
+ok(rec.de === 'carla@exemplo.com' && rec.texto === 'Preciso organizar os pedidos.' && rec.nome === 'Carla Dias' && rec.message_id === '<abc@mail.test>', 'resposta recebida: remetente, nome e texto sem a citação');
+const pm = await em.extrairRecebido({ From: 'x@y.com', FromName: 'X', Subject: 'Oi', TextBody: 'tenho interesse\n> citado', MessageID: 'p1' });
+ok(pm.de === 'x@y.com' && pm.texto === 'tenho interesse', 'formato Postmark também é aceito');
+const ne2 = emails.length;
+await v.receberMensagem({ canal: 'email', id: rec.id, de: rec.de, nome: rec.nome, texto: rec.texto, assunto: rec.assunto, message_id: rec.message_id });
+const e2 = emails.at(-1);
+ok(emails.length === ne2 + 1 && carla.status === 'em_conversa' && /^Re: /.test(e2.subject) && !/^Re: Re:/.test(e2.subject) && e2.headers['In-Reply-To'] === '<abc@mail.test>', 'Felipe responde por e-mail na mesma conversa (Re: e In-Reply-To)');
+ok(!/assistente virtual/.test(e2.text.split('\n--\n')[0]) && carla.mensagens.filter((m) => m.de === 'lead').length === 1, 'sem IA, o roteiro continua da 2ª pergunta (não se apresenta de novo)');
+// assinatura Svix do webhook da Resend
+const raw2 = Buffer.from('{"type":"email.received"}'); const ts = String(Math.floor(Date.now() / 1000));
+const sv = crypto.createHmac('sha256', Buffer.from('segredo-svix')).update('msg1.' + ts + '.' + raw2.toString()).digest('base64');
+ok(em.assinaturaSvixValida(raw2, { 'svix-id': 'msg1', 'svix-timestamp': ts, 'svix-signature': 'v1,' + sv }) && !em.assinaturaSvixValida(raw2, { 'svix-id': 'msg1', 'svix-timestamp': ts, 'svix-signature': 'v1,AAAA' }) && !em.assinaturaSvixValida(raw2, { 'svix-id': 'msg1', 'svix-timestamp': '1000', 'svix-signature': 'v1,' + sv }), 'webhook de e-mail confere a assinatura Svix (e recusa assinatura velha)');
+// descadastro
+ok(v.sairEmail(carla.id, 'errado').error && carla.status !== 'optout', 'descadastro com token errado é recusado');
+ok(v.sairEmail(carla.id, em.tokenSair(carla.id)).ok && carla.status === 'optout', 'link de descadastro marca "pediu para parar"');
+ok((await v.contatarAgora(carla.id)).error, 'depois do descadastro o Felipe não envia mais e-mail');
+// CSV só com e-mail e disparo por e-mail
+const imp3 = v.importarCsv('disco', 'nome,email\nEdu,edu@exemplo.com\nFabi,fabi@exemplo.com\nRuim,nao-e-email\n', { consentimento: true });
+ok(imp3.novos === 2 && imp3.invalidos === 1, 'CSV só com e-mail importa leads de e-mail');
+const de = v.proporDisparo({ cliente: 'disco', canal: 'email', filtro: { origem: 'crm' }, by: 'u' }).disparo;
+ok(de && de.canal === 'email' && de.ids.length === 2 && de.ids.every((id) => v.getLead(id).canal === 'email'), 'disparo por e-mail só pega leads de e-mail e nasce pendente');
+const dw = v.proporDisparo({ cliente: 'disco', filtro: { origem: 'crm', status: 'novo' }, by: 'u' });
+ok(!dw.disparo || dw.disparo.ids.every((id) => (v.getLead(id).canal || 'whatsapp') === 'whatsapp'), 'disparo de WhatsApp não inclui leads de e-mail');
+// lead de WhatsApp com e-mail → "Enviar e-mail" cria o lead de e-mail da mesma pessoa
+const wl = v.addLead({ cliente: 'disco', nome: 'Gil', telefone: '81900001111', email: 'gil@exemplo.com', produto: 'Disco Tech', consentimento: true }).lead;
+const rg = await v.contatarPorEmail(wl.id);
+ok(rg.lead && rg.lead.canal === 'email' && rg.lead.produto === 'disco-tech' && emails.at(-1).to[0] === 'gil@exemplo.com' && /Disco Tech/.test(emails.at(-1).subject), 'lead de WhatsApp com e-mail pode ser abordado por e-mail (pelo produto)');
+
+// ---------- Comentários (resposta privada no Instagram/Facebook) ----------
+const cIg = dmx.extrairComentarios({ object: 'instagram', entry: [{ id: 'IG1', time: Math.floor(Date.now() / 1000), changes: [{ field: 'comments', value: { id: 'C1', text: 'Quero saber o preço!', from: { id: 'IGSID-C', username: 'joana' }, media: { id: 'MED1' } } }, { field: 'comments', value: { id: 'C2', text: 'obrigado', from: { id: 'IG1', username: 'disco' } } }] }] });
+const cFb = dmx.extrairComentarios({ object: 'page', entry: [{ id: 'PG1', changes: [{ field: 'feed', value: { item: 'comment', verb: 'add', comment_id: 'P_1', from: { id: 'U9', name: 'Rafa Lima' }, message: 'tenho interesse', post_id: 'PG1_5', created_time: Math.floor(Date.now() / 1000) } }, { field: 'feed', value: { item: 'reaction', verb: 'add', from: { id: 'U8' } } }] }] });
+ok(cIg.length === 1 && cIg[0].comment_id === 'C1' && cIg[0].nome === '@joana' && cFb.length === 1 && cFb[0].autor_id === 'U9' && cFb[0].canal === 'facebook', 'comentários são extraídos (ignora os da própria conta e reações)');
+config.vendas.clientePadrao = 'disco';
+v.salvarConfig('disco', { comentarios: 'desligado' });
+ok((await v.receberComentario(cIg[0])).ignorado, 'com comentários desligados o Felipe não aborda');
+ok(v.salvarConfig('disco', { comentarios: 'qualquer' }).error, 'modo de comentários inválido é recusado');
+v.salvarConfig('disco', { comentarios: 'palavras', comentarios_palavras: ['preço', 'interesse'] });
+ok((await v.receberComentario({ ...cIg[0], comment_id: 'C9', texto: 'que lindo' })).ignorado === 'sem palavra-chave', 'sem palavra-chave o comentário é ignorado');
+const nc = enviados.length; const rcm = await v.receberComentario(cIg[0]); const jo = rcm.lead;
+if (jo && !jo.comentario.respondido) await v.responderComentario(jo); // fora do horário o tick responde depois
+const priv = enviados.slice(nc).find((x) => x.recipient?.comment_id === 'C1');
+ok(priv && priv.__url.includes('/PG1/messages') && /Felipe, assistente virtual da Disco/.test(priv.message.text) && /Vi seu comentário/.test(priv.message.text), 'comentário com palavra-chave recebe resposta privada no Direct');
+ok(jo.telefone === 'IGSID-REAL' && jo.status === 'contatado' && jo.origem === 'comentario' && jo.comentario.respondido, 'lead guarda o id da conversa devolvido pela Meta');
+ok((await v.receberComentario(cIg[0])).duplicado, 'o mesmo comentário não gera duas mensagens');
+const nc2 = enviados.length; await v.receberComentario({ ...cIg[0], comment_id: 'C10' });
+ok(enviados.length === nc2, 'quem já está em contato não recebe nova abordagem por outro comentário');
+await v.receberMensagem({ canal: 'instagram', id: 'mC', de: 'IGSID-REAL', texto: 'Quero sim, é para minha loja' });
+ok(jo.status === 'em_conversa' && enviados.at(-1).recipient?.id === 'IGSID-REAL', 'a resposta no Direct continua a conversa com o Felipe');
+const velho = v.addLead({ cliente: 'disco', canal: 'facebook', contato_id: 'U77', nome: 'Velho', origem: 'comentario', consentimento: true }).lead;
+velho.comentario = { id: 'P_old', texto: 'interesse', at: new Date(Date.now() - 8 * 86400e3).toISOString() };
+ok(/expirado/.test((await v.responderComentario(velho)).error || '') && velho.status === 'sem_resposta', 'comentário com mais de 7 dias não recebe resposta privada');
+v.salvarConfig('disco', { comentarios_mensagem: 'Olá {nome}! Sobre seu comentário "{comentario}": {pergunta}' });
+const fb = (await v.receberComentario(cFb[0])).lead; if (fb && !fb.comentario.respondido) await v.responderComentario(fb);
+ok(/^Olá Rafa! Sobre seu comentário "tenho interesse":/.test(enviados.at(-1).message?.text || ''), 'mensagem de abordagem por comentário é configurável');
 console.log(fails ? `\n${fails} FALHA(S)` : '\nvendas: tudo certo');
 process.exit(fails ? 1 : 0);

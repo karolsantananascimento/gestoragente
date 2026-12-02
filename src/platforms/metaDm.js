@@ -3,6 +3,7 @@ import { httpJson, NotConfigured } from '../http.js';
 
 // Mensagens diretas da Meta: Messenger (Facebook) e Direct do Instagram, pela Messenger Platform / Instagram API.
 // Só responde a quem escreveu primeiro, dentro de 24h (regra da Meta; não existe DM "a frio").
+// Exceção oficial: "resposta privada" a quem comentou num post ou anúncio da Página/Instagram (1 mensagem por comentário, até 7 dias).
 const G = () => `https://graph.facebook.com/${config.meta.version}`;
 const baseToken = () => config.social?.fbPageToken || config.meta.token;
 export const configurado = () => !!baseToken();
@@ -27,6 +28,29 @@ export const enviarTexto = async (idDestino, texto) => {
   const pg = await pagina();
   return httpJson(`${G()}/${pg.id}/messages?access_token=${encodeURIComponent(pg.token)}`, { method: 'POST', body: { recipient: { id: idDestino }, messaging_type: 'RESPONSE', message: { text: String(texto).slice(0, 1900) } } });
 };
+// Resposta privada a um comentário: a Meta entrega no Direct/Messenger de quem comentou e devolve o id da conversa (recipient_id).
+export const enviarRespostaPrivada = async (commentId, texto) => {
+  const pg = await pagina();
+  return httpJson(`${G()}/${pg.id}/messages?access_token=${encodeURIComponent(pg.token)}`, { method: 'POST', body: { recipient: { comment_id: commentId }, message: { text: String(texto).slice(0, 1900) } } });
+};
+// Comentários novos: object=page (campo feed, item comment) e object=instagram (campo comments). Ignora os da própria Página.
+export function extrairComentarios(body) {
+  const canal = body?.object === 'instagram' ? 'instagram' : body?.object === 'page' ? 'facebook' : null;
+  const out = [];
+  if (!canal) return out;
+  const quando = (s) => { const d = new Date(typeof s === 'number' ? s * 1000 : s); return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString(); };
+  for (const e of body.entry || []) for (const c of e.changes || []) {
+    const v = c.value || {};
+    if (canal === 'facebook') {
+      if (c.field !== 'feed' || v.item !== 'comment' || v.verb !== 'add' || !v.comment_id || !v.from?.id || v.from.id === e.id) continue;
+      out.push({ canal, comment_id: v.comment_id, autor_id: v.from.id, nome: v.from.name || '', texto: v.message || '', post_id: v.post_id || '', at: quando(v.created_time ?? e.time ?? Date.now() / 1000) });
+    } else {
+      if (c.field !== 'comments' || !v.id || !v.from?.id || v.from.id === e.id) continue;
+      out.push({ canal, comment_id: v.id, autor_id: v.from.id, nome: v.from.username ? '@' + v.from.username : '', texto: v.text || '', post_id: v.media?.id || '', at: quando(e.time ?? Date.now() / 1000) });
+    }
+  }
+  return out;
+}
 // Extrai mensagens de texto de payloads object=page (Messenger) e object=instagram.
 export function extrairMensagens(body) {
   const canal = body?.object === 'instagram' ? 'instagram' : body?.object === 'page' ? 'facebook' : null;
@@ -48,13 +72,14 @@ export async function status() {
 }
 export async function vincular(publicUrl) {
   const pg = await pagina(); const r = { pagina: false, app_webhook: null };
-  await httpJson(`${G()}/${pg.id}/subscribed_apps?${new URLSearchParams({ subscribed_fields: 'messages,messaging_postbacks', access_token: pg.token })}`, { method: 'POST' });
+  await httpJson(`${G()}/${pg.id}/subscribed_apps?${new URLSearchParams({ subscribed_fields: 'messages,messaging_postbacks,feed', access_token: pg.token })}`, { method: 'POST' });
   r.pagina = true;
   const w = config.whatsapp;
   if (w.appId && w.appSecret && w.verifyToken && /^https:/.test(publicUrl || '')) {
     r.app_webhook = [];
-    for (const object of ['page', 'instagram']) {
-      try { await httpJson(`${G()}/${w.appId}/subscriptions`, { method: 'POST', form: { object, callback_url: `${publicUrl}/hooks/meta-dm`, fields: 'messages', verify_token: w.verifyToken, access_token: `${w.appId}|${w.appSecret}` } }); r.app_webhook.push({ object, ok: true }); }
+    // Uma URL por objeto no app: o /hooks/meta-dm também trata comentários e Lead Ads (leadgen) da Página.
+    for (const [object, fields] of [['page', 'messages,feed,leadgen'], ['instagram', 'messages,comments']]) {
+      try { await httpJson(`${G()}/${w.appId}/subscriptions`, { method: 'POST', form: { object, callback_url: `${publicUrl}/hooks/meta-dm`, fields, verify_token: w.verifyToken, access_token: `${w.appId}|${w.appSecret}` } }); r.app_webhook.push({ object, ok: true }); }
       catch (e) { r.app_webhook.push({ object, ok: false, erro: String(e.message).slice(0, 200) }); }
     }
   }
