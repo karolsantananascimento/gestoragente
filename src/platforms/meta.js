@@ -365,11 +365,11 @@ const MSG = {
 const OBJ_MSG = ['OUTCOME_ENGAGEMENT', 'OUTCOME_LEADS', 'OUTCOME_SALES']; // objetivos que aceitam destino de mensagens
 const MSG_LINK = 'https://fb.com/messenger_doc/';
 const destinoDe = (a) => a.destino || (a.objetivo === 'OUTCOME_ENGAGEMENT' ? 'post' : 'site');
-// Criativo enviado pelo painel (guardado no nosso servidor): devolve { id, data (base64), temp } para subir os bytes direto ao Meta.
+// Criativo enviado pelo painel (guardado no nosso servidor): devolve { id, temp }; os bytes saem de store.mediaData(id) na hora de subir ao Meta.
 const midiaLocal = (url) => {
   const o = config.publicUrl; if (!o || !String(url || '').startsWith(`${o}/media/`)) return null;
   const id = String(url).slice(o.length + 7); if (!/^[a-f0-9]{32}$/.test(id)) return null;
-  const m = store.media(id); return m ? { id, data: m.data, temp: !!m.temp } : null;
+  const m = store.media(id); return m ? { id, temp: !!m.temp } : null;
 };
 const CTAS = ['LEARN_MORE', 'SIGN_UP', 'SHOP_NOW', 'CONTACT_US', 'GET_QUOTE', 'SUBSCRIBE', 'DOWNLOAD', 'APPLY_NOW', 'BOOK_TRAVEL'];
 const httpsUrl = (u) => /^https:\/\/[^\s]+$/i.test(String(u || ''));
@@ -484,7 +484,11 @@ metaToolsBase.push(
       for (const [i, u] of urls.entries()) {
         const l = midiaLocal(u);
         if (!l) { imgs.push({ picture: u, local: null }); continue; }
-        const up = await etapa(`envio da imagem${urls.length > 1 ? ` ${i + 1}` : ''} ao Meta`, () => post(`${conta}/adimages`, { bytes: l.data }));
+        const up = await etapa(`envio da imagem${urls.length > 1 ? ` ${i + 1}` : ''} ao Meta`, async () => {
+          const bytes = await store.mediaData(l.id);
+          if (!bytes) throw new Error('a imagem enviada não foi encontrada no servidor; envie de novo');
+          return post(`${conta}/adimages`, { bytes: bytes.toString('base64') });
+        });
         const hash = Object.values(up.images || {})[0]?.hash;
         if (!hash) throw new Error('Falhou na etapa "envio da imagem ao Meta": o Meta não devolveu o código (hash) da imagem.');
         criado.imagem = hash; imgs.push({ image_hash: hash, local: l });

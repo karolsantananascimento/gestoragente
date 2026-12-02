@@ -93,7 +93,7 @@ export async function gerarImagem({ prompt, formato = 'retrato', modo = 'fundo',
   const b64 = j.data?.[0]?.b64_json;
   if (!b64) return { error: 'A OpenAI não devolveu imagem.' };
   const id = crypto.randomBytes(16).toString('hex');
-  store.setMedia(id, { type: 'image/jpeg', data: b64, at: new Date().toISOString() });
+  await store.setMedia(id, { type: 'image/jpeg', data: b64, at: new Date().toISOString() });
   store.log({ type: 'imagem_gerada', id, modelo: config.openaiImageModel });
   return { status: 'ok', imagem_url: `${origin}/media/${id}`, formato: body.size, modo, referencias_usadas: refs.length, proximo_passo: completo ? 'Confira cada palavra da arte. Se estiver correta, registre com luiz_registrar_arte usando imagem_url (ela já é um link estável do sistema). Se houver erro de texto, gere de novo ou corrija no Canva.' : 'Envie essa imagem ao Canva (upload-asset-from-url) e use como fundo do design; aplique título (Anton), logo e CTA no Canva.' };
 }

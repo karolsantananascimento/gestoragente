@@ -12,6 +12,7 @@ import express from 'express';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { config, platformStatus, socialStatus, secretFilesUsados } from './config.js';
 import { store } from './store.js';
+import { salvarAntesDeResponder } from './persistir.js';
 import { buildMcpServer } from './mcp.js';
 import { diagnostico } from './platforms/social.js';
 import * as reddit from './platforms/reddit.js';
@@ -45,6 +46,7 @@ app.set('trust proxy', 1); // Render termina o HTTPS num proxy
 app.use('/api/media/upload', express.json({ limit: '12mb' }));
 app.use('/api/content/:id/upload', express.json({ limit: '40mb' })); // imagens dos slides em base64
 app.use(express.json({ limit: '1mb', verify: (req, _res, buf) => { if (req.originalUrl.startsWith('/hooks/')) req.rawBody = buf; } }));
+app.use(salvarAntesDeResponder(store)); // "salvo" na resposta = gravado no banco
 
 const safeEq = (a, b) => {
   const x = Buffer.from(String(a || ''));
@@ -654,10 +656,14 @@ app.put('/api/settings', requireUser, requireAdmin, (req, res) => {
 });
 
 // Imagens das artes (link público e difícil de adivinhar, usado pelas redes sociais)
-app.get('/media/:id', (req, res) => {
+app.get('/media/:id', async (req, res) => {
   const m = /^[a-f0-9]{32}$/.test(req.params.id) && store.media(req.params.id);
   if (!m) return res.status(404).end();
-  res.set('content-type', m.type).set('cache-control', 'public, max-age=86400').send(Buffer.from(m.data, 'base64'));
+  try {
+    const p = await store.mediaFile(req.params.id);
+    if (!p) return res.status(404).end();
+    res.sendFile(p, { headers: { 'Content-Type': m.type, 'Cache-Control': 'public, max-age=86400' } });
+  } catch (e) { console.error('[media]', e.message); if (!res.headersSent) res.status(500).end(); }
 });
 
 // Vídeos das pautas (link público e difícil de adivinhar). sendFile responde a Range: o player do painel avança e o Instagram baixa em partes.
