@@ -123,21 +123,42 @@ export const autoRodando = (id) => running.has(id);
 // Previsão de quando a rodada fica pronta: média real das últimas rodadas (tempo por pauta, já com o criativo);
 // sem histórico, usa uma estimativa inicial. É previsão, não garantia: depende da API da IA e da geração de imagem.
 const execucoes = new Map(); // clienteId -> { inicio, pautas, pronto_em }
-const SEG_POR_PAUTA_INICIAL = 75, SEG_FIXOS = 30;
-function segundosPorPauta() {
-  const r = store.audit().filter((a) => a.type === 'auto_hugo' && a.ms > 0 && a.pautas_criadas > 0).slice(0, 10);
-  if (!r.length) return { seg: SEG_POR_PAUTA_INICIAL, base: 'estimativa inicial' };
-  const seg = r.reduce((t, a) => t + Math.max(0, a.ms / 1000 - SEG_FIXOS) / a.pautas_criadas, 0) / r.length;
-  return { seg: Math.min(600, Math.max(20, Math.round(seg))), base: `média das últimas ${r.length} rodada(s)` };
+// A rodada tem duas fases: o texto (Hugo, todas as pautas numa conversa) e as artes (OpenAI, IMG_PARALELO por vez).
+// Cada fase usa a própria média real; rodadas antigas sem a medida separada do texto ficam fora da média do texto.
+const SEG_TEXTO_POR_PAUTA_INICIAL = 12, SEG_FIXOS = 15, SEG_IMAGEM_INICIAL = 80;
+function segundosTextoPorPauta() {
+  const r = store.audit().filter((a) => a.type === 'auto_hugo' && a.ms_texto > 0 && a.pautas_criadas > 0).slice(0, 10);
+  if (!r.length) return { seg: SEG_TEXTO_POR_PAUTA_INICIAL, n: 0 };
+  const seg = r.reduce((t, a) => t + Math.max(0, a.ms_texto / 1000 - SEG_FIXOS) / a.pautas_criadas, 0) / r.length;
+  return { seg: Math.min(300, Math.max(5, Math.round(seg))), n: r.length };
 }
-// Quantas pautas a rodada vai criar (pedidos abertos + o que falta da meta) e quando deve terminar.
+function segundosPorImagem() {
+  const ms = store.audit().filter((a) => a.type === 'auto_criativos').flatMap((a) => (a.resultados || []).filter((x) => x.status === 'ok' && x.ms > 0).map((x) => x.ms)).slice(0, 10);
+  return ms.length ? { seg: Math.round(ms.reduce((t, x) => t + x, 0) / ms.length / 1000), n: ms.length } : { seg: SEG_IMAGEM_INICIAL, n: 0 };
+}
+// Quantas pautas a rodada vai criar (pedidos abertos + o que falta da meta) e quando deve terminar (texto + artes).
+// Conta todas as pautas como imagem (vídeo não gera arte aqui), então erra para mais, não para menos.
 export function estimarRodada(clienteId, { completarMeta = false } = {}) {
   const pedidos = listRequests('aberto', clienteId).length;
   const meta = completarMeta ? planoSemanas(2, clienteId).reduce((a, w) => a + w.faltam, 0) : 0;
-  const pautas = pedidos + meta;
-  const { seg, base } = segundosPorPauta();
-  const totalSeg = pautas ? SEG_FIXOS + pautas * seg : 0;
+  const pedidosMulti = listRequests('aberto', clienteId).reduce((t, p) => t + pautasNoPedido(p.texto), 0);
+  const pautas = pedidosMulti + meta;
+  const tx = segundosTextoPorPauta(); const im = segundosPorImagem();
+  const comArte = !!config.openaiKey && !config.dryRun;
+  const lotes = comArte ? Math.ceil(pautas / IMG_PARALELO) : 0;
+  // cada lote paralelo leva um pouco mais que a média de uma imagem (a mais lenta do lote define o fim)
+  const totalSeg = pautas ? SEG_FIXOS + pautas * tx.seg + lotes * Math.round(im.seg * 1.1) : 0;
+  const base = tx.n || im.n ? `média real (${tx.n} rodada(s) de texto, ${im.n} imagem(ns))` : 'estimativa inicial';
   return { pedidos, meta, pautas, minutos: Math.max(1, Math.ceil(totalSeg / 60)), pronto_em: new Date(Date.now() + totalSeg * 1000).toISOString(), base };
+}
+// Um pedido pode pedir várias peças ("3 posts por semana", "5 posts"). Lê o número citado (1 a 12); sem número, 1.
+export function pautasNoPedido(texto) {
+  const s = String(texto || '').toLowerCase();
+  const nums = { um: 1, uma: 1, dois: 2, duas: 2, 'três': 3, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10 };
+  // "uma pauta de 3 posts": vale o maior número citado
+  const ms = [...s.matchAll(/(\d{1,2}|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|nove|dez)\s+(posts?|pautas?|peças?|pecas?|publicaç(?:ão|ões)|carross[eé]is|carrossel|artes?|stories|reels?|vídeos?|videos?)/g)];
+  const n = Math.max(1, ...ms.map((m) => (/^\d+$/.test(m[1]) ? Number(m[1]) : nums[m[1]]) || 1));
+  return Math.min(12, n);
 }
 export const execucaoDe = (id) => execucoes.get(id) || null;
 // Previsão só do criativo (rascunho sem IA de texto): média real das últimas imagens geradas; sem histórico, estimativa inicial.
@@ -192,11 +213,12 @@ export async function atenderPedidos(clienteId, { completarMeta = false } = {}) 
       history.push({ role: 'user', content: results });
     }
     const criadas = listItems(null, clienteId).length - antes;
+    const msTexto = Date.now() - t0;
     marcarIA(null);
     const novos = listItems(null, clienteId).filter((i) => !idsAntes.has(i.id)).map((i) => i.id);
     const criativos = await criarCriativos(novos);
     // registra a duração total (texto + criativos) para melhorar a previsão das próximas rodadas
-    store.log({ type: 'auto_hugo', cliente: clienteId, pautas_criadas: criadas, ms: Date.now() - t0 });
+    store.log({ type: 'auto_hugo', cliente: clienteId, pautas_criadas: criadas, ms: Date.now() - t0, ms_texto: msTexto });
     return { status: 'ok', criadas, criativos };
   } catch (e) {
     store.log({ type: 'auto_hugo_erro', cliente: clienteId, erro: String(e.message).slice(0, 200) });
@@ -216,20 +238,27 @@ const textoArte = (it) => {
   const t = s ? [s.titulo, s.texto].filter(Boolean).join('\n') : it.titulo;
   return String(t || '').slice(0, 300);
 };
+// Quantas artes são geradas ao mesmo tempo. Cada imagem leva ~75 s na OpenAI; em paralelo, 3 pautas ficam prontas
+// no tempo de uma. O teto evita estourar o limite de requisições da conta da OpenAI.
+export const IMG_PARALELO = Math.min(6, Math.max(1, Number(process.env.IMG_PARALELO) || 3));
 export async function criarCriativos(ids = []) {
+  const fila = ids.filter((id) => { const it = listItems().find((c) => c.id === id); return it && it.status === 'em_arte' && !ehVideo(it) && !it.arte_url; });
   const out = [];
-  for (const id of ids) {
+  const gerar = async (id) => {
     const it = listItems().find((c) => c.id === id);
-    if (!it || it.status !== 'em_arte' || ehVideo(it) || it.arte_url) continue;
+    if (!it || it.status !== 'em_arte' || it.arte_url) return;
     const t0 = Date.now();
     try {
       const g = await gerarImagem({ prompt: it.briefing_arte || it.titulo, formato: FORMATO_IMG[it.formato_midia] || 'retrato', modo: 'arte_completa', texto: textoArte(it), cliente: it.cliente_id });
-      if (g?.status !== 'ok') { out.push({ id, status: g?.status || 'erro', erro: g?.error || g?.aviso }); continue; }
+      if (g?.status !== 'ok') { out.push({ id, status: g?.status || 'erro', erro: g?.error || g?.aviso }); return; }
       const r = await submitArt(id, { arte_url: g.imagem_url, observacoes: 'Criativo gerado automaticamente junto com a pauta. Confira o texto da arte antes de aprovar.' }, 'auto:luiz');
       out.push({ id, status: r.error ? 'erro' : 'ok', erro: r.error, ms: Date.now() - t0 });
     } catch (e) { out.push({ id, status: 'erro', erro: String(e.message || e).slice(0, 200) }); }
-  }
-  if (out.length) store.log({ type: 'auto_criativos', resultados: out });
+  };
+  // Pool simples: até IMG_PARALELO artes ao mesmo tempo; cada uma entra em Aprovação assim que fica pronta.
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(IMG_PARALELO, fila.length) }, async () => { while (i < fila.length) await gerar(fila[i++]); }));
+  if (out.length) store.log({ type: 'auto_criativos', resultados: out, paralelo: IMG_PARALELO });
   return out;
 }
 
