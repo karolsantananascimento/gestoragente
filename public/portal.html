@@ -206,7 +206,7 @@ $('#btnSair').onclick = () => sair(false);
 /* ---------- abas ---------- */
 const ABAS = ['inicio', 'pedidos', 'aprovar', 'marca', 'assinatura'];
 function abrir(t) {
-  if (!ABAS.includes(t)) t = 'inicio';
+  if (!ABAS.includes(t) || (t === 'assinatura' && CONTA && !CONTA.assinatura)) t = 'inicio';
   for (const a of ABAS) show($('#v-' + a), a === t);
   for (const b of $$('#tabs button')) { const on = b.dataset.t === t; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
   if (location.hash !== '#' + t) history.replaceState(null, '', '#' + t);
@@ -215,11 +215,12 @@ function abrir(t) {
 for (const b of $$('#tabs button')) b.onclick = () => abrir(b.dataset.t);
 
 /* ---------- conta e aviso ---------- */
-const temModulo = (m) => !!CONTA?.assinatura?.pack?.modulos?.includes(m);
+const temModulo = (m) => !!(CONTA?.modulos_ativos || CONTA?.assinatura?.pack?.modulos)?.includes(m);
 async function carregarConta() {
   CONTA = await api('/api/conta');
   const s = CONTA.situacao; const box = $('#aviso'); box.innerHTML = '';
   if (s.aviso) box.appendChild(el('div', s.aviso, 'banner ' + (s.bloqueia ? 'bad' : s.codigo === 'teste' ? 'info' : 'warn')));
+  show($('#tabs button[data-t="assinatura"]'), !!CONTA.assinatura); // a assinatura é do projeto da agência: o cliente final não vê valores
   const pode = !s.bloqueia && temModulo('conteudo');
   for (const b of [$('#pEnviar'), $('#formRapido button')]) b.disabled = !pode;
   return CONTA;
@@ -231,7 +232,7 @@ async function carregarInicio() {
   await carregarConta();
   const a = CONTA.assinatura; const g = $('#stats'); g.innerHTML = '';
   $('#ola').textContent = 'Olá, ' + (CONTA.cliente.nome || '');
-  if (!a) { g.append(stat('Assinatura', 'Sem assinatura', 'Fale com a agência.')); }
+  if (!a) { /* cliente de um projeto: sem dados de assinatura */ }
   else {
     g.append(stat('Pack', a.pack.nome, a.pack.modulos.map((m) => CONTA.modulos[m]).join(' · ')));
     if (temModulo('conteudo')) g.append(stat('Peças do mês', `${a.uso.pecas} de ${a.limites.posts_mes}`, `${a.uso.videos} de ${a.limites.videos_mes} vídeos`, a.limites.posts_mes ? a.uso.pecas / a.limites.posts_mes * 100 : 0));

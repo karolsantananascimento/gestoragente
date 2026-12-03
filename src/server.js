@@ -32,10 +32,10 @@ import { sugerirPublico } from './segmentacao.js';
 import { teamInfo } from './team.js';
 import { prontidao } from './prontidao.js';
 import { cerebroResumo, exportarMemorias, memoriasDoCliente, buscar as buscarCerebro, recarregarCerebro } from './cerebro.js';
-import { garantirTenantPadrao, tenantDe } from './saas/tenants.js';
+import { garantirTenantPadrao, tenantDe, TENANT_PADRAO, ehSuperAdmin, projetoExiste, projetos, tenant as projetoPorId, clientesDoProjeto, projetoDoCliente, criarProjeto, renomearProjeto } from './saas/tenants.js';
 import { usoDoMes } from './saas/uso.js';
 import { plano } from './saas/planos.js';
-import { packs, pack, salvarPack, assinaturas, assinaturaDoCliente, criarAssinatura, editarAssinatura, registrarPagamento, viewAssinatura, resumoAssinaturas, situacao, podePedir, moduloLiberado, usuariosDoCliente, convitesDoCliente, MODULOS, STATUS_ASSINATURA } from './saas/assinaturas.js';
+import { packs, pack, salvarPack, assinaturas, assinaturaDoCliente, assinaturaDoProjeto, criarAssinatura, editarAssinatura, registrarPagamento, viewAssinatura, resumoAssinaturas, situacao, podePedir, moduloLiberado, modulosDoProjeto, podeCriarCliente, limitesDe, usuariosDoProjeto, convitesDoProjeto, rotinaLiberada, MODULOS, STATUS_ASSINATURA } from './saas/assinaturas.js';
 import { verChaves, salvarChaves, validarChavesMeta } from './chaves.js';
 import { addSource, refreshSource, removeSource, listSources } from './sources.js';
 import { redesDe } from './platforms/social.js';
@@ -69,13 +69,80 @@ const requireUser = (req, res, next) => {
   const user = readSession(token);
   if (!user) return res.status(401).json({ error: 'Sessão inválida ou expirada. Entre novamente.' });
   req.user = user;
-  req.tenant = tenantDe(user); // empresa do usuário (SaaS): hoje sempre a principal
+  req.tenant = tenantDe(user); // projeto do usuário
+  req.projeto = projetoDaRequisicao(req); // projeto em uso nesta requisição
   if (user.role === 'cliente') { const e = escopoCliente(req); if (e) return res.status(e.code || 403).json({ error: e.msg }); }
+  else if (req.projeto !== TENANT_PADRAO && !ehSuperAdmin(user)) { const e = escopoProjeto(req); if (e) return res.status(e.code || 403).json({ error: e.msg }); }
   next();
 };
 // Funções de administradora. O login de cliente passa só nas poucas que a trava abaixo libera (aprovar a própria peça, editar a própria marca).
 const requireAdmin = (req, res, next) =>
   req.user.role === 'admin' || req.clientePode ? next() : res.status(403).json({ error: 'Somente administradores podem fazer isso.' });
+// Administração geral do SaaS (projetos, assinantes, packs): só os administradores do projeto principal (Disco).
+const requireSuper = (req, res, next) => (ehSuperAdmin(req.user) ? next() : res.status(403).json({ error: 'Só a administração geral do Gestor Agent faz isso.' }));
+
+// Projeto em uso: a administração geral escolhe pelo cabeçalho x-projeto (seletor de projeto do painel);
+// quem é de um projeto assinante fica sempre preso ao próprio projeto, não importa o que mandar.
+function projetoDaRequisicao(req) {
+  if (!ehSuperAdmin(req.user)) return req.user.tenant_id || TENANT_PADRAO;
+  const p = String(req.get('x-projeto') || '');
+  return projetoExiste(p) ? p : TENANT_PADRAO;
+}
+
+// Painel de um projeto assinante: só as rotas desta lista, sempre presas aos clientes do próprio projeto.
+// Fase 1: conteúdo, pedidos, marca, clientes, equipe e assinatura. Chat livre do time, tráfego, vendas, integrações e chaves
+// ficam fora até cada projeto ter as próprias conexões (nunca usam as contas e chaves do Disco).
+const ROTAS_PROJETO = [
+  { m: 'GET', p: /^\/api\/(me|conta|status|formatos|content|requests|plan|brand|clients|users|render\/status|cerebro\/memorias)$/ },
+  { m: 'GET', p: /^\/api\/clients\/([^/]+)(\/sources)?$/, cliente: true },
+  { m: 'POST', p: /^\/api\/(password|media\/upload|clients|invites)$/ },
+  { m: 'POST', p: /^\/api\/requests$/, modulo: 'conteudo' },
+  { m: 'POST', p: /^\/api\/content$/, modulo: 'conteudo' },
+  { m: 'POST', p: /^\/api\/content\/(redistribuir|limpar)$/, semId: true, modulo: 'conteudo' },
+  { m: 'POST', p: /^\/api\/team\/run$/, modulo: 'conteudo' },
+  { m: 'POST', p: /^\/api\/requests\/([^/]+)\/cancel$/, pedido: true },
+  { m: 'POST', p: /^\/api\/content\/([^/]+)\/(changes|approve|schedule|cancel|legenda|arquivar|restaurar|upload|art|video|video-upload|renderizar)$/, item: true, modulo: 'conteudo' },
+  { m: 'PATCH', p: /^\/api\/content\/([^/]+)$/, item: true, modulo: 'conteudo' },
+  { m: 'DELETE', p: /^\/api\/content\/([^/]+)$/, item: true },
+  { m: 'POST', p: /^\/api\/clients\/([^/]+)\/(arquivar|restaurar|sources)$/, cliente: true },
+  { m: 'POST', p: /^\/api\/clients\/([^/]+)\/sources\/[^/]+\/refresh$/, cliente: true },
+  { m: 'DELETE', p: /^\/api\/clients\/([^/]+)\/sources\/[^/]+$/, cliente: true },
+  { m: 'PUT', p: /^\/api\/clients\/([^/]+)$/, cliente: true },
+  { m: 'PUT', p: /^\/api\/brand$/ },
+  { m: 'DELETE', p: /^\/api\/(invites|users)\/[^/]+$/ },
+];
+const doProjeto = (req, ref) => {
+  if (!ref) return null;
+  const k = String(ref).trim(); const s = slug(k);
+  const l = clientesDoProjeto(req.projeto);
+  return l.find((c) => c.id === k) || l.find((c) => slug(c.nome) === s || slug(c.id) === s) || null;
+};
+function escopoProjeto(req) {
+  const r = ROTAS_PROJETO.find((x) => x.m === req.method && x.p.test(req.path));
+  if (!r) return { msg: 'Esta função ainda não está disponível no seu projeto.' };
+  let id = ''; if (!r.semId) { try { id = decodeURIComponent(r.p.exec(req.path)[1] || ''); } catch { return { code: 400, msg: 'Endereço inválido.' }; } }
+  let cid = '';
+  if (r.cliente) { const c = doProjeto(req, id); if (!c) return { code: 404, msg: 'Cliente não encontrado.' }; cid = c.id; }
+  if (r.item) { const it = store.getContent(id); if (!it || !doProjeto(req, it.cliente_id)) return { code: 404, msg: 'Conteúdo não encontrado.' }; cid = it.cliente_id; }
+  if (r.pedido) { const p = store.pedidos().find((x) => x.id === id); if (!p || !doProjeto(req, p.cliente_id)) return { code: 404, msg: 'Pedido não encontrado.' }; cid = p.cliente_id; }
+  // Cliente citado na requisição: tem de ser do projeto (vira o id); sem cliente, usa o primeiro do projeto,
+  // nunca o cliente padrão do sistema (que é do Disco).
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : null;
+  for (const [obj, k] of [[req.query, 'cliente'], [body, 'cliente'], [body, 'cliente_id']]) {
+    if (!obj || obj[k] === undefined || obj[k] === '') continue;
+    const c = doProjeto(req, obj[k]); if (!c) return { code: 404, msg: 'Cliente não encontrado.' };
+    obj[k] = c.id; cid ||= c.id;
+  }
+  const primeiro = clientesDoProjeto(req.projeto, { arquivados: false })[0] || clientesDoProjeto(req.projeto)[0];
+  cid ||= primeiro?.id || '__sem_cliente__';
+  if (!req.query.cliente) req.query.cliente = cid;
+  if (body && !body.cliente && !/^\/api\/(clients|invites|password|media\/upload)$/.test(req.path)) body.cliente = cid;
+  if (r.modulo && cid !== '__sem_cliente__' && !moduloLiberado(cid, r.modulo)) {
+    const s = situacao(assinaturaDoCliente(cid));
+    return { msg: s.bloqueia ? s.aviso : `O seu pack não inclui ${MODULOS[r.modulo].toLowerCase()}. Fale com a Gestor Agent para mudar de pack.` };
+  }
+  return null;
+}
 
 // Login de cliente (assinante de um pack): só as rotas desta lista, sempre presas ao próprio cliente.
 // Tudo o que não está aqui (outros clientes, chat do time, campanhas, chaves, equipe, auditoria) é recusado.
@@ -313,7 +380,18 @@ app.post('/api/accept-invite', (req, res) => {
   res.json({ token: signSession(r.user, !!req.body?.remember), user: { email: r.user.email, role: r.user.role } });
 });
 
-app.get('/api/me', requireUser, (req, res) => res.json({ email: req.user.email, role: req.user.role, nome: req.user.nome || '', ...(req.user.role === 'cliente' ? { cliente_id: req.user.cliente_id, cliente: getCliente(req.user.cliente_id)?.nome || '' } : {}) }));
+// Quem está logado e em que projeto. A administração geral recebe também a lista de projetos (seletor do painel).
+app.get('/api/me', requireUser, (req, res) => {
+  const super_ = ehSuperAdmin(req.user);
+  const p = projetoPorId(req.projeto); const a = assinaturaDoProjeto(req.projeto);
+  res.json({
+    email: req.user.email, role: req.user.role, nome: req.user.nome || '',
+    ...(req.user.role === 'cliente' ? { cliente_id: req.user.cliente_id, cliente: getCliente(req.user.cliente_id)?.nome || '' } : {}),
+    super: super_,
+    projeto: { id: p.id, nome: p.nome, principal: p.id === TENANT_PADRAO, modulos: modulosDoProjeto(p.id), contas: a ? limitesDe(a).contas : null, situacao: a ? situacao(a) : null, pack: a ? pack(a.pack)?.nome || a.pack : null },
+    ...(super_ ? { projetos: projetos().map((t) => ({ id: t.id, nome: t.nome, principal: t.id === TENANT_PADRAO })) } : {}),
+  });
+});
 
 app.post('/api/password', requireUser, (req, res) => {
   const r = changePassword(req.user.email, req.body?.current, req.body?.next);
@@ -322,95 +400,135 @@ app.post('/api/password', requireUser, (req, res) => {
 });
 
 // --- Equipe (somente admin) ---
-app.get('/api/users', requireUser, requireAdmin, (req, res) => res.json({ users: listUsers(), invites: pendingInvites(), cadastros: pendingSignups(), link_cadastro: `${config.publicUrl || `${req.protocol}://${req.get('host')}`}/?cadastro=1` }));
+// Cada projeto vê e convida só a própria equipe (projeto em uso). Cadastros abertos são só da administração geral.
+const principal = (req) => req.projeto === TENANT_PADRAO;
+app.get('/api/users', requireUser, requireAdmin, (req, res) => res.json({ users: listUsers(req.projeto), invites: pendingInvites(req.projeto),
+  cadastros: principal(req) && ehSuperAdmin(req.user) ? pendingSignups() : [], link_cadastro: principal(req) ? `${config.publicUrl || `${req.protocol}://${req.get('host')}`}/?cadastro=1` : '',
+  limite_usuarios: (() => { const a = assinaturaDoProjeto(req.projeto); return a ? limitesDe(a).usuarios : null; })() }));
 
+// Convite para o painel do projeto em uso, respeitando o número de acessos do pack.
+async function convidarParaProjeto(req, projetoId, email, role = 'admin') {
+  if (!['admin', 'member'].includes(role)) return { error: 'Papel inválido.' };
+  const a = assinaturaDoProjeto(projetoId);
+  if (a) {
+    const lim = limitesDe(a).usuarios; const e = String(email || '').trim().toLowerCase();
+    const ocupados = usuariosDoProjeto(projetoId).length + convitesDoProjeto(projetoId).filter((i) => i.email !== e).length;
+    if (ocupados >= lim) return { error: `O pack ${pack(a.pack)?.nome || a.pack} permite ${lim} acesso(s) e todos já estão em uso. Remova um acesso ou mude o pack.` };
+  }
+  const r = createInvite({ email, role, by: req.user.email, tenant_id: projetoId });
+  if (r.error) return r;
+  const link = `${baseUrl(req)}/?invite=${r.token}`;
+  const nomeP = projetoId === TENANT_PADRAO ? '' : projetoPorId(projetoId).nome;
+  const mail = await sendInviteEmail({ to: r.invite.email, link, by: req.user.email, role: r.invite.role, projeto: nomeP });
+  return { convite: { id: r.invite.id, email: r.invite.email, papel: r.invite.role, expira: r.invite.expiresAt, link, email_enviado: mail.sent, email_nota: mail.reason || null } };
+}
 app.post('/api/invites', requireUser, requireAdmin, async (req, res) => {
   const { email, role } = req.body || {};
-  const r = createInvite({ email, role, by: req.user.email });
+  const r = await convidarParaProjeto(req, req.projeto, email, role || 'member');
   if (r.error) return res.status(400).json({ error: r.error });
-  const base = config.publicUrl || `${req.protocol}://${req.get('host')}`;
-  const link = `${base}/?invite=${r.token}`;
-  const mail = await sendInviteEmail({ to: r.invite.email, link, by: req.user.email, role: r.invite.role });
-  res.json({ id: r.invite.id, email: r.invite.email, role: r.invite.role, expiresAt: r.invite.expiresAt, link, emailSent: mail.sent, emailNote: mail.reason || null });
+  const c = r.convite;
+  res.json({ id: c.id, email: c.email, role: c.papel, expiresAt: c.expira, link: c.link, emailSent: c.email_enviado, emailNote: c.email_nota });
 });
 
 app.delete('/api/invites/:id', requireUser, requireAdmin, (req, res) => {
+  if (!pendingInvites(req.projeto).some((i) => i.id === req.params.id)) return res.status(404).json({ error: 'Convite não encontrado.' });
   const r = revokeInvite(req.params.id, req.user.email);
   if (r.error) return res.status(404).json({ error: r.error });
   res.json(r);
 });
 
-app.post('/api/users/:email/approve', requireUser, requireAdmin, (req, res) => {
+app.post('/api/users/:email/approve', requireUser, requireSuper, (req, res) => {
   const r = approveSignup(req.params.email, req.body?.role || 'member', req.user.email);
   if (r.error) return res.status(400).json({ error: r.error });
   res.json(r);
 });
 
 app.delete('/api/users/:email', requireUser, requireAdmin, (req, res) => {
+  if (!listUsers(req.projeto).some((u) => u.email === String(req.params.email).toLowerCase())) return res.status(404).json({ error: 'Usuário não encontrado neste projeto.' });
   const r = removeUser(req.params.email, req.user.email);
   if (r.error) return res.status(400).json({ error: r.error });
   res.json(r);
 });
 
-// --- Assinaturas dos clientes (packs). A administradora gerencia; o cliente vê a dele em /api/conta. ---
+// --- Projetos e assinaturas (administração geral do SaaS). Cada assinante tem um projeto com painel próprio. ---
 const baseUrl = (req) => config.publicUrl || `${req.protocol}://${req.get('host')}`;
-async function convidarCliente(req, clienteId, email) {
-  const a = assinaturaDoCliente(clienteId); const p = a && pack(a.pack);
-  const ocupados = usuariosDoCliente(clienteId).length + convitesDoCliente(clienteId).filter((i) => i.email !== String(email || '').trim().toLowerCase()).length;
-  if (p && ocupados >= p.usuarios) return { error: `O pack ${p.nome} permite ${p.usuarios} acesso(s) e todos já estão em uso. Remova um acesso ou mude o pack.` };
-  const r = createInvite({ email, role: 'cliente', cliente_id: clienteId, by: req.user.email });
-  if (r.error) return r;
-  const link = `${baseUrl(req)}/?invite=${r.token}`;
-  const mail = await sendInviteEmail({ to: r.invite.email, link, by: req.user.email, role: 'cliente' });
-  return { convite: { id: r.invite.id, email: r.invite.email, expira: r.invite.expiresAt, link, email_enviado: mail.sent, email_nota: mail.reason || null } };
+// Cria um cliente dentro de um projeto. O id é único no sistema inteiro (dois projetos podem ter clientes com o mesmo nome).
+function novoClienteNoProjeto(projetoId, nome, meta, by, via) {
+  let id = slug(nome) || 'cliente';
+  if (store.clientes().some((c) => c.id === id) && projetoId !== TENANT_PADRAO) id = `${id}-${projetoId}`.slice(0, 60);
+  for (let i = 2; store.clientes().some((c) => c.id === id); i++) id = `${slug(nome)}-${i}`;
+  const c = store.addCliente({ id, nome, tenant_id: projetoId, meta_semanal: meta, padrao: false, contas: {}, marca: { nome }, criado_em: new Date().toISOString() });
+  store.log({ type: 'cliente_criado', id: c.id, projeto: projetoId, by, ...(via ? { via } : {}) });
+  return c;
 }
+const viewProjeto = (t) => {
+  const a = assinaturaDoProjeto(t.id);
+  return { id: t.id, nome: t.nome, principal: t.id === TENANT_PADRAO, criado_em: t.criado_em || null,
+    clientes: clientesDoProjeto(t.id, { arquivados: false }).length, usuarios: usuariosDoProjeto(t.id).length,
+    assinatura: a ? { id: a.id, pack: pack(a.pack)?.nome || a.pack, status: a.status, situacao: situacao(a) } : null };
+};
 const aOut = (res, r) => (r.error ? res.status(400).json({ error: r.error }) : res.json({ ...r, ...(r.assinatura ? { assinatura: viewAssinatura(r.assinatura) } : {}) }));
-app.get('/api/assinaturas', requireUser, requireAdmin, (_req, res) => {
-  const com = new Set(assinaturas().filter((a) => a.status !== 'cancelada').map((a) => a.cliente_id));
-  res.json({ resumo: resumoAssinaturas(), assinaturas: assinaturas().map((a) => viewAssinatura(a)), packs: Object.values(packs()), modulos: MODULOS, status: STATUS_ASSINATURA,
-    clientes_sem_assinatura: store.clientes().filter((c) => !c.arquivado && !com.has(c.id)).map((c) => ({ id: c.id, nome: c.nome })) });
+app.get('/api/projetos', requireUser, requireSuper, (_req, res) => res.json({ projetos: projetos().map(viewProjeto) }));
+// Projeto interno (sem cobrança). Nasce com um primeiro cliente para o painel do projeto já abrir funcionando.
+app.post('/api/projetos', requireUser, requireSuper, (req, res) => {
+  const r = criarProjeto({ nome: req.body?.nome, by: req.user.email, plano: 'interno' }); if (r.error) return res.status(400).json(r);
+  novoClienteNoProjeto(r.projeto.id, String(req.body?.primeiro_cliente || r.projeto.nome).trim().slice(0, 80), 3, req.user.email, 'projeto');
+  res.json({ projeto: viewProjeto(r.projeto) });
 });
-app.post('/api/assinaturas', requireUser, requireAdmin, async (req, res) => {
-  const b = req.body || {}; let cid = String(b.cliente_id || '');
+app.patch('/api/projetos/:id', requireUser, requireSuper, (req, res) => { const r = renomearProjeto(req.params.id, req.body?.nome, req.user.email); return r.error ? res.status(400).json(r) : res.json({ projeto: viewProjeto(r.projeto) }); });
+app.get('/api/assinaturas', requireUser, requireSuper, (_req, res) => {
+  const com = new Set(assinaturas().filter((a) => a.status !== 'cancelada').map((a) => a.projeto_id));
+  res.json({ resumo: resumoAssinaturas(), assinaturas: assinaturas().map((a) => viewAssinatura(a)), packs: Object.values(packs()), modulos: MODULOS, status: STATUS_ASSINATURA,
+    projetos_sem_assinatura: projetos().filter((t) => t.id !== TENANT_PADRAO && !com.has(t.id)).map((t) => ({ id: t.id, nome: t.nome })) });
+});
+// Novo assinante: cria (ou usa) o projeto, a assinatura, o primeiro cliente (com o nome do projeto, se o projeto não tiver
+// nenhum) e o convite do dono do projeto como administrador do painel dele.
+app.post('/api/assinaturas', requireUser, requireSuper, async (req, res) => {
+  const b = req.body || {}; let pid = String(b.projeto_id || '');
   const email = String(b.email || '').trim();
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'E-mail do cliente inválido.' });
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'E-mail do assinante inválido.' });
   if (!pack(b.pack)) return res.status(400).json({ error: 'Escolha um pack válido.' });
-  let novo = null;
-  if (!cid) {
-    const nome = String(b.novo_cliente || '').trim().slice(0, 80);
-    if (!nome) return res.status(400).json({ error: 'Escolha um cliente ou informe o nome do novo cliente.' });
-    if (getCliente(nome) || store.clientes().some((c) => c.id === slug(nome))) return res.status(400).json({ error: 'Já existe um cliente com esse nome.' });
-    novo = store.addCliente({ id: slug(nome), nome, meta_semanal: 3, padrao: false, contas: {}, marca: { nome }, criado_em: new Date().toISOString() });
-    store.log({ type: 'cliente_criado', id: novo.id, by: req.user.email, via: 'assinatura' }); cid = novo.id;
+  let novoP = null, novoC = null;
+  if (!pid) {
+    const r = criarProjeto({ nome: b.novo_projeto, by: req.user.email });
+    if (r.error) return res.status(400).json({ error: r.error === 'Informe o nome do projeto.' ? 'Escolha um projeto ou informe o nome do novo assinante.' : r.error });
+    novoP = r.projeto; pid = novoP.id;
   }
-  const r = criarAssinatura({ ...b, cliente_id: cid }, req.user.email);
-  if (r.error) { if (novo) { const l = store.clientes(); l.splice(l.indexOf(novo), 1); store.saveClientes(); } return res.status(400).json({ error: r.error }); }
-  const c = email ? await convidarCliente(req, cid, email) : null;
+  if (pid === TENANT_PADRAO) return res.status(400).json({ error: 'O projeto principal não tem assinatura.' });
+  const r = criarAssinatura({ ...b, projeto_id: pid }, req.user.email);
+  if (r.error) { if (novoP) { const l = store.bag('tenants'); l.splice(l.indexOf(novoP), 1); store.touch(); } return res.status(400).json({ error: r.error }); }
+  if (!clientesDoProjeto(pid).length) novoC = novoClienteNoProjeto(pid, String(b.primeiro_cliente || projetoPorId(pid).nome).trim().slice(0, 80), 3, req.user.email, 'assinatura');
+  if (novoC && pack(b.pack)?.modulos.includes('conteudo')) { novoC.meta_semanal = Math.min(21, Math.max(1, Math.round((limitesDe(r.assinatura).posts_mes || 4) / 4.3))); store.saveClientes(); }
+  const c = email ? await convidarParaProjeto(req, pid, email, 'admin') : null;
   res.json({ assinatura: viewAssinatura(r.assinatura), ...(c?.convite ? { convite: c.convite } : {}), ...(c?.error ? { aviso: `Assinatura criada, mas o convite não saiu: ${c.error}` } : {}) });
 });
-app.patch('/api/assinaturas/:id', requireUser, requireAdmin, (req, res) => aOut(res, editarAssinatura(req.params.id, req.body || {}, req.user.email)));
-app.post('/api/assinaturas/:id/pagamentos', requireUser, requireAdmin, (req, res) => aOut(res, registrarPagamento(req.params.id, req.body || {}, req.user.email)));
-app.post('/api/assinaturas/:id/convites', requireUser, requireAdmin, async (req, res) => {
+app.patch('/api/assinaturas/:id', requireUser, requireSuper, (req, res) => aOut(res, editarAssinatura(req.params.id, req.body || {}, req.user.email)));
+app.post('/api/assinaturas/:id/pagamentos', requireUser, requireSuper, (req, res) => aOut(res, registrarPagamento(req.params.id, req.body || {}, req.user.email)));
+app.post('/api/assinaturas/:id/convites', requireUser, requireSuper, async (req, res) => {
   const a = assinaturas().find((x) => x.id === req.params.id); if (!a) return res.status(404).json({ error: 'Assinatura não encontrada.' });
-  const r = await convidarCliente(req, a.cliente_id, req.body?.email);
+  const r = await convidarParaProjeto(req, a.projeto_id, req.body?.email, req.body?.papel || 'admin');
   return r.error ? res.status(400).json(r) : res.json({ ...r, assinatura: viewAssinatura(a) });
 });
-app.delete('/api/assinaturas/:id/usuarios/:email', requireUser, requireAdmin, (req, res) => {
+app.delete('/api/assinaturas/:id/usuarios/:email', requireUser, requireSuper, (req, res) => {
   const a = assinaturas().find((x) => x.id === req.params.id); if (!a) return res.status(404).json({ error: 'Assinatura não encontrada.' });
   const e = String(req.params.email).toLowerCase();
-  const inv = store.invites().find((i) => i.status === 'pending' && i.cliente_id === a.cliente_id && i.email === e);
+  const inv = convitesDoProjeto(a.projeto_id).find((i) => i.email === e);
   if (inv) { revokeInvite(inv.id, req.user.email); return res.json({ assinatura: viewAssinatura(a) }); }
-  if (!usuariosDoCliente(a.cliente_id).some((u) => u.email === e)) return res.status(404).json({ error: 'Acesso não encontrado neste cliente.' });
+  if (!usuariosDoProjeto(a.projeto_id).some((u) => u.email === e)) return res.status(404).json({ error: 'Acesso não encontrado neste projeto.' });
   const r = removeUser(e, req.user.email);
   return r.error ? res.status(400).json(r) : res.json({ assinatura: viewAssinatura(a) });
 });
-app.put('/api/packs/:id', requireUser, requireAdmin, (req, res) => { const r = salvarPack(req.params.id, req.body || {}, req.user.email); return r.error ? res.status(400).json(r) : res.json({ ...r, packs: Object.values(packs()) }); });
-// Minha conta (cliente): assinatura, pack, saldo do mês e pagamentos. A administradora consulta qualquer cliente com ?cliente=.
+app.put('/api/packs/:id', requireUser, requireSuper, (req, res) => { const r = salvarPack(req.params.id, req.body || {}, req.user.email); return r.error ? res.status(400).json(r) : res.json({ ...r, packs: Object.values(packs()) }); });
+// Minha assinatura: o projeto em uso (pack, contas, saldo do mês por conta e pagamentos).
+// O login de cliente final (portal) só recebe se o pedido está liberado, sem valores nem dados da assinatura do projeto.
 app.get('/api/conta', requireUser, (req, res) => {
-  const c = getCliente(req.user.role === 'cliente' ? req.user.cliente_id : req.query.cliente);
-  if (!c) return res.status(404).json({ error: 'Cliente não encontrado.' });
-  const a = assinaturaDoCliente(c.id);
-  res.json({ cliente: { id: c.id, nome: c.nome, kit_completo: kitCompleto(c.marca) }, assinatura: a ? viewAssinatura(a, { admin: false }) : null, situacao: situacao(a), modulos: MODULOS });
+  if (req.user.role === 'cliente') {
+    const c = getCliente(req.user.cliente_id); if (!c) return res.status(404).json({ error: 'Cliente não encontrado.' });
+    const a = assinaturaDoCliente(c.id); const s = situacao(a);
+    return res.json({ cliente: { id: c.id, nome: c.nome, kit_completo: kitCompleto(c.marca) }, assinatura: null, situacao: { codigo: s.bloqueia ? 'bloqueada' : 'ok', bloqueia: s.bloqueia, aviso: s.bloqueia ? 'Os pedidos estão pausados no momento. Fale com a agência.' : '' }, modulos: MODULOS, modulos_ativos: modulosDoProjeto(projetoDoCliente(c.id)) });
+  }
+  const p = projetoPorId(req.projeto); const a = assinaturaDoProjeto(p.id);
+  res.json({ projeto: { id: p.id, nome: p.nome }, assinatura: a ? viewAssinatura(a, { admin: false }) : null, situacao: situacao(a), modulos: MODULOS, modulos_ativos: modulosDoProjeto(p.id) });
 });
 
 // --- Agente e fila de aprovação ---
@@ -521,7 +639,10 @@ app.get('/api/content', requireUser, (req, res) => { const arq = req.query.arqui
 app.post('/api/content/:id/arquivar', requireUser, requireAdmin, async (req, res) => { const r = await arquivarItem(req.params.id, req.user.email); if (r.error) return res.status(400).json({ error: r.error }); res.json({ item: r.item, avisos: r.avisos || [] }); });
 app.post('/api/content/:id/restaurar', requireUser, requireAdmin, (req, res) => out(res, restaurarItem(req.params.id, req.user.email)));
 const out = (res, r, code = 400) => (r.error ? res.status(code).json({ error: r.error }) : res.json(r.item ? { item: r.item, ...(r.aviso ? { aviso: r.aviso, repetidos: r.repetidos } : {}) } : r));
-app.post('/api/content', requireUser, (req, res) => out(res, createItem(req.body || {}, req.user.email)));
+app.post('/api/content', requireUser, (req, res) => {
+  if (!ehSuperAdmin(req.user)) { const l = podePedir(getCliente(req.body?.cliente)?.id, req.body?.formato_midia); if (l.error) return res.status(403).json(l); }
+  out(res, createItem(req.body || {}, req.user.email));
+});
 app.patch('/api/content/:id', requireUser, (req, res) => out(res, editItem(req.params.id, req.body || {}, req.user.email)));
 app.post('/api/media/upload', requireUser, async (req, res) => out(res, await guardarImagem(req.body?.file, { temp: req.body?.efemera === true })));
 app.post('/api/content/:id/upload', requireUser, async (req, res) => out(res, await uploadSlides(req.params.id, req.body?.files, req.body?.observacoes, req.user.email)));
@@ -631,7 +752,8 @@ function dispararPedido(pedido) {
 // Pedidos ao time: comandos escritos no painel (criar pauta). O time os executa quando roda.
 app.get('/api/requests', requireUser, (req, res) => res.json({ pedidos: listRequests(req.query.status, req.query.cliente) }));
 app.post('/api/requests', requireUser, (req, res) => {
-  if (req.user.role === 'cliente') { const l = podePedir(req.user.cliente_id, req.body?.formato_midia); if (l.error) return res.status(403).json(l); }
+  // Projeto assinante (e o cliente final dele): assinatura em dia e saldo do mês da conta. A administração geral não tem trava.
+  if (!ehSuperAdmin(req.user)) { const l = podePedir(req.user.role === 'cliente' ? req.user.cliente_id : getCliente(req.body?.cliente)?.id, req.body?.formato_midia); if (l.error) return res.status(403).json(l); }
   const r = createRequest(req.body || {}, req.user.email);
   if (r.error) return out(res, r);
   const d = dispararPedido(r.pedido);
@@ -658,6 +780,7 @@ app.post('/api/requests/:id/email', requireUser, requireAdmin, async (req, res) 
 app.post('/api/team/run', requireUser, async (req, res) => {
   const cl = getCliente(req.body?.cliente);
   if (!cl) return res.status(404).json({ error: 'Cliente não encontrado.' });
+  if (!ehSuperAdmin(req.user) && !rotinaLiberada(cl.id)) return res.status(403).json({ status: 'fora_da_assinatura', error: 'O saldo de peças do mês desta conta acabou ou a assinatura está bloqueada.' });
   if (!autoDisponivel()) return res.status(400).json({ status: 'sem_chave', error: 'A execução automática precisa de ANTHROPIC_API_KEY no Render.' });
   if (!kitCompleto(cl.marca)) return res.status(400).json({ status: 'bloqueado', error: `O kit de marca de ${cl.nome} está incompleto. Preencha identidade, tom de voz, estilo visual e estilo de comunicação na aba Marca.` });
   if (autoRodando(cl.id)) return res.json({ status: 'ja_rodando', execucao: execucaoDe(cl.id) });
@@ -679,24 +802,35 @@ function arquivarCliente(c, arquivar, by) {
   store.saveClientes(); store.log({ type: arquivar ? 'cliente_arquivado' : 'cliente_restaurado', id: c.id, by });
   return { cliente: clientView(c) };
 }
-app.get('/api/clients', requireUser, (req, res) => res.json({ clientes: store.clientes().filter((c) => req.user.role !== 'cliente' || c.id === req.user.cliente_id).map(clientView) }));
+// Clientes do projeto em uso (o login de cliente final vê só o próprio).
+app.get('/api/clients', requireUser, (req, res) => {
+  const l = req.user.role === 'cliente' ? store.clientes().filter((c) => c.id === req.user.cliente_id) : clientesDoProjeto(req.projeto);
+  const lim = podeCriarCliente(req.projeto); const a = assinaturaDoProjeto(req.projeto);
+  res.json({ clientes: l.map(clientView), limite_contas: a ? limitesDe(a).contas : null, pode_criar: !!lim.ok && req.user.role === 'admin', motivo_limite: lim.error || '' });
+});
 app.get('/api/clients/:id', requireUser, (req, res) => {
   const c = getCliente(req.params.id);
-  return c ? res.json({ ...clientView(c), marca: c.marca }) : res.status(404).json({ error: 'Cliente não encontrado.' });
+  return c && (projetoDoCliente(c) === req.projeto || req.user.role === 'cliente') ? res.json({ ...clientView(c), marca: c.marca }) : res.status(404).json({ error: 'Cliente não encontrado.' });
 });
 const slug = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const cleanMeta = (v) => { const m = Number(v); return Number.isInteger(m) && m >= 1 && m <= 21 ? m : null; };
 const cleanContas = (c = {}) => ({ ig_user_id: String(c.ig_user_id || '').replace(/\D/g, '').slice(0, 30), fb_page_id: String(c.fb_page_id || '').replace(/\D/g, '').slice(0, 30), linkedin_author: String(c.linkedin_author || '').trim().replace(/[^\w:\-]/g, '').slice(0, 80), reddit_subreddit: String(c.reddit_subreddit || '').trim().replace(/^\/?(r\/)?/i, '').replace(/[^\w-]/g, '').slice(0, 40) });
 app.post('/api/clients/:id/arquivar', requireUser, requireAdmin, (req, res) => { const c = getCliente(req.params.id); if (!c) return res.status(404).json({ error: 'Cliente não encontrado.' }); const r = arquivarCliente(c, true, req.user.email); return r.error ? res.status(400).json(r) : res.json(r); });
-app.post('/api/clients/:id/restaurar', requireUser, requireAdmin, (req, res) => { const c = getCliente(req.params.id); if (!c) return res.status(404).json({ error: 'Cliente não encontrado.' }); res.json(arquivarCliente(c, false, req.user.email)); });
+app.post('/api/clients/:id/restaurar', requireUser, requireAdmin, (req, res) => {
+  const c = getCliente(req.params.id); if (!c) return res.status(404).json({ error: 'Cliente não encontrado.' });
+  if (c.arquivado) { const lim = podeCriarCliente(projetoDoCliente(c)); if (lim.error) return res.status(400).json({ error: lim.error }); }
+  res.json(arquivarCliente(c, false, req.user.email));
+});
+// Novo cliente no projeto em uso. Em projeto assinante, só até o número de contas do pack.
 app.post('/api/clients', requireUser, requireAdmin, (req, res) => {
   const nome = String(req.body?.nome || '').trim().slice(0, 80);
   if (!nome) return res.status(400).json({ error: 'Informe o nome do cliente.' });
-  if (getCliente(nome)) return res.status(400).json({ error: 'Já existe um cliente com esse nome.' });
-  const meta = cleanMeta(req.body?.meta_semanal ?? 3);
+  if (clientesDoProjeto(req.projeto).some((c) => slug(c.nome) === slug(nome))) return res.status(400).json({ error: 'Já existe um cliente com esse nome.' });
+  const lim = podeCriarCliente(req.projeto); if (lim.error) return res.status(400).json({ error: lim.error });
+  const a = assinaturaDoProjeto(req.projeto);
+  const meta = a && pack(a.pack)?.modulos.includes('conteudo') ? Math.min(21, Math.max(1, Math.round((limitesDe(a).posts_mes || 4) / 4.3))) : cleanMeta(req.body?.meta_semanal ?? 3);
   if (!meta) return res.status(400).json({ error: 'Meta semanal precisa ser um número de 1 a 21.' });
-  const c = store.addCliente({ id: slug(nome), nome, meta_semanal: meta, padrao: false, contas: {}, marca: { nome }, criado_em: new Date().toISOString() });
-  store.log({ type: 'cliente_criado', id: c.id, by: req.user.email });
+  const c = novoClienteNoProjeto(req.projeto, nome, meta, req.user.email);
   res.json(clientView(c));
 });
 app.put('/api/clients/:id', requireUser, requireAdmin, (req, res) => {
@@ -704,6 +838,8 @@ app.put('/api/clients/:id', requireUser, requireAdmin, (req, res) => {
   if (!c) return res.status(404).json({ error: 'Cliente não encontrado.' });
   const b = req.body || {};
   if (b.meta_semanal !== undefined) { const m = cleanMeta(b.meta_semanal); if (!m) return res.status(400).json({ error: 'Meta semanal precisa ser um número de 1 a 21.' }); c.meta_semanal = m; }
+  // Contas das redes (IDs de página/perfil) de projetos assinantes: fase 2, com a conexão própria de cada projeto.
+  if (b.contas && !ehSuperAdmin(req.user)) delete b.contas;
   if (b.contas) {
     // Os nomes da página e do Instagram (vindos do seletor de página) continuam enquanto os IDs não mudarem.
     const autorLi = String(b.contas.linkedin_author || '').trim();

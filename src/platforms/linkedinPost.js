@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { config } from '../config.js';
 import { store } from '../store.js';
-import { chaveDe, clienteAtual, comCliente } from '../chaves.js';
+import { chaveDe, clienteAtual, comCliente, usaChavesDoServidor } from '../chaves.js';
 
 // LinkedIn: OAuth2 (produto "Compartilhar no LinkedIn", escopo w_member_social). A usuária autoriza no site do LinkedIn;
 // o sistema guarda só o token de acesso (válido por ~60 dias; depois é preciso reconectar).
@@ -11,7 +11,7 @@ const VERSION = () => process.env.LINKEDIN_API_VERSION || '202510';
 export const appConfigured = () => !!(process.env.LINKEDIN_CLIENT_ID && process.env.LINKEDIN_CLIENT_SECRET);
 const saved = () => { const t = store.integ('linkedin'); return t && t.expira && Date.parse(t.expira) > Date.now() ? t : null; };
 // Com cliente em contexto, o token dele (aba Chaves) tem prioridade sobre o LinkedIn conectado no painel.
-const token = () => chaveDe(clienteAtual(), 'linkedin_token') || saved()?.access_token || config.social.linkedinToken || '';
+const token = () => chaveDe(clienteAtual(), 'linkedin_token') || (usaChavesDoServidor(clienteAtual()) ? saved()?.access_token || config.social.linkedinToken || '' : '');
 export const conectado = (clienteId) => (clienteId ? comCliente(clienteId, () => !!token()) : !!token());
 
 // Páginas exigem a API de Gerenciamento de Comunidade, que o LinkedIn só libera num app em que ela é o ÚNICO produto

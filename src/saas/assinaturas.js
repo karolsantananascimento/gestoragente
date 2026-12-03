@@ -1,17 +1,24 @@
-// Assinaturas dos clientes (packs). Cada cliente da agência assina um pack, ganha login próprio (papel "cliente")
-// e só enxerga a área dele. A administradora gerencia packs, assinantes, pagamentos e limites pelo painel.
+// Assinaturas por projeto (packs). Cada assinante ganha um PROJETO próprio (src/saas/tenants.js) com painel completo,
+// só com os clientes dele. O pack define quantas contas (clientes) o projeto pode ter: 1 nos packs simples e 5, 7 ou 15
+// nos packs de agência (o assinante cria os clientes dele no painel). Peças e vídeos por mês valem POR CONTA.
+// A administração geral (projeto Disco) gerencia packs, assinantes, pagamentos e limites.
 // Cobrança: por enquanto manual (a administradora registra o pagamento); o gateway entra depois sem mudar este formato.
 import crypto from 'node:crypto';
 import { store } from '../store.js';
 import { ehVideo, kitCompleto } from '../content.js';
+import { TENANT_PADRAO, projetos, projetoDoCliente, clientesDoProjeto } from './tenants.js';
 
 // Packs vendidos (pauta de dezembro do Gestor Agent). Os limites são ponto de partida: a administradora ajusta no painel.
-// posts_mes: peças por mês (imagem, carrossel e vídeo); videos_mes: quantas dessas podem ser vídeo; 0 = módulo sem conteúdo.
+// posts_mes: peças por mês por conta (imagem, carrossel e vídeo); videos_mes: quantas dessas podem ser vídeo; contas: clientes no projeto.
+// Os packs de agência nascem sem preço e fora de venda: a administradora define o preço e liga "à venda".
 export const PACKS_PADRAO = {
-  conteudo: { nome: 'Conteúdo', preco_brl: 550, modulos: ['conteudo'], posts_mes: 12, videos_mes: 4, usuarios: 2, descricao: 'Pauta, artes, vídeos e publicação nas redes, com aprovação.' },
-  trafego: { nome: 'Tráfego', preco_brl: 700, modulos: ['trafego'], posts_mes: 0, videos_mes: 0, usuarios: 2, descricao: 'Campanhas no Meta e no Google; nada gasta sem aprovação.' },
-  vendas: { nome: 'Vendas', preco_brl: 300, modulos: ['vendas'], posts_mes: 0, videos_mes: 0, usuarios: 2, descricao: 'Atendimento no WhatsApp, Direct e e-mail, com lead qualificado.' },
-  pack360: { nome: 'Pack 360', preco_brl: 1350, modulos: ['conteudo', 'trafego', 'vendas'], posts_mes: 12, videos_mes: 4, usuarios: 3, descricao: 'Conteúdo, tráfego pago e vendas numa assinatura só.' },
+  conteudo: { nome: 'Conteúdo', preco_brl: 550, modulos: ['conteudo'], posts_mes: 12, videos_mes: 4, usuarios: 2, contas: 1, descricao: 'Pauta, artes, vídeos e publicação nas redes, com aprovação.' },
+  trafego: { nome: 'Tráfego', preco_brl: 700, modulos: ['trafego'], posts_mes: 0, videos_mes: 0, usuarios: 2, contas: 1, descricao: 'Campanhas no Meta e no Google; nada gasta sem aprovação.' },
+  vendas: { nome: 'Vendas', preco_brl: 300, modulos: ['vendas'], posts_mes: 0, videos_mes: 0, usuarios: 2, contas: 1, descricao: 'Atendimento no WhatsApp, Direct e e-mail, com lead qualificado.' },
+  pack360: { nome: 'Pack 360', preco_brl: 1350, modulos: ['conteudo', 'trafego', 'vendas'], posts_mes: 12, videos_mes: 4, usuarios: 3, contas: 1, descricao: 'Conteúdo, tráfego pago e vendas numa assinatura só.' },
+  agencia5: { nome: 'Agência 5 contas', preco_brl: 0, modulos: ['conteudo', 'trafego', 'vendas'], posts_mes: 12, videos_mes: 4, usuarios: 3, contas: 5, ativo: false, descricao: 'Uma squad de agentes por cliente, com marca e contas separadas. Até 5 clientes.' },
+  agencia7: { nome: 'Agência 7 contas', preco_brl: 0, modulos: ['conteudo', 'trafego', 'vendas'], posts_mes: 12, videos_mes: 4, usuarios: 4, contas: 7, ativo: false, descricao: 'Uma squad de agentes por cliente, com marca e contas separadas. Até 7 clientes.' },
+  agencia15: { nome: 'Agência 15 contas', preco_brl: 0, modulos: ['conteudo', 'trafego', 'vendas'], posts_mes: 12, videos_mes: 4, usuarios: 6, contas: 15, ativo: false, descricao: 'Uma squad de agentes por cliente, com marca e contas separadas. Até 15 clientes.' },
 };
 export const MODULOS = { conteudo: 'Conteúdo', trafego: 'Tráfego pago', vendas: 'Vendas' };
 export const STATUS_ASSINATURA = { teste: 'Em teste', ativa: 'Ativa', pausada: 'Pausada', cancelada: 'Cancelada' };
@@ -56,6 +63,7 @@ export function salvarPack(id, b = {}, by) {
     posts_mes: modulos.includes('conteudo') ? inteiro(b.posts_mes ?? atual?.posts_mes) : 0,
     videos_mes: modulos.includes('conteudo') ? inteiro(b.videos_mes ?? atual?.videos_mes) : 0,
     usuarios: Math.max(1, inteiro(b.usuarios ?? atual?.usuarios ?? 2, 50)),
+    contas: Math.max(1, inteiro(b.contas ?? atual?.contas ?? 1, 100)),
     descricao: String(b.descricao ?? atual?.descricao ?? '').slice(0, 300),
     ativo: b.ativo === undefined ? atual?.ativo !== false : b.ativo !== false,
   };
@@ -69,15 +77,28 @@ export function salvarPack(id, b = {}, by) {
 const lista = () => store.bag('assinaturas');
 export const assinaturas = () => lista();
 const porId = (id) => lista().find((a) => a.id === id);
-// A assinatura vigente do cliente (a mais recente que não foi cancelada; se todas foram, a mais recente).
-export function assinaturaDoCliente(clienteId) {
-  const doCliente = lista().filter((a) => a.cliente_id === clienteId);
-  return doCliente.find((a) => a.status !== 'cancelada') || doCliente[0] || null;
+// A assinatura vigente do projeto (a mais recente que não foi cancelada; se todas foram, a mais recente).
+export function assinaturaDoProjeto(projetoId) {
+  if (!projetoId || projetoId === TENANT_PADRAO) return null; // o Disco é da casa: sem assinatura nem limites
+  const doProjeto = lista().filter((a) => a.projeto_id === projetoId);
+  return doProjeto.find((a) => a.status !== 'cancelada') || doProjeto[0] || null;
+}
+// Assinatura que vale para um cliente: a do projeto dele.
+export const assinaturaDoCliente = (clienteId) => assinaturaDoProjeto(projetoDoCliente(clienteId));
+export const limitesDe = (a) => { const p = a && pack(a.pack); return { posts_mes: a?.limites?.posts_mes ?? p?.posts_mes ?? 0, videos_mes: a?.limites?.videos_mes ?? p?.videos_mes ?? 0, usuarios: p?.usuarios ?? 1, contas: a?.limites?.contas ?? p?.contas ?? 1, proprios: !!a?.limites }; };
+// Quantos clientes o projeto ainda pode criar (Disco e projetos sem assinatura: a administração geral decide).
+export function podeCriarCliente(projetoId) {
+  const a = assinaturaDoProjeto(projetoId);
+  if (!a) return { ok: true };
+  const s = situacao(a); if (s.bloqueia) return { error: `Não dá para criar clientes agora: ${s.aviso}` };
+  const lim = limitesDe(a).contas; const n = clientesDoProjeto(projetoId, { arquivados: false }).length;
+  if (n >= lim) return { error: `O pack ${pack(a.pack)?.nome || a.pack} permite ${lim} conta(s) e todas já estão em uso. Arquive um cliente ou fale com a Gestor Agent para mudar de pack.` };
+  return { ok: true, restam: lim - n };
 }
 const hist = (a, by, texto) => { (a.historico ||= []).push({ at: agora(), by, texto }); if (a.historico.length > 100) a.historico.shift(); };
 
 export function situacao(a, hoje = hojeRecife()) {
-  if (!a) return { codigo: 'sem_assinatura', rotulo: 'Sem assinatura', bloqueia: true, aviso: 'Este cliente não tem assinatura.' };
+  if (!a) return { codigo: 'sem_assinatura', rotulo: 'Sem assinatura', bloqueia: false, aviso: '' }; // Disco e projetos internos: sem limites
   if (a.status === 'cancelada') return { codigo: 'cancelada', rotulo: 'Cancelada', bloqueia: true, aviso: 'Assinatura cancelada.' };
   if (a.status === 'pausada') return { codigo: 'pausada', rotulo: 'Pausada', bloqueia: true, aviso: 'Assinatura pausada pela administradora.' };
   if (a.status === 'teste') {
@@ -102,12 +123,19 @@ export function usoDoMesCliente(clienteId, mes = hojeRecife().slice(0, 7)) {
 
 export function moduloLiberado(clienteId, modulo) {
   const a = assinaturaDoCliente(clienteId);
-  return !!a && !situacao(a).bloqueia && !!pack(a.pack)?.modulos.includes(modulo);
+  if (!a) return true; // sem assinatura (Disco ou projeto interno): tudo liberado
+  return !situacao(a).bloqueia && !!pack(a.pack)?.modulos.includes(modulo);
+}
+// Módulos que o projeto usa (para o painel esconder as abas que o pack não inclui).
+export function modulosDoProjeto(projetoId) {
+  const a = assinaturaDoProjeto(projetoId);
+  return a ? (pack(a.pack)?.modulos || []) : Object.keys(MODULOS);
 }
 
-// Antes de aceitar um pedido do próprio cliente: assinatura em dia, módulo de conteúdo e saldo do mês.
+// Antes de aceitar um pedido de um projeto assinante: assinatura em dia, módulo de conteúdo e saldo do mês da conta.
 export function podePedir(clienteId, formato_midia) {
   const a = assinaturaDoCliente(clienteId);
+  if (!a) return { ok: true };
   const s = situacao(a);
   if (s.bloqueia) return { error: `Não dá para fazer pedidos agora: ${s.aviso}` };
   const p = pack(a.pack);
@@ -131,19 +159,26 @@ export function rotinaLiberada(clienteId) {
 
 const metaDoPack = (p) => Math.min(21, Math.max(1, Math.round((p?.posts_mes || 4) / 4.3)));
 
+const nomeProjeto = (id) => projetos().find((t) => t.id === id)?.nome || id;
+const ajustarMetas = (projetoId, p) => {
+  if (!p.modulos.includes('conteudo')) return;
+  for (const c of clientesDoProjeto(projetoId)) c.meta_semanal = metaDoPack(p);
+  store.saveClientes();
+};
 export function criarAssinatura(b = {}, by) {
-  const cl = store.clientes().find((c) => c.id === b.cliente_id);
-  if (!cl) return { error: 'Cliente não encontrado.' };
+  const pid = String(b.projeto_id || '');
+  if (!projetos().some((t) => t.id === pid)) return { error: 'Projeto não encontrado.' };
+  if (pid === TENANT_PADRAO) return { error: 'O projeto principal não tem assinatura.' };
   const p = pack(b.pack);
   if (!p) return { error: 'Escolha um pack válido.' };
-  const atual = assinaturaDoCliente(cl.id);
-  if (atual && atual.status !== 'cancelada') return { error: `${cl.nome} já tem assinatura no pack ${pack(atual.pack)?.nome || atual.pack}. Troque o pack na assinatura existente.` };
+  const atual = assinaturaDoProjeto(pid);
+  if (atual && atual.status !== 'cancelada') return { error: `${nomeProjeto(pid)} já tem assinatura no pack ${pack(atual.pack)?.nome || atual.pack}. Troque o pack na assinatura existente.` };
   const hoje = hojeRecife();
   const teste = inteiro(b.dias_teste, 60);
   const venc = b.vencimento ? String(b.vencimento) : somarDias(hoje, teste || 0);
   if (!dataValida(venc)) return { error: 'Data de vencimento inválida (use AAAA-MM-DD).' };
   const a = {
-    id: crypto.randomBytes(5).toString('hex'), cliente_id: cl.id, pack: p.id,
+    id: crypto.randomBytes(5).toString('hex'), projeto_id: pid, pack: p.id,
     valor_brl: b.valor_brl !== undefined && b.valor_brl !== '' ? brl(b.valor_brl) : p.preco_brl,
     status: teste ? 'teste' : 'ativa', inicio: hoje, fim_teste: teste ? somarDias(hoje, teste) : null,
     proximo_vencimento: venc, obs: String(b.obs || '').slice(0, 500),
@@ -151,8 +186,8 @@ export function criarAssinatura(b = {}, by) {
   };
   hist(a, by, `Assinatura criada no pack ${p.nome}${teste ? ` com ${teste} dias de teste` : ''}.`);
   lista().unshift(a);
-  if (p.modulos.includes('conteudo')) { cl.meta_semanal = metaDoPack(p); store.saveClientes(); }
-  store.touch(); store.log({ type: 'assinatura_criada', id: a.id, cliente: cl.id, pack: p.id, by });
+  ajustarMetas(pid, p);
+  store.touch(); store.log({ type: 'assinatura_criada', id: a.id, projeto: pid, pack: p.id, by });
   return { assinatura: a };
 }
 
@@ -164,8 +199,7 @@ export function editarAssinatura(id, b = {}, by) {
     const p = pack(b.pack); if (!p) return { error: 'Pack inválido.' };
     mud.push(`pack ${pack(a.pack)?.nome || a.pack} → ${p.nome}`); a.pack = p.id;
     if (b.valor_brl === undefined) a.valor_brl = p.preco_brl;
-    const cl = store.clientes().find((c) => c.id === a.cliente_id);
-    if (cl && p.modulos.includes('conteudo')) { cl.meta_semanal = metaDoPack(p); store.saveClientes(); }
+    ajustarMetas(a.projeto_id, p);
   }
   if (b.valor_brl !== undefined) { const v = brl(b.valor_brl); if (v !== a.valor_brl) { mud.push(`valor R$ ${a.valor_brl} → R$ ${v}`); a.valor_brl = v; } }
   if (b.status !== undefined && b.status !== a.status) {
@@ -182,6 +216,7 @@ export function editarAssinatura(id, b = {}, by) {
     const l = b.limites || {}; const novo = {};
     if (l.posts_mes !== undefined && l.posts_mes !== '') novo.posts_mes = inteiro(l.posts_mes);
     if (l.videos_mes !== undefined && l.videos_mes !== '') novo.videos_mes = inteiro(l.videos_mes);
+    if (l.contas !== undefined && l.contas !== '') novo.contas = Math.max(1, inteiro(l.contas, 100));
     a.limites = Object.keys(novo).length ? novo : undefined; mud.push(a.limites ? `limites próprios ${JSON.stringify(novo)}` : 'limites do pack');
   }
   if (b.obs !== undefined) a.obs = String(b.obs).slice(0, 500);
@@ -208,24 +243,27 @@ export function registrarPagamento(id, b = {}, by) {
   return { assinatura: a };
 }
 
-export const usuariosDoCliente = (clienteId) => store.users().filter((u) => u.role === 'cliente' && u.cliente_id === clienteId && u.status !== 'pendente')
-  .map((u) => ({ email: u.email, nome: u.nome || '', ultimo_acesso: u.lastLoginAt || null }));
-export const convitesDoCliente = (clienteId) => store.invites().filter((i) => i.status === 'pending' && i.cliente_id === clienteId && Date.now() <= Date.parse(i.expiresAt))
-  .map((i) => ({ id: i.id, email: i.email, expira: i.expiresAt }));
+// Pessoas com acesso ao painel do projeto (administradores e colaboradores dele) e convites pendentes.
+export const usuariosDoProjeto = (projetoId) => store.users().filter((u) => (u.tenant_id || TENANT_PADRAO) === projetoId && u.role !== 'cliente' && u.status !== 'pendente')
+  .map((u) => ({ email: u.email, nome: u.nome || '', papel: u.role, ultimo_acesso: u.lastLoginAt || null }));
+export const convitesDoProjeto = (projetoId) => store.invites().filter((i) => i.status === 'pending' && (i.tenant_id || TENANT_PADRAO) === projetoId && i.role !== 'cliente' && Date.now() <= Date.parse(i.expiresAt))
+  .map((i) => ({ id: i.id, email: i.email, papel: i.role, expira: i.expiresAt }));
 
 export function viewAssinatura(a, { admin = true } = {}) {
-  const cl = store.clientes().find((c) => c.id === a.cliente_id);
   const p = pack(a.pack);
   const s = situacao(a);
+  const lim = limitesDe(a);
+  const contas = clientesDoProjeto(a.projeto_id, { arquivados: false });
   const v = {
-    id: a.id, cliente_id: a.cliente_id, cliente: cl?.nome || a.cliente_id,
+    id: a.id, projeto_id: a.projeto_id, projeto: nomeProjeto(a.projeto_id),
     pack: p ? { id: p.id, nome: p.nome, modulos: p.modulos, descricao: p.descricao } : { id: a.pack, nome: a.pack, modulos: [] },
     valor_brl: a.valor_brl, status: a.status, situacao: s, inicio: a.inicio, fim_teste: a.fim_teste, proximo_vencimento: a.proximo_vencimento,
-    limites: { posts_mes: a.limites?.posts_mes ?? p?.posts_mes ?? 0, videos_mes: a.limites?.videos_mes ?? p?.videos_mes ?? 0, usuarios: p?.usuarios ?? 1, proprios: !!a.limites },
-    uso: usoDoMesCliente(a.cliente_id),
+    limites: lim,
+    // uso do mês por conta (as peças e vídeos do pack valem para cada cliente do projeto)
+    contas: contas.map((c) => ({ id: c.id, nome: c.nome, kit_completo: kitCompleto(c.marca), uso: usoDoMesCliente(c.id) })),
     pagamentos: a.pagamentos.slice(0, admin ? 24 : 12).map(({ registrado_por, ...x }) => (admin ? { ...x, registrado_por } : x)),
   };
-  if (admin) Object.assign(v, { obs: a.obs, historico: (a.historico || []).slice(-20).reverse(), usuarios: usuariosDoCliente(a.cliente_id), convites: convitesDoCliente(a.cliente_id), kit_completo: !!cl && kitCompleto(cl.marca) });
+  if (admin) Object.assign(v, { obs: a.obs, historico: (a.historico || []).slice(-20).reverse(), usuarios: usuariosDoProjeto(a.projeto_id), convites: convitesDoProjeto(a.projeto_id) });
   return v;
 }
 

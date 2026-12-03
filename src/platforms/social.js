@@ -3,7 +3,7 @@ import { httpJson } from '../http.js';
 import { store } from '../store.js';
 import * as reddit from './reddit.js';
 import * as linkedin from './linkedinPost.js';
-import { chaveDe } from '../chaves.js';
+import { chaveDe, usaChavesDoServidor } from '../chaves.js';
 
 // Adaptadores das redes sociais usados pela Mariana. Cada um expõe:
 //   configured(): bool
@@ -18,6 +18,7 @@ export function contasDe(clienteId) {
   const c = store.cliente(clienteId);
   const own = c?.contas || {};
   const padrao = !c || c.padrao;
+  const srv = usaChavesDoServidor(c?.id); // cliente de projeto assinante não usa o token do servidor
   return {
     fbPageId: own.fb_page_id || (padrao ? config.social.fbPageId : ''),
     igUserId: own.ig_user_id || (padrao ? config.social.igUserId : ''),
@@ -25,7 +26,7 @@ export function contasDe(clienteId) {
     linkedinAuthor: own.linkedin_author || (padrao ? config.social.linkedinAuthor : ''),
     padrao,
     // Tokens: os do cliente (aba Chaves) têm prioridade; sem eles, o token do Usuário do Sistema do Render.
-    metaToken: chaveDe(c?.id, 'meta_token') || config.meta.token,
+    metaToken: chaveDe(c?.id, 'meta_token') || (srv ? config.meta.token : ''),
     pageToken: chaveDe(c?.id, 'meta_page_token') || (padrao ? config.social.fbPageToken : ''),
     tokenProprio: !!chaveDe(c?.id, 'meta_token'),
   };

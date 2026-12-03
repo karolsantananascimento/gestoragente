@@ -38,7 +38,8 @@ const normalize = (s) => {
   s.integracoes ||= {};
   s.cerebro ||= { memorias: [] }; s.cerebro.memorias ||= [];
   s.tenants ||= []; s.uso ||= {};
-  s.assinaturas ||= []; s.packs ||= {}; // assinaturas dos clientes e ajustes dos packs (src/saas/assinaturas.js)
+  s.assinaturas ||= []; s.packs ||= {}; // assinaturas dos projetos e ajustes dos packs (src/saas/assinaturas.js)
+  s.assinaturas = s.assinaturas.filter((a) => a.projeto_id); // formato antigo (assinatura por cliente) nunca foi para produção
   for (const u of s.users) u.tenant_id ||= 'principal';
   s.vendas ||= { leads: [], config: {}, disparos: [] };
   s.vendas.leads ||= []; s.vendas.config ||= {}; s.vendas.disparos ||= [];
@@ -50,6 +51,7 @@ const normalize = (s) => {
     }));
   }
   for (const c of s.clientes) {
+    c.tenant_id ||= 'principal'; // projeto dono do cliente; os que já existiam são do projeto principal (Disco)
     const kit = kitPadrao(c.id);
     if (kit) { c.marca ||= {}; for (const [k, v] of Object.entries(kit)) if (!c.marca[k] || (k === 'nome' && Object.keys(c.marca).length === 1)) c.marca[k] = v; }
   }
@@ -326,7 +328,8 @@ export const store = {
     const k = String(idOuNome || '').trim().toLowerCase();
     if (!k) return load().clientes.find((c) => c.padrao) || load().clientes[0];
     const slug = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    return load().clientes.find((c) => c.id === k || slug(c.nome) === slug(k) || slug(c.id) === slug(k));
+    // id exato primeiro: com vários projetos, dois clientes podem ter o mesmo nome (o id é sempre único)
+    return load().clientes.find((c) => c.id === k) || load().clientes.find((c) => slug(c.nome) === slug(k) || slug(c.id) === slug(k));
   },
   addCliente(c) { load().clientes.push(c); save(); return c; },
   saveClientes() { save(); },
