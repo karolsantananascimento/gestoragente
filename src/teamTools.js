@@ -8,7 +8,7 @@ import { config } from './config.js';
 import { AGENTS, promptOf, teamInfo } from './team.js';
 import { revisar } from './revisao.js';
 import { listarLeads, getLead, viewLead } from './vendas.js';
-import { createItem, editItem, submitArt, submitVideo, ehVideo, scheduleItem, listItems, cronograma, planoSemanas, listRequests, closeRequest, kitCompleto, getCliente, STATUS } from './content.js';
+import { createItem, editItem, submitArt, submitVideo, ehVideo, scheduleItem, listItems, cronograma, planoSemanas, listRequests, closeRequest, kitCompleto, getCliente, STATUS, pautasNoPedido, formatoExigido } from './content.js';
 
 const nomeDe = (id) => store.cliente(id)?.nome || id;
 const view = (c) => ({
@@ -78,7 +78,7 @@ export const teamTools = [
     params: { cliente: { type: 'string', desc: 'Nome ou id do cliente (opcional; padrão: todos)' } },
     handler: async ({ cliente }) => {
       const cl = cliente ? getCliente(cliente) : null; if (cliente && !cl) return { status: 'erro', erro: 'Cliente não encontrado.' };
-      return { status: 'ok', pedidos: listRequests('aberto', cl?.id).map((r) => ({ pedido_id: r.id, cliente: nomeDe(r.cliente_id), pedido: r.texto, canais: r.canais, formato_midia: r.formato_midia, formato_marcado_pela_usuaria: !r.formato_inferido, especificacao: r.formato_midia ? especificacao(r.formato_midia, r.tamanhos) : undefined, data_sugerida: r.data_publicacao || undefined })) };
+      return { status: 'ok', pedidos: listRequests('aberto', cl?.id).map((r) => ({ pedido_id: r.id, cliente: nomeDe(r.cliente_id), pedido: r.texto, canais: r.canais, formato_midia: r.formato_midia, formato_marcado_pela_usuaria: !r.formato_inferido, especificacao: r.formato_midia ? especificacao(r.formato_midia, r.tamanhos) : undefined, data_sugerida: r.data_publicacao || undefined, pecas_pedidas: pautasNoPedido(r.texto), pecas_ja_criadas: (r.itens || []).length || undefined })) };
     },
   },
   {
@@ -140,12 +140,26 @@ export const teamTools = [
       const cl = getCliente(a.cliente);
       if (!cl) return { status: 'erro', erro: `Cliente não encontrado. Clientes: ${store.clientes().map((c) => c.nome).join(', ')}.` };
       if (!kitCompleto(cl.marca)) return { status: 'erro', erro: `O kit de marca de ${cl.nome} está incompleto (identidade, tom de voz, estilo visual e de comunicação). Peça à administradora para preencher na aba Marca antes de criar pautas.` };
-      if (a.pedido_id && !a.formato_midia) { const pd = listRequests('aberto').find((x) => x.id === a.pedido_id); if (pd?.formato_midia) { a.formato_midia = pd.formato_midia; if (!a.tamanhos?.length) a.tamanhos = pd.tamanhos; } }
+      // Pedido do painel: a pauta SEGUE o que foi pedido. Pedido de uma peça só: formato e data pedidos valem sobre o que a IA escolheu.
+      const pd = a.pedido_id ? listRequests('aberto').find((x) => x.id === a.pedido_id) : null;
+      const metaPedido = pd ? pautasNoPedido(pd.texto) : 0;
+      if (pd) {
+        const fmt = formatoExigido(pd);
+        if (fmt && metaPedido === 1 && a.formato_midia !== fmt) { a.formato_midia = fmt; a.formato = undefined; if (!a.tamanhos?.length) a.tamanhos = pd.tamanhos; }
+        else if (!a.formato_midia && pd.formato_midia) { a.formato_midia = pd.formato_midia; if (!a.tamanhos?.length) a.tamanhos = pd.tamanhos; }
+        const dia = String(pd.data_publicacao || '').slice(0, 10);
+        if (dia && metaPedido === 1 && String(a.data_publicacao || '').slice(0, 10) !== dia) a.data_publicacao = dia + (String(a.data_publicacao || '').slice(10) || String(pd.data_publicacao).slice(10));
+      }
       if (!a.formato_midia && !a.formato) return { status: 'erro', erro: 'Defina o formato (formato_midia): ig_feed, ig_carrossel, ig_story, google_display (vão para o Luiz) ou reels, tiktok, yt_shorts, yt_widescreen (vão para o Vítor).' };
       if (ehVideo(a) && String(a.roteiro || '').trim().length < 40) return { status: 'erro', erro: 'Pauta de vídeo precisa de roteiro cena a cena (gancho de 3 s, falas, texto na tela, duração e CTA) no campo roteiro.' };
       const r = createItem(a, 'hugo');
-      if (!r.error && a.pedido_id) closeRequest(a.pedido_id, r.item.id, 'hugo');
-      return wrap(r);
+      if (r.error || !a.pedido_id) return wrap(r);
+      if (!pd) { closeRequest(a.pedido_id, r.item.id, 'hugo'); return wrap(r); }
+      // Pedido de várias peças ("3 posts"): só fecha quando todas existirem; até lá avisa quantas faltam.
+      const itens = [...(pd.itens || []), r.item.id];
+      store.updatePedido(pd.id, { itens });
+      if (itens.length >= metaPedido) { closeRequest(pd.id, r.item.id, 'hugo'); return wrap(r); }
+      return { ...wrap(r), pedido_incompleto: `Este pedido pede ${metaPedido} peças; já existem ${itens.length}. Crie as ${metaPedido - itens.length} que faltam com o mesmo pedido_id (${pd.id}).` };
     },
   },
   {

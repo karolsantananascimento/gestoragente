@@ -543,7 +543,15 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
     <button id="ovSend"><i data-i="send"></i> Enviar</button>
   </form>
   <div class="cmd-sugs" id="ovSugs">
+    <button type="button" data-s="Crie um post para o Instagram sobre ">Post no Instagram</button>
     <button type="button" data-s="Crie um post de carrossel sobre ">Criar carrossel</button>
+    <button type="button" data-s="Crie um reels sobre ">Criar reels</button>
+    <button type="button" data-s="Crie uma sequência de stories sobre ">Criar stories</button>
+    <button type="button" data-s="Crie um post para o LinkedIn sobre ">Post no LinkedIn</button>
+    <button type="button" data-s="Crie um vídeo para o TikTok sobre ">Vídeo para TikTok</button>
+    <button type="button" data-s="Crie um post de promoção sobre ">Promoção ou oferta</button>
+    <button type="button" data-s="Crie um post para a data comemorativa ">Data comemorativa</button>
+    <button type="button" data-s="Crie banners do Google Display sobre ">Banner Google</button>
     <button type="button" data-s="Crie 3 posts para a próxima semana sobre ">Planejar a semana</button>
     <button type="button" data-s="listar pauta">Ver a pauta</button>
     <button type="button" data-s="ajustar criativo ">Ajustar um criativo</button>
@@ -694,6 +702,9 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
       <div id="sugs">
         <button type="button" class="ghost" data-s="criar pauta de ">Criar pauta</button>
         <button type="button" class="ghost" data-s="criar pauta de carrossel sobre ">Criar carrossel</button>
+        <button type="button" class="ghost" data-s="Crie um reels sobre ">Criar reels</button>
+        <button type="button" class="ghost" data-s="Crie uma sequência de stories sobre ">Criar stories</button>
+        <button type="button" class="ghost" data-s="Crie 3 posts para a próxima semana sobre ">Planejar a semana</button>
         <button type="button" class="ghost" data-s="listar pauta">Listar pauta</button>
         <button type="button" class="ghost" data-s="ajustar criativo ">Ajustar criativo</button>
       </div>
@@ -3024,6 +3035,9 @@ async function loadRequests() {
     const stTxt = p.status === 'aberto' ? (st?.rodando ? ['Em execução', 'pri'] : ['Aguardando produção', 'warn']) : p.status === 'atendido' ? ['Produzida', 'ok'] : ['Cancelada', ''];
     head.append(mkEl('span', stTxt[0], 'tag ' + stTxt[1]));
     if (p.email) head.append(mkEl('span', p.email.enviado ? 'E-mail enviado' : 'E-mail não enviado', 'tag ' + (p.email.enviado ? 'ok' : 'bad')));
+    // conferência automática do sistema: as peças criadas seguem o pedido (quantidade, formato, data)?
+    if (p.conferencia) { const c = p.conferencia; const tg = mkEl('span', c.ok ? `Conferido: ${c.pecas_criadas} de ${c.pecas_pedidas} peça(s), conforme o pedido` : 'Conferência: ' + c.problemas.join(', '), 'tag ' + (c.ok ? 'ok' : 'bad')); tg.title = 'Conferência automática feita pelo sistema ao fim da rodada do time'; head.append(tg); }
+    else if (p.status === 'aberto' && (p.itens || []).length) head.append(mkEl('span', `${p.itens.length} peça(s) criada(s), produzindo o resto`, 'tag pri'));
     head.append(mkEl('span', `${p.em ? fmt(p.em) : ''}${p.por ? ' · ' + String(p.por).split('@')[0] : ''}`));
     const txt = mkEl('div', p.texto, 'cap'); txt.style.cssText = 'font-size:13px;color:var(--text);max-height:7.5em;overflow:hidden;width:100%';
     const meta = mkEl('div', `${catF(p.formato_midia)?.nome ? catF(p.formato_midia).nome + ' · ' : ''}${p.canais.map((k) => CH_NAMES[k] || k).join(', ')}${p.data_publicacao ? ' · para ' + p.data_publicacao.split('T')[0].split('-').reverse().join('/') : ''}`, 'meta');
