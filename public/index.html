@@ -894,6 +894,12 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
       <div id="prOut"></div>
     </section>
 
+    <section class="panel admin-only" id="cfgUsoIA">
+      <div class="panel-h"><h2>Consumo de IA e segundo cérebro</h2></div>
+      <div class="sub">Quanto a IA custou neste mês, quanto veio do cache (mais barato) e o que o time já aprendeu. O cérebro do time é um cofre do Obsidian na pasta <code>cerebro/</code> do projeto.</div>
+      <dl class="facts" id="usoOut" style="margin:8px 0 0"></dl>
+    </section>
+
     <section class="panel">
       <details class="disc"><summary>Informações do sistema</summary><div class="in">
         <dl class="facts" style="margin:8px 0 0"><dt>Modo</dt><dd id="sysModo">—</dd><dt>Plataformas</dt><dd id="pg">—</dd><dt>Armazenamento</dt><dd id="sysStore">—</dd><dt>Automação</dt><dd id="sysAuto">—</dd></dl>
@@ -2027,11 +2033,29 @@ async function loadConfig(sub) {
   loadStatus().catch(() => {});
   if (me.role !== 'admin') return;
   renderClientes();
-  await Promise.all([loadTeam().catch((e) => { $('#invErr').textContent = e.message; }), loadChaves().catch((e) => { $('#chErr').textContent = e.message; }), loadProntidao().catch((e) => { $('#prResumo').textContent = e.message; })]);
+  await Promise.all([loadTeam().catch((e) => { $('#invErr').textContent = e.message; }), loadChaves().catch((e) => { $('#chErr').textContent = e.message; }), loadProntidao().catch((e) => { $('#prResumo').textContent = e.message; }), loadUsoIA().catch(() => {})]);
   const alvo = sub === 'chaves' ? '#cfgChaves' : sub === 'equipe' ? '#cfgEquipe' : null;
   if (alvo) $(alvo).scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 // Prontidão: um checklist por etapa (✓ pronto, ✗ bloqueia, ! aviso/passo manual), com o que fazer em cada pendência.
+async function loadUsoIA() {
+  if (me?.role !== 'admin') return;
+  const r = await api('/api/saas/uso');
+  const u = r.uso, usd = (x) => 'US$ ' + Number(x || 0).toFixed(2);
+  const origens = Object.entries(u.por_origem || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}: ${usd(v)}`).join(' · ') || '—';
+  const linhas = [
+    ['Mês', u.mes],
+    ['Gasto com IA', usd(u.custo_usd) + (u.teto_usd ? ` de ${usd(u.teto_usd)} (teto)` : ' (sem teto)')],
+    ['Chamadas', String(u.chamadas)],
+    ['Vindo do cache', Math.round((u.aproveitamento_cache || 0) * 100) + '% da entrada'],
+    ['Por área', origens],
+    ['Economia ligada', [r.ia.cache && 'cache de prompt', r.ia.esforco && `esforço ${r.ia.esforco_chat}`, r.ia.buscaFerramentas && 'ferramentas sob demanda'].filter(Boolean).join(', ') || 'nenhuma'],
+    ['Segundo cérebro', `${r.cerebro.skills} skills · ${r.cerebro.memorias} memórias`],
+    ['Empresa (SaaS)', `${r.empresa.nome} · plano ${r.empresa.plano_detalhes.nome}`],
+  ];
+  const out = $('#usoOut'); out.innerHTML = '';
+  for (const [k, v] of linhas) out.append(mkEl('dt', k), mkEl('dd', v));
+}
 async function loadProntidao(testar) {
   if (me?.role !== 'admin') return;
   const cli = CUR; $('#prName').textContent = cliNome(); $('#prResumo').textContent = testar ? 'Testando as chaves…' : '';

@@ -10,6 +10,8 @@ process.env.RESEND_API_KEY = 're_teste'; process.env.VENDAS_EMAIL_FROM = 'Felipe
 fs.rmSync('./data/vendas-test', { recursive: true, force: true });
 let fails = 0; const ok = (c, m) => { console.log(c ? 'ok   ' : 'FALHA', m); if (!c) fails++; };
 const enviados = []; const emails = []; let passoIA = 0; let iaModo = 'off'; const crm = []; const iaReqs = [];
+// o prompt vai em blocos (parte fixa com cache + parte variável)
+const sysTxt = (b) => (typeof b.system === 'string' ? b.system : (b.system || []).map((x) => x.text).join('\n'));
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url); const j = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
   if (u === 'https://api.resend.com/emails') { emails.push(JSON.parse(opts.body)); return j({ id: 'em' + emails.length }); }
@@ -130,10 +132,10 @@ ok(v.salvarConfig('lumiere', { produtos: [{ resumo: 'sem nome' }] }).error && v.
 config.anthropicKey = 'sk-ant-teste'; iaStatus.erro = ''; iaModo = 'produto';
 const tec = v.addLead({ cliente: 'disco', nome: 'Rui', telefone: '81933330001', origem: 'meta_lead_ads', consentimento: true }).lead;
 await v.receberMensagem({ id: 'w20', de: '5581933330001', texto: 'Preciso de um sistema para minha empresa' });
-ok(/Catálogo/.test(iaReqs[0].system) && /disco-tech/.test(iaReqs[0].system) && iaReqs[0].tools[0].input_schema.properties.produto.enum.includes('disco-mida') === false, 'sem produto definido o Felipe recebe o catálogo');
+ok(/Catálogo/.test(sysTxt(iaReqs[0])) && /disco-tech/.test(sysTxt(iaReqs[0])) && iaReqs[0].tools[0].input_schema.properties.produto.enum.includes('disco-mida') === false, 'sem produto definido o Felipe recebe o catálogo');
 ok(tec.produto === 'disco-tech' && /Ficha do produto[\s\S]*Disco Tech/.test(JSON.stringify(iaReqs[1].messages)), 'ao identificar o produto, a ficha completa volta para a IA');
 await v.receberMensagem({ id: 'w21', de: '5581933330001', texto: 'É para controlar pedidos' });
-ok(/### Disco Tech/.test(iaReqs[2].system) && !/### Disco Mídia/.test(iaReqs[2].system), 'com produto conhecido, a conversa usa só a ficha dele');
+ok(/### Disco Tech/.test(sysTxt(iaReqs[2])) && !/### Disco Mídia/.test(sysTxt(iaReqs[2])), 'com produto conhecido, a conversa usa só a ficha dele');
 config.anthropicKey = ''; iaModo = 'off';
 // Roteiro sem IA usa as perguntas do produto
 const zeMsg = v.addLead({ cliente: 'operizy', nome: 'Ana Loja', telefone: '81922220001', produto: 'Operizy', origem: 'crm', consentimento: true }).lead;

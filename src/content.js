@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { lembrar } from './cerebro.js';
 import { FORMATOS, formatoPorId, idDeLegado, tamanhosDe, especificacao, detectarFormato } from './formatos.js';
 import { config } from './config.js';
 import { store } from './store.js';
@@ -311,6 +312,8 @@ export function requestChanges(id, nota, by) {
   hist(it, by, `Ajustes pedidos: ${texto}`);
   store.saveContent();
   store.log({ type: 'content_changes', id, by });
+  // vira memória do cliente no segundo cérebro: o time não repete o mesmo erro nas próximas peças
+  lembrar({ cliente: it.cliente_id, titulo: `Ajuste pedido: ${it.titulo || ''}`.slice(0, 80), texto, tags: ['ajuste', it.formato_midia || it.formato].filter(Boolean) }, by || 'painel');
   return { item: it };
 }
 

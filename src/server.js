@@ -21,7 +21,7 @@ import { revisar } from './revisao.js';
 import { runTrafego } from './trafegoCmd.js';
 import * as linkedin from './platforms/linkedinPost.js';
 import { importarPautasDeArquivo, aplicarArtesDeArquivo } from './planilha.js';
-import { chat, resetSession, atenderPedidos, criarCriativos, autoDisponivel, autoRodando, rodarTodos, iaStatus, iaComProblema, msgIA, marcarIA, estimarRodada, execucaoDe, previsaoCriativo } from './agent.js';
+import { recursosIA, chat, resetSession, atenderPedidos, criarCriativos, autoDisponivel, autoRodando, rodarTodos, iaStatus, iaComProblema, msgIA, marcarIA, estimarRodada, execucaoDe, previsaoCriativo } from './agent.js';
 import { runCommand } from './commands.js';
 import { criarRascunhoDoPedido } from './rascunho.js';
 import { verifyGoogleIdToken } from './googleAuth.js';
@@ -30,6 +30,10 @@ import { salvarVideo, limparVideos, MAX_VIDEO, TIPOS_VIDEO, MAX_VIDEO_PAUTA, gua
 import { sugerirPublico } from './segmentacao.js';
 import { teamInfo } from './team.js';
 import { prontidao } from './prontidao.js';
+import { cerebroResumo, exportarMemorias, memoriasDoCliente, buscar as buscarCerebro, recarregarCerebro } from './cerebro.js';
+import { garantirTenantPadrao, tenantDe } from './saas/tenants.js';
+import { usoDoMes } from './saas/uso.js';
+import { plano } from './saas/planos.js';
 import { verChaves, salvarChaves, validarChavesMeta } from './chaves.js';
 import { addSource, refreshSource, removeSource, listSources } from './sources.js';
 import { redesDe } from './platforms/social.js';
@@ -62,6 +66,7 @@ const requireUser = (req, res, next) => {
   const user = readSession(token);
   if (!user) return res.status(401).json({ error: 'Sessão inválida ou expirada. Entre novamente.' });
   req.user = user;
+  req.tenant = tenantDe(user); // empresa do usuário (SaaS): hoje sempre a principal
   next();
 };
 const requireAdmin = (req, res, next) =>
@@ -314,6 +319,11 @@ app.get('/api/status', requireUser, (req, res) =>
   res.json({ modo: config.dryRun ? 'SIMULAÇÃO' : 'REAL', tetos: config.caps, plataformas: platformStatus(), redes: redesDe(req.query.cliente), armazenamento: store.mode(), chat: !!config.anthropicKey, automacao: autoDisponivel(), ia_erro: iaComProblema() ? iaStatus.erro : '', rodando: autoRodando(store.cliente(req.query.cliente)?.id), execucao: execucaoDe(store.cliente(req.query.cliente)?.id) }));
 
 // Prontidão do fluxo por etapa. ?testar=1 pergunta às APIs (Anthropic, OpenAI, Meta) se as chaves valem.
+// Consumo de IA do mês, recursos de economia ligados e o segundo cérebro (pré-estrutura do SaaS).
+app.get('/api/saas/uso', requireUser, requireAdmin, (req, res) => { const t = tenantDe(req.user); res.json({ empresa: { id: t.id, nome: t.nome, plano: t.plano, plano_detalhes: plano(t.plano) }, uso: usoDoMes(t.id), ia: recursosIA(), cerebro: cerebroResumo() }); });
+app.get('/api/cerebro/memorias', requireUser, (req, res) => res.json({ memorias: req.query.busca ? buscarCerebro(String(req.query.busca), { cliente: req.query.cliente }) : memoriasDoCliente(req.query.cliente, 50) }));
+app.get('/api/cerebro/exportar', requireUser, requireAdmin, (req, res) => res.json({ arquivos: exportarMemorias() }));
+app.post('/api/cerebro/recarregar', requireUser, requireAdmin, (req, res) => res.json({ notas: recarregarCerebro() }));
 app.get('/api/prontidao', requireUser, requireAdmin, async (req, res) => { try { res.json(await prontidao(req.query.cliente, { testar: req.query.testar === '1' })); } catch (e) { res.status(500).json({ error: e.message }); } });
 app.get('/api/social/check', requireUser, requireAdmin, async (req, res) => { try { res.json(await diagnostico(store.cliente(req.query.cliente)?.id)); } catch (e) { res.status(500).json({ error: e.message }); } });
 
@@ -706,6 +716,7 @@ app.get('/:cliente', (req, res, next) => {
 });
 
 await store.init().then((m) => console.log(`[store] armazenamento: ${m}`));
+garantirTenantPadrao();
 { // criativos de campanha enviados e nunca usados somem em 48 h
   const limpar = () => { try { const v = limparVideos(48 * 3600e3); if (v) console.log(`[media] ${v} vídeo(s) temporário(s) apagado(s)`); const n = store.limparMediaTemp(48 * 3600e3); if (n) console.log(`[media] ${n} criativo(s) temporário(s) apagado(s)`); } catch (e) { console.error('[media]', e.message); } };
   limpar(); setInterval(limpar, 3600e3).unref();

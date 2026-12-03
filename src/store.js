@@ -36,6 +36,9 @@ const normalize = (s) => {
   s.seeded ||= [];
   s.pedidos ||= [];
   s.integracoes ||= {};
+  s.cerebro ||= { memorias: [] }; s.cerebro.memorias ||= [];
+  s.tenants ||= []; s.uso ||= {};
+  for (const u of s.users) u.tenant_id ||= 'principal';
   s.vendas ||= { leads: [], config: {}, disparos: [] };
   s.vendas.leads ||= []; s.vendas.config ||= {}; s.vendas.disparos ||= [];
   // Áreas de trabalho por cliente. O kit/pautas que existiam antes pertencem à Disco (cliente padrão).
@@ -216,6 +219,9 @@ export const store = {
   },
   removeContent(ids) { const s = load(); const set = new Set(ids); s.content = s.content.filter((c) => !set.has(c.id)); save(); return set.size; },
   saveContent() { save(); },
+  // Coleções genéricas (segundo cérebro, empresas do SaaS, consumo de IA). Quem altera chama touch() para gravar.
+  bag: (k) => load()[k],
+  touch() { save(); },
   settings: () => ({ meta_semanal: 3, ...load().settings }),
   setSettings(p) { Object.assign(load().settings, p); save(); return this.settings(); },
   seeded: () => load().seeded,

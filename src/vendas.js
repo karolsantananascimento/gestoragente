@@ -10,6 +10,9 @@ import * as wa from './platforms/whatsapp.js';
 import * as dm from './platforms/metaDm.js';
 import * as email from './platforms/email.js';
 
+// Modelo do Felipe: o principal por padrão; AI_MODEL_FELIPE=claude-haiku-5-5 corta o custo das conversas (mensagens curtas).
+const MODEL_FELIPE = () => process.env.AI_MODEL_FELIPE || config.model;
+
 // Felipe Macedo — SDR (pré-vendas) com IA. Modelo: SDR conversacional BANT/SPIN (como 11x Alice, Artisan Ava, HubSpot Breeze, salesbots do Kommo):
 // recebe lead de campanha → primeiro contato (template aprovado) → conversa curta e uma pergunta por vez → qualifica → entrega ao humano.
 // Regras fixas: só fala com quem tem consentimento, respeita "PARAR", nunca inventa preço/promessa, avisa que é assistente virtual se perguntado,
@@ -228,12 +231,12 @@ function emailInicialRoteiro(l, cfg) {
 }
 async function emailInicialIA(l, cfg) {
   if (!config.anthropicKey) return null;
-  const { anthropic, iaComProblema, marcarIA } = await import('./agent.js');
+  const { chamarIA, iaComProblema, marcarIA } = await import('./agent.js');
   if (iaComProblema()) return null;
   const sys = `${prompt()}\n\n---\nCANAL: e-mail. Você vai escrever o PRIMEIRO e-mail para este lead.\nDados do lead: nome="${trunc(l.nome, 60)}", origem=${l.origem}${l.campanha ? `, campanha="${trunc(l.campanha, 80)}"` : ''}${l.produto ? `, produto de interesse=${l.produto}` : ''}.\n\n${contextoMarca(cfg, l)}`;
   const pedido = `Escreva o primeiro e-mail: apresente-se como Felipe, assistente virtual da empresa; conecte com a dor que o produto resolve; termine com UMA pergunta de qualificação (sugestão: "${perguntaInicial(l, cfg)}"). Até 90 palavras no corpo, sem emoji, sem promessas, sem assinatura nem link de descadastro (são adicionados automaticamente).\nFormato exato: primeira linha "Assunto: ..." (até 60 caracteres), uma linha em branco e o corpo.`;
   try {
-    const res = await anthropic().messages.create({ model: config.model, max_tokens: 500, system: sys, messages: [{ role: 'user', content: pedido }] });
+    const res = await chamarIA({ model: MODEL_FELIPE(), max_tokens: 3000, effort: 'low', system: [sys], messages: [{ role: 'user', content: pedido }] }, { origem: 'felipe', cliente: l.cliente_id });
     marcarIA(null);
     const t = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
     const m = t.match(/^\s*Assunto:\s*(.+)\n+([\s\S]+)$/i);
@@ -468,7 +471,7 @@ function contextoMarca(cfg, lead) {
 }
 async function responderComIA(l, cfg) {
   if (!config.anthropicKey) return null;
-  const { anthropic, iaComProblema, marcarIA } = await import('./agent.js');
+  const { chamarIA, iaComProblema, marcarIA } = await import('./agent.js');
   if (iaComProblema()) return null;
   const hist = l.mensagens.filter((m) => ['lead', 'felipe', 'humano'].includes(m.de) && !m.erro).slice(-24).map((m) => ({ role: m.de === 'lead' ? 'user' : 'assistant', content: trunc(m.texto, 1200) }));
   const msgs = []; // alterna papéis e começa com 'user'
@@ -482,7 +485,8 @@ async function responderComIA(l, cfg) {
   let texto = '';
   try {
     for (let t = 0; t < 4; t++) {
-      const res = await anthropic().messages.create({ model: config.model, max_tokens: 700, system: sys, tools, messages: msgs });
+      const res = await chamarIA({ model: MODEL_FELIPE(), max_tokens: 4000, effort: 'low', system: [sys], tools, messages: msgs }, { origem: 'felipe', cliente: l.cliente_id });
+      if (res.stop_reason === 'pause_turn') { msgs.push({ role: 'assistant', content: res.content }); continue; }
       const uso = res.content.filter((b) => b.type === 'tool_use');
       texto = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim() || texto;
       if (res.stop_reason !== 'tool_use' || !uso.length) break;
