@@ -1818,11 +1818,11 @@ function proposalBox(parent, a) {
   } else res.textContent = 'Aguardando um administrador aprovar.';
   box.appendChild(res); parent.appendChild(box);
 }
-async function enviarAoAgente(text, log, btn, sess, espelho) {
+async function enviarAoAgente(text, log, btn, sess, espelho, extra) {
   addTo(log, 'me', text); if (espelho) addTo(espelho, 'me', text);
   const wait = addTo(log, 'ai', 'Pensando…'); if (btn) btn.disabled = true;
   try {
-    const r = await api('/api/chat', { method: 'POST', body: JSON.stringify({ sessionId: sess, message: text, cliente: CUR }) });
+    const r = await api('/api/chat', { method: 'POST', body: JSON.stringify({ sessionId: sess, message: text, cliente: CUR, ...(extra || {}) }) });
     wait.textContent = r.reply || '(sem resposta)';
     if (espelho) addTo(espelho, 'ai', r.reply || '(sem resposta)');
     if (r.acao) proposalBox(wait, r.acao);
@@ -1847,7 +1847,8 @@ $('#ovForm').onsubmit = async (e) => {
     catch (err) { addTo(box, 'ai', 'Não foi possível enviar: ' + err.message); }
     $('#ovSend').disabled = false; setTimeout(() => loadOverview().catch(() => {}), 1500); return;
   }
-  await enviarAoAgente(t, box, $('#ovSend'), sid, $('#log'));
+  // pedido: o que não for comando fixo (ajustar, listar, campanhas) é registrado como pedido e entra em produção
+  await enviarAoAgente(t, box, $('#ovSend'), sid, $('#log'), { pedir: true });
   const more = btnEl('Continuar a conversa', 'arrow', 'link-btn'); more.dataset.go = 'chat'; more.style.alignSelf = 'flex-start'; box.appendChild(more);
   setTimeout(() => loadOverview().catch(() => {}), 1500);
 };

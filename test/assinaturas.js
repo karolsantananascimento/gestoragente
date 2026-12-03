@@ -157,6 +157,14 @@ try {
   r = await call(`/api/assinaturas/${a1.id}`, { method: 'PATCH', token: admin, body: { status: 'cancelada' } });
   ok(r.status === 200 && (await call('/api/requests', { method: 'POST', token: u1, body: { texto: 'x' } })).status === 403, 'cancelar bloqueia os pedidos do projeto');
   ok((await call('/api/requests', { method: 'POST', token: admin, body: { cliente: 'disco', texto: 'O Disco segue normal' } })).status === 200, 'o Disco segue normal');
+  // Caixa "Peça algo ao seu time" da visão geral: texto livre (sem palavra de comando) vira pedido registrado
+  {
+    const antes = (await call('/api/requests?cliente=disco', { token: admin })).data.pedidos?.length ?? 0;
+    const rc = await call('/api/chat', { method: 'POST', token: admin, body: { message: 'Um vídeo mostrando os bastidores do evento de sábado', cliente: 'disco', pedir: true } });
+    const depois = (await call('/api/requests?cliente=disco', { token: admin })).data.pedidos?.length ?? 0;
+    ok(rc.status === 200 && rc.data.pedido?.id && depois === antes + 1, 'pedido livre da visão geral fica registrado');
+    ok(/Pedido registrado/.test(rc.data.reply || ''), 'a resposta confirma o pedido registrado');
+  }
 
   // 13) Portal do cliente final continua respondendo
   ok((await fetch(BASE + '/portal')).status === 200, 'portal do cliente final responde em /portal');

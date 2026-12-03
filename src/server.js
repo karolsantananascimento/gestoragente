@@ -601,7 +601,7 @@ app.get('/api/linkedin/callback', async (req, res) => {
 });
 
 app.post('/api/chat', requireUser, async (req, res) => {
-  const { sessionId = 'default', message, cliente } = req.body || {};
+  const { sessionId = 'default', message, cliente, pedir } = req.body || {};
   if (!message || typeof message !== 'string') return res.status(400).json({ error: 'Mensagem vazia.' });
   try {
     // 1) comandos de conteúdo (criar pauta, ajustar criativo, listar) funcionam mesmo sem IA
@@ -623,6 +623,17 @@ app.post('/api/chat', requireUser, async (req, res) => {
     // 2) comandos de tráfego (pausar/ativar/orçamento no Meta) viram propostas para aprovação
     const tr = await runTrafego({ texto: message, by: req.user.email });
     if (tr.handled) return res.json({ reply: tr.reply, acao: tr.acao, pending: pendingActions(), comando: true });
+    // 3) caixa "Peça algo ao seu time" (visão geral): o que não é comando fixo vira PEDIDO registrado e entra em produção,
+    //    em vez de virar só conversa com a IA (que podia responder sem registrar nada).
+    if (pedir) {
+      const cl = getCliente(cliente);
+      if (!ehSuperAdmin(req.user)) { const l = podePedir(cl?.id); if (l.error) return res.status(403).json(l); }
+      const r = createRequest({ cliente: cl?.id, texto: message }, req.user.email);
+      if (r.error) return res.status(400).json({ error: r.error });
+      const d = dispararPedido(r.pedido);
+      store.log({ type: 'comando', by: req.user.email, cliente: r.pedido.cliente_id });
+      return res.json({ reply: `Pedido registrado para ${cl.nome}. ${d.texto || ''}`.trim(), pedido: r.pedido, automatico: d.modo, pending: pendingActions(), comando: true });
+    }
     res.json(await chat(`${req.user.email}:${sessionId}`, message, req.user.email, getCliente(cliente)?.nome));
   } catch (e) {
     console.error('[chat]', e);
