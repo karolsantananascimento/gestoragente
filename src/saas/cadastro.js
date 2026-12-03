@@ -2,6 +2,7 @@ import { store } from '../store.js';
 import { config } from '../config.js';
 import { criarProjeto, projetos } from './tenants.js';
 import { criarAssinatura, pack, packs, limitesDe } from './assinaturas.js';
+import { hashPassword } from '../users.js';
 
 // Cadastro pela página de vendas (/vendas) com a conta Google: a pessoa ganha um projeto próprio, um teste grátis do pack
 // de entrada e entra como administradora do painel desse projeto. Quem já tem conta só faz login.
@@ -26,13 +27,18 @@ function nomeLivre(n) {
   for (let i = 2; ; i++) if (!usados.has(`${n} (${i})`.toLowerCase())) return `${n} (${i})`;
 }
 
-// email e nome vêm do Google (já verificados). empresa: nome do negócio digitado na página.
-// Devolve { email, novo } para o servidor emitir a sessão, ou { error }.
-export function cadastroAutoatendimento({ email, nome, empresa } = {}) {
+// Com Google: email e nome vêm do Google (já verificados) e quem já tem conta só entra.
+// Com senha (senha informada): conta nova com e-mail e senha; e-mail que já tem conta precisa entrar pela senha.
+// empresa: nome do negócio digitado na página. Devolve { email, novo } para o servidor emitir a sessão, ou { error }.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export function cadastroAutoatendimento({ email, nome, empresa, senha } = {}) {
   const e = norm(email);
-  if (!e) return { error: 'A conta Google não informou e-mail.' };
+  const comSenha = senha !== undefined;
+  if (!e) return { error: comSenha ? 'Informe o seu e-mail.' : 'A conta Google não informou e-mail.' };
+  if (comSenha && !EMAIL_RE.test(e)) return { error: 'E-mail inválido.' };
   const existente = store.users().find((u) => u.email === e);
-  if (existente || e === config.adminEmail) {
+  if (existente || e === config.adminEmail || config.superAdmins.includes(e)) {
+    if (comSenha) return { error: 'Este e-mail já tem conta. Use "Entrar" com a sua senha.', ja_existe: true };
     if (existente?.status === 'pendente') return { error: 'Seu cadastro está aguardando a liberação da administradora.' };
     return { email: e, novo: false };
   }
@@ -41,12 +47,14 @@ export function cadastroAutoatendimento({ email, nome, empresa } = {}) {
   if (store.users().filter((u) => u.via === 'vendas' && String(u.createdAt).startsWith(hoje)).length >= LIMITE_POR_DIA()) return { error: 'Muitos cadastros hoje. Tente amanhã ou fale com a gente pelo WhatsApp.' };
   const n = String(empresa || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   if (n.length < 2) return { error: 'Informe o nome do seu negócio.', pedir_empresa: true };
+  if (comSenha && String(nome || '').trim().length < 2) return { error: 'Informe o seu nome.' };
+  if (comSenha && String(senha).length < 8) return { error: 'A senha precisa ter ao menos 8 caracteres.' };
 
   const p = criarProjeto({ nome: nomeLivre(n), by: e });
   if (p.error) return p;
   const pid = p.projeto.id;
   const pk = packDoTeste();
-  const a = criarAssinatura({ projeto_id: pid, pack: pk, dias_teste: diasDeTeste(), obs: 'Cadastro pela página de vendas (Google).' }, e);
+  const a = criarAssinatura({ projeto_id: pid, pack: pk, dias_teste: diasDeTeste(), obs: `Cadastro pela página de vendas (${comSenha ? 'e-mail e senha' : 'Google'}).` }, e);
   if (a.error) { const l = store.bag('tenants'); l.splice(l.indexOf(p.projeto), 1); store.touch(); return a; }
   // primeiro cliente (conta) com o nome do negócio; a meta semanal acompanha o saldo do pack
   let id = slug(n) || 'cliente';
@@ -54,7 +62,7 @@ export function cadastroAutoatendimento({ email, nome, empresa } = {}) {
   for (let i = 2; store.clientes().some((c) => c.id === id); i++) id = `${slug(n)}-${i}`;
   const meta = Math.min(21, Math.max(1, Math.round((limitesDe(a.assinatura).posts_mes || 4) / 4.3)));
   store.addCliente({ id, nome: n, tenant_id: pid, meta_semanal: meta, padrao: false, contas: {}, marca: { nome: n }, criado_em: new Date().toISOString() });
-  store.addUser({ email: e, nome: String(nome || '').trim().slice(0, 80), role: 'admin', status: 'ativo', tenant_id: pid, via: 'vendas', createdAt: new Date().toISOString(), lastLoginAt: new Date().toISOString() });
+  store.addUser({ email: e, nome: String(nome || '').trim().slice(0, 80), role: 'admin', status: 'ativo', tenant_id: pid, via: 'vendas', ...(comSenha ? { passwordHash: hashPassword(String(senha)) } : {}), createdAt: new Date().toISOString(), lastLoginAt: new Date().toISOString() });
   store.log({ type: 'cadastro_vendas', email: e, projeto: pid, pack: pk, cliente: id });
   return { email: e, novo: true, projeto: { id: pid, nome: p.projeto.nome } };
 }

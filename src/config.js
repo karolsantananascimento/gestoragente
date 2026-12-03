@@ -23,6 +23,9 @@ export const config = {
   appPassword: process.env.APP_PASSWORD || '',
   // Conta administradora principal. Entra com este e-mail + APP_PASSWORD até definir a própria senha no painel.
   adminEmail: (process.env.ADMIN_EMAIL || 'knasck@gmail.com').trim().toLowerCase(),
+  // Administração geral do SaaS além da conta principal (ex.: sócios): e-mails separados por vírgula em SUPER_ADMINS.
+  // Essas contas são sempre administradoras do projeto principal (Disco) e veem e controlam todos os assinantes.
+  superAdmins: (process.env.SUPER_ADMINS || '').split(/[,;\s]+/).map((e) => e.trim().toLowerCase()).filter(Boolean),
   // Assina as sessões. Se não definido, deriva de APP_PASSWORD + MCP_TOKEN (sessões sobrevivem a reinícios).
   sessionSecret: process.env.SESSION_SECRET || `derived:${process.env.APP_PASSWORD || ''}:${process.env.MCP_TOKEN || ''}`,
   publicUrl: (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, ''),

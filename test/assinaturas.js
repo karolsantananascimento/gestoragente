@@ -12,7 +12,7 @@ fs.rmSync(DIR, { recursive: true, force: true });
 
 let fails = 0;
 const ok = (cond, msg) => { console.log(`${cond ? 'OK  ' : 'FALHA'} ${msg}`); if (!cond) fails++; };
-const env = { ...process.env, PORT: String(PORT), DATA_DIR: DIR, DRY_RUN: 'true', APP_PASSWORD: 'senha-do-admin-1', MCP_TOKEN: 'tok', ADMIN_EMAIL: ADMIN, AUTO_TEAM_DAILY: 'false', SECRETS_DIR: './nao-existe', PUBLIC_URL: BASE };
+const env = { ...process.env, PORT: String(PORT), DATA_DIR: DIR, DRY_RUN: 'true', APP_PASSWORD: 'senha-do-admin-1', MCP_TOKEN: 'tok', ADMIN_EMAIL: ADMIN, SUPER_ADMINS: 'socio@teste.local, Socia@Teste.local', AUTO_TEAM_DAILY: 'false', SECRETS_DIR: './nao-existe', PUBLIC_URL: BASE };
 for (const k of ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'META_ACCESS_TOKEN', 'META_AD_ACCOUNT_ID', 'RENDER_EXTERNAL_URL', 'DATABASE_URL', 'RESEND_API_KEY', 'SAAS_NOME']) delete env[k];
 const srv = spawn('node', ['src/server.js'], { env, stdio: 'ignore' });
 const done = (code) => { srv.kill(); fs.rmSync(DIR, { recursive: true, force: true }); process.exitCode = code; setTimeout(() => process.exit(code), 200).unref(); };
@@ -160,6 +160,33 @@ try {
 
   // 13) Portal do cliente final continua respondendo
   ok((await fetch(BASE + '/portal')).status === 200, 'portal do cliente final responde em /portal');
+
+  // Página inicial = página de vendas; o painel fica em /painel; convites antigos (/?invite=) ainda abrem o painel
+  const html = async (p) => (await fetch(BASE + p)).text();
+  ok((await html('/')).includes('Seu marketing rodando'), 'endereço principal abre a página de vendas');
+  ok((await html('/painel')).includes('id="loginForm"'), '/painel abre o painel');
+  ok((await html('/?invite=abc')).includes('id="loginForm"'), 'link de convite antigo (/?invite=) continua abrindo o painel');
+  r = await call('/api/invites', { method: 'POST', token: admin, body: { email: 'socio@teste.local', role: 'member' } });
+  ok(r.status === 200 && r.data.link.includes('/painel?invite='), 'convites novos apontam para /painel');
+
+  // Administração geral (SUPER_ADMINS): mesmo convidado como colaborador, vira administrador do Disco e vê os assinantes
+  const socio = await aceitar(r.data.link, 'senha-do-socio-1');
+  r = await call('/api/me', { token: socio });
+  ok(r.data.role === 'admin' && r.data.super === true && r.data.projeto.principal, 'sócio em SUPER_ADMINS é administração geral');
+  ok((await call('/api/assinaturas', { token: socio })).status === 200, 'sócio vê e controla os assinantes');
+
+  // Cadastro com e-mail e senha pela página: projeto próprio em teste grátis, já logado
+  r = await call('/api/cadastro', { method: 'POST', body: { nome: 'Rita', empresa: 'Rita Doces', email: 'rita@doces.com', password: 'senha-rita-1' } });
+  ok(r.status === 200 && r.data.token && r.data.novo, 'cadastro com e-mail e senha cria a conta e já entra');
+  const rita = r.data.token;
+  r = await call('/api/me', { token: rita });
+  ok(r.data.role === 'admin' && !r.data.super && r.data.projeto.nome === 'Rita Doces' && r.data.projeto.situacao?.codigo === 'teste', 'cadastro cai no próprio projeto, em teste grátis, sem acesso geral');
+  ok((await call('/api/clients', { token: rita })).data.clientes.map((c) => c.nome).join() === 'Rita Doces', 'projeto novo já tem o primeiro cliente');
+  ok((await call('/api/assinaturas', { token: rita })).status === 403, 'assinante do cadastro não vê outros assinantes');
+  ok((await call('/api/login', { method: 'POST', body: { email: 'rita@doces.com', password: 'senha-rita-1' } })).status === 200, 'depois entra com a senha criada');
+  ok((await call('/api/cadastro', { method: 'POST', body: { nome: 'X', empresa: 'Outra', email: 'rita@doces.com', password: 'qualquer-1' } })).status === 409, 'e-mail já cadastrado não cria outra conta nem entra sem a senha');
+  r = await call('/api/cadastro', { method: 'POST', body: { nome: 'Y', empresa: 'Y Ltda', email: 'socia@teste.local', password: 'qualquer-1' } }); ok(r.status === 409, 'e-mail da administração geral (mesmo sem conta ainda) não vira assinante');
+  ok((await call('/api/cadastro', { method: 'POST', body: { nome: 'Zé', empresa: 'Zé', email: 'ze@x.com', password: 'curta' } })).status === 400, 'senha curta é recusada');
 } catch (e) {
   console.error(e); fails++;
 }

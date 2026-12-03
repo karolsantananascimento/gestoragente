@@ -44,9 +44,10 @@ export function getUser(email) {
   const stored = store.users().find((u) => u.email === e);
   if (stored?.status === 'pendente') return null; // cadastro ainda não liberado: sem acesso
   if (stored) {
-    const role = e === config.adminEmail ? 'admin' : stored.role;
-    // A administradora principal é sempre do projeto principal. Os demais ficam presos ao projeto deles.
-    const tenant_id = e === config.adminEmail ? PRINCIPAL : stored.tenant_id || PRINCIPAL;
+    const geral = e === config.adminEmail || config.superAdmins.includes(e); // administração geral (SUPER_ADMINS)
+    const role = geral ? 'admin' : stored.role;
+    // A administração geral é sempre do projeto principal. Os demais ficam presos ao projeto deles.
+    const tenant_id = geral ? PRINCIPAL : stored.tenant_id || PRINCIPAL;
     // Usuário-cliente sem cliente válido (ex.: cliente apagado) ou de projeto excluído fica sem acesso, nunca vira acesso geral.
     if (role === 'cliente' && !clienteExiste(stored.cliente_id)) return null;
     if (!projetoAtivo(tenant_id)) return null;
