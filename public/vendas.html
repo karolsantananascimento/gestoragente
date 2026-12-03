@@ -195,14 +195,23 @@ footer { background:var(--ink); color:var(--on-dark-3); font-size:13px; padding:
 footer .wrap { display:flex; flex-wrap:wrap; gap:12px; justify-content:space-between; }
 footer a { color:var(--on-dark-2); }
 
-/* janela de cadastro / login */
+.btn-link-d { color:var(--on-dark-2); background:transparent; padding-left:8px; padding-right:8px; }
+.btn-link-d:hover { color:#fff; }
+@media (max-width:640px) { .admin-lk { display:none; } }
+/* janela de acesso */
+.seg { display:flex; gap:4px; background:var(--bg); border-radius:999px; padding:4px; margin:0 40px 18px 0; }
+.seg button { flex:1; border:0; background:transparent; border-radius:999px; padding:8px 6px; font-size:13px; font-weight:600; color:var(--text-3); }
+.seg button.on { background:#fff; color:var(--primary-text); box-shadow:0 1px 3px rgba(17,24,39,.12); }
+.ou { display:flex; align-items:center; gap:10px; color:var(--text-3); font-size:13px; margin:14px 0; }
+.ou::before, .ou::after { content:""; flex:1; height:1px; background:var(--border); }
 .modal { position:fixed; inset:0; z-index:50; background:rgba(11,11,30,.62); backdrop-filter:blur(4px); display:grid; place-items:center; padding:16px; }
 .dlg { width:100%; max-width:440px; background:#fff; border-radius:var(--r-xl); padding:28px; box-shadow:0 30px 80px rgba(0,0,0,.35); position:relative; }
 .dlg h3 { margin:0 0 6px; font-size:22px; letter-spacing:-.02em; }
 .dlg .s2 { margin:0 0 18px; color:var(--text-3); font-size:15px; }
 .dlg .x { position:absolute; top:14px; right:14px; width:34px; height:34px; border-radius:50%; border:0; background:var(--bg); font-size:18px; color:var(--text-3); }
 .dlg label { display:block; font-size:14px; font-weight:600; margin-bottom:6px; }
-.dlg input { width:100%; font:inherit; font-size:16px; padding:12px 14px; border:1px solid #D1D5DB; border-radius:10px; margin-bottom:16px; }
+.dlg input { width:100%; font:inherit; font-size:16px; padding:11px 14px; border:1px solid #D1D5DB; border-radius:10px; margin-bottom:12px; }
+.dlg { max-height:calc(100vh - 32px); overflow-y:auto; }
 .dlg input:focus { outline:none; border-color:var(--primary); box-shadow:0 0 0 3px rgba(101,85,237,.2); }
 #gBox { min-height:44px; display:flex; justify-content:center; }
 .dlg .err { color:#B4232A; font-size:14px; margin-top:12px; min-height:20px; }
@@ -224,8 +233,9 @@ footer a { color:var(--on-dark-2); }
       <a href="#time">O time</a><a href="#como">Como funciona</a><a href="#seguranca">Segurança</a><a href="#planos">Planos</a>
     </nav>
     <div class="acts">
+      <button class="btn btn-link-d btn-sm admin-lk" type="button" data-abrir="admin">Administrador</button>
       <button class="btn btn-ghost-d btn-sm" type="button" data-abrir="entrar">Entrar</button>
-      <button class="btn btn-grad btn-sm" type="button" data-abrir="cadastro">Teste grátis</button>
+      <button class="btn btn-grad btn-sm" type="button" data-abrir="cadastro">Criar conta</button>
     </div>
   </div>
 </header>
@@ -239,10 +249,10 @@ footer a { color:var(--on-dark-2); }
       <h1>Seu marketing rodando. <em>Sem você fazer tudo.</em></h1>
       <p class="lead">Seis agentes de IA planejam, criam, publicam, anunciam e respondem seus leads. Você só dá o ok.</p>
       <div class="cta-row">
-        <button class="btn btn-grad" type="button" data-abrir="cadastro">Começar teste grátis com Google</button>
+        <button class="btn btn-grad" type="button" data-abrir="cadastro">Começar teste grátis</button>
         <a class="btn btn-ghost-d" href="#como">Ver como funciona</a>
       </div>
-      <div class="fine" id="heroFine">Sem cartão. Você entra com a sua conta Google e o time começa pela sua marca.</div>
+      <div class="fine" id="heroFine">Sem cartão. Crie a conta em um minuto e o time começa pela sua marca.</div>
     </div>
     <div class="mock" aria-label="Exemplo da fila de aprovação">
       <div class="mock-h"><b>Fila de aprovação</b><span class="pill">● 3 prontos</span></div>
@@ -471,7 +481,7 @@ footer a { color:var(--on-dark-2); }
     <p class="kicker">Próximos passos</p>
     <h2>Veja o seu novo time trabalhando</h2>
     <div class="steps-mini">
-      <div><b>1. Cadastro</b>Entre com o Google</div>
+      <div><b>1. Cadastro</b>Crie a sua conta</div>
       <div><b>2. Configuração</b>Kit de marca e redes</div>
       <div><b>3. Primeira semana</b>O time entrega e você aprova</div>
     </div>
@@ -485,26 +495,43 @@ footer a { color:var(--on-dark-2); }
 </main>
 
 <footer>
-  <div class="wrap"><span>Gestor Agent é um produto <a href="https://odisco.com.br" target="_blank" rel="noopener">odisco.com.br</a></span><span><a href="/">Entrar com e-mail e senha</a></span></div>
+  <div class="wrap"><span>Gestor Agent é um produto <a href="https://odisco.com.br" target="_blank" rel="noopener">odisco.com.br</a></span><span><a href="#entrar" data-abrir="entrar">Entrar</a> · <a href="#admin" data-abrir="admin">Área do administrador</a></span></div>
 </footer>
 
-<!-- ===== CADASTRO / LOGIN COM GOOGLE ===== -->
+<!-- ===== ACESSO: ENTRAR, CRIAR CONTA E ÁREA DO ADMINISTRADOR ===== -->
 <div class="modal hidden" id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitulo">
   <div class="dlg">
     <button class="x" type="button" id="mFechar" aria-label="Fechar">×</button>
     <div id="mForm">
-      <h3 id="mTitulo">Comece o seu teste grátis</h3>
-      <p class="s2" id="mSub">Crie a sua conta com o Google. Leva menos de um minuto.</p>
-      <ul id="mInclui"></ul>
-      <div id="mEmpresaBox">
-        <label for="mEmpresa">Nome do seu negócio</label>
-        <input id="mEmpresa" maxlength="80" autocomplete="organization" placeholder="Ex.: Studio Bella Forma">
+      <div class="seg" id="mAbas" role="tablist" aria-label="Acesso">
+        <button type="button" role="tab" data-m="entrar">Entrar</button>
+        <button type="button" role="tab" data-m="cadastro">Criar conta</button>
+        <button type="button" role="tab" data-m="admin">Administrador</button>
       </div>
-      <div id="gBox" aria-live="polite"></div>
+      <h3 id="mTitulo">Entrar</h3>
+      <p class="s2" id="mSub"></p>
+      <ul id="mInclui"></ul>
+      <form id="mFormSenha" novalidate>
+        <div id="mCadCampos">
+          <label for="mNome">Seu nome</label>
+          <input id="mNome" maxlength="80" autocomplete="name" placeholder="Ex.: Ana Lima">
+          <label for="mEmpresa">Nome do seu negócio</label>
+          <input id="mEmpresa" maxlength="80" autocomplete="organization" placeholder="Ex.: Studio Bella Forma">
+        </div>
+        <label for="mEmail">E-mail</label>
+        <input id="mEmail" type="email" autocomplete="username" placeholder="voce@empresa.com" required>
+        <label for="mSenha">Senha</label>
+        <input id="mSenha" type="password" autocomplete="current-password" placeholder="Sua senha" required>
+        <button class="btn btn-grad" id="mEnviar" style="width:100%">Entrar</button>
+      </form>
+      <div id="gArea" class="hidden">
+        <div class="ou"><span>ou</span></div>
+        <div id="gBox" aria-live="polite"></div>
+      </div>
       <div class="err" id="mErr" role="alert"></div>
       <div class="alt" id="mAlt"></div>
     </div>
-    <div class="wait hidden" id="mWait"><div class="spin"></div><span id="mWaitTxt">Preparando o seu painel…</span></div>
+    <div class="wait hidden" id="mWait"><div class="spin"></div><span id="mWaitTxt">Entrando…</span></div>
   </div>
 </div>
 
@@ -556,71 +583,127 @@ renderPlanos(PADRAO);
 fetch('/api/planos').then((r) => r.json()).then((j) => {
   CAD = j.cadastro || CAD; GOOGLE = j.google;
   if (j.planos?.length) renderPlanos(j.planos);
-  $('#heroFine').textContent = CAD.aberto ? `Teste grátis de ${CAD.dias_teste} dias, sem cartão. Você entra com a sua conta Google.` : 'Fale com a gente para liberar o seu acesso.';
+  $('#heroFine').textContent = CAD.aberto ? `Teste grátis de ${CAD.dias_teste} dias, sem cartão. Crie a conta em um minuto.` : 'Fale com a gente para liberar o seu acesso.';
 }).catch(() => {});
 
-// ---------- cadastro e login com Google ----------
-// Um clique no botão do Google: se a pessoa já tem conta, entra no painel; se não, cria o projeto dela em teste grátis.
-let MODO = 'cadastro', CRED = '', gPronto = false, gIniciado = false;
+// ---------- acesso: entrar, criar conta (teste grátis) e área do administrador ----------
+// E-mail e senha sempre; "Continuar com o Google" aparece quando o login Google estiver configurado no servidor.
+let MODO = 'entrar', CRED = '', gPronto = false, gIniciado = false, G_ID = '';
+const TXT = {
+  entrar: ['Entrar', 'Acesse o painel do seu projeto.', 'Entrar'],
+  cadastro: ['Comece o seu teste grátis', '', 'Criar conta e começar'],
+  admin: ['Área do administrador', 'Administração geral do Gestor Agent: assinantes, projetos e packs.', 'Entrar como administrador'],
+};
 function abrir(modo) {
   MODO = modo; CRED = '';
   const cad = modo === 'cadastro';
-  $('#mTitulo').textContent = cad ? 'Comece o seu teste grátis' : 'Entrar no Gestor Agent';
-  $('#mSub').textContent = cad ? `Crie a sua conta com o Google. Você ganha ${CAD.dias_teste} dias do plano ${CAD.pack} para ver o time trabalhando.` : 'Use a mesma conta Google do seu cadastro.';
+  const [t, s, b] = TXT[modo];
+  $('#mTitulo').textContent = t;
+  $('#mSub').textContent = cad ? `Você ganha ${CAD.dias_teste} dias do plano ${CAD.pack} para ver o time trabalhando. Sem cartão.` : s;
+  $('#mEnviar').textContent = b;
+  for (const x of $$('#mAbas button')) { const on = x.dataset.m === modo; x.classList.toggle('on', on); x.setAttribute('aria-selected', on); }
   const ul = $('#mInclui'); ul.textContent = '';
-  if (cad) for (const t of ['Painel próprio com o seu negócio já criado', 'Pauta, artes e legendas na marca de vocês', 'Nada é publicado sem a sua aprovação']) { const li = document.createElement('li'); li.textContent = t; ul.append(li); }
-  show(ul, cad); show($('#mEmpresaBox'), cad);
+  if (cad) for (const tx of ['Painel próprio com o seu negócio já criado', 'Pauta, artes e legendas na marca de vocês', 'Nada é publicado sem a sua aprovação']) { const li = document.createElement('li'); li.textContent = tx; ul.append(li); }
+  show(ul, cad); show($('#mCadCampos'), cad);
+  $('#mSenha').autocomplete = cad ? 'new-password' : 'current-password';
+  $('#mSenha').placeholder = cad ? 'Crie uma senha (mínimo 8 caracteres)' : 'Sua senha';
   $('#mErr').textContent = ''; show($('#mForm'), true); show($('#mWait'), false);
-  $('#mAlt').innerHTML = cad ? 'Já tem conta? <a href="#" id="mTroca">Entrar</a>' : 'Ainda não tem conta? <a href="#" id="mTroca">Começar teste grátis</a> · <a href="/">Entrar com e-mail e senha</a>';
-  $('#mTroca').onclick = (e) => { e.preventDefault(); abrir(cad ? 'entrar' : 'cadastro'); };
+  $('#mAlt').textContent = modo === 'admin' ? 'Só para a equipe que administra o Gestor Agent.' : cad ? 'Ao criar a conta, você entra direto no painel do seu projeto.' : '';
   show($('#modal'), true); iniciarGoogle();
-  setTimeout(() => (cad ? $('#mEmpresa') : $('#mFechar')).focus(), 50);
+  setTimeout(() => (cad ? $('#mNome') : $('#mEmail')).focus(), 50);
 }
 function fechar() { show($('#modal'), false); }
 for (const b of $$('[data-abrir]')) b.onclick = () => abrir(b.dataset.abrir);
+for (const b of $$('#mAbas button')) b.onclick = () => abrir(b.dataset.m);
 $('#mFechar').onclick = fechar;
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') fechar(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').classList.contains('hidden')) fechar(); });
 
+const post = async (url, body, tk) => {
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...(tk ? { authorization: 'Bearer ' + tk } : {}) }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({})); return { ok: r.ok, status: r.status, j };
+};
+const espera = (txt) => { show($('#mForm'), false); show($('#mWait'), true); $('#mWaitTxt').textContent = txt; };
+const volta = (msg) => { show($('#mForm'), true); show($('#mWait'), false); $('#mErr').textContent = msg || ''; };
+
+// Guarda a sessão e leva para o lugar certo: cliente final no portal, o resto no painel.
+async function entrarCom(token, novo) {
+  const r = await fetch('/api/me', { headers: { authorization: 'Bearer ' + token } });
+  const me = await r.json().catch(() => ({}));
+  if (!r.ok) return volta(me.error || 'Não foi possível entrar.');
+  if (MODO === 'admin' && !me.super) return volta('Esta conta não é da administração geral. Use a aba "Entrar".');
+  try {
+    localStorage.setItem('tk', token); sessionStorage.removeItem('tk'); localStorage.removeItem('projeto');
+    if (novo) localStorage.setItem('tab', 'marca'); else if (MODO === 'admin') localStorage.setItem('tab', 'assinantes');
+  } catch {}
+  $('#mWaitTxt').textContent = novo ? 'Pronto! Abrindo o seu painel…' : 'Abrindo o painel…';
+  location.href = me.role === 'cliente' ? '/portal' : '/painel';
+}
+
+$('#mFormSenha').onsubmit = async (e) => {
+  e.preventDefault(); $('#mErr').textContent = '';
+  const email = $('#mEmail').value.trim(), senha = $('#mSenha').value;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $('#mErr').textContent = 'Informe um e-mail válido.'; return $('#mEmail').focus(); }
+  if (MODO === 'cadastro') {
+    const nome = $('#mNome').value.trim(), empresa = $('#mEmpresa').value.trim();
+    if (nome.length < 2) { $('#mErr').textContent = 'Informe o seu nome.'; return $('#mNome').focus(); }
+    if (empresa.length < 2) { $('#mErr').textContent = 'Informe o nome do seu negócio.'; return $('#mEmpresa').focus(); }
+    if (senha.length < 8) { $('#mErr').textContent = 'A senha precisa ter ao menos 8 caracteres.'; return $('#mSenha').focus(); }
+    espera('Criando o seu painel…');
+    try { const r = await post('/api/cadastro', { nome, empresa, email, password: senha }); if (!r.ok) return volta(r.j.error || 'Não foi possível criar a conta.'); await entrarCom(r.j.token, true); }
+    catch { volta('Sem conexão com o servidor. Tente de novo.'); }
+    return;
+  }
+  if (!senha) { $('#mErr').textContent = 'Informe a sua senha.'; return $('#mSenha').focus(); }
+  espera('Entrando…');
+  try { const r = await post('/api/login', { email, password: senha, remember: true }); if (!r.ok) return volta(r.j.error || 'E-mail ou senha inválidos.'); await entrarCom(r.j.token, false); }
+  catch { volta('Sem conexão com o servidor. Tente de novo.'); }
+};
+
 function iniciarGoogle() {
-  if (gPronto || gIniciado) return;
-  gIniciado = true;
-  const semGoogle = () => { $('#gBox').innerHTML = ''; $('#mErr').textContent = 'O login com Google não está disponível agora. Fale com a gente pelo WhatsApp.'; };
+  if (gIniciado) return; gIniciado = true;
   fetch('/api/config').then((r) => r.json()).then((c) => {
-    if (!c.googleClientId) return semGoogle();
+    if (c.passwordLogin === false) { show($('#mFormSenha'), false); $$('.ou').forEach((x) => show(x, false)); }
+    if (!c.googleClientId) { if (c.passwordLogin === false) $('#mErr').textContent = 'O acesso está indisponível no momento. Fale com a gente pelo WhatsApp.'; return; }
+    G_ID = c.googleClientId;
     const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
     sc.onload = () => {
-      google.accounts.id.initialize({ client_id: c.googleClientId, callback: (resp) => enviar(resp.credential) });
-      google.accounts.id.renderButton($('#gBox'), { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', locale: 'pt-BR', width: 300 });
-      gPronto = true;
+      google.accounts.id.initialize({ client_id: G_ID, callback: (resp) => googleOk(resp.credential) });
+      google.accounts.id.renderButton($('#gBox'), { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', locale: 'pt-BR', width: 300 });
+      gPronto = true; show($('#gArea'), true);
     };
-    sc.onerror = semGoogle; document.head.appendChild(sc);
-  }).catch(semGoogle);
+    document.head.appendChild(sc);
+  }).catch(() => {});
 }
-async function enviar(credential) {
+// Google: quem já tem conta entra; conta nova precisa do nome do negócio (aba "Criar conta").
+async function googleOk(credential) {
   CRED = credential || CRED; $('#mErr').textContent = '';
-  const empresa = $('#mEmpresa').value.trim();
-  if (MODO === 'cadastro' && empresa.length < 2) { $('#mErr').textContent = 'Informe o nome do seu negócio e clique no Google de novo.'; $('#mEmpresa').focus(); return; }
-  show($('#mForm'), false); show($('#mWait'), true); $('#mWaitTxt').textContent = MODO === 'cadastro' ? 'Criando o seu painel…' : 'Entrando…';
+  const empresa = MODO === 'cadastro' ? $('#mEmpresa').value.trim() : '';
+  espera(MODO === 'cadastro' ? 'Criando o seu painel…' : 'Entrando…');
   try {
-    const r = await fetch('/api/cadastro/google', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ credential: CRED, empresa }) });
-    const j = await r.json().catch(() => ({}));
+    const r = await post('/api/cadastro/google', { credential: CRED, empresa });
     if (!r.ok) {
-      show($('#mForm'), true); show($('#mWait'), false);
-      if (j.pedir_empresa) { abrir('cadastro'); CRED = credential || CRED; $('#mErr').textContent = 'Você ainda não tem conta. Informe o nome do seu negócio e clique no Google para criar.'; }
-      else $('#mErr').textContent = j.error || 'Não foi possível entrar. Tente de novo.';
-      return;
+      if (r.j.pedir_empresa) { const c = CRED; abrir('cadastro'); CRED = c; return volta('Você ainda não tem conta. Informe o nome do seu negócio e clique no Google de novo.'); }
+      return volta(r.j.error || 'Não foi possível entrar com o Google.');
     }
-    try { localStorage.setItem('tk', j.token); localStorage.removeItem('projeto'); localStorage.setItem('tab', j.novo ? 'marca' : 'overview'); } catch {}
-    $('#mWaitTxt').textContent = j.novo ? 'Pronto! Abrindo o seu painel…' : 'Abrindo o painel…';
-    location.href = '/';
-  } catch {
-    show($('#mForm'), true); show($('#mWait'), false); $('#mErr').textContent = 'Sem conexão com o servidor. Tente de novo.';
-  }
+    await entrarCom(r.j.token, r.j.novo);
+  } catch { volta('Sem conexão com o servidor. Tente de novo.'); }
 }
-// com o nome preenchido, Enter reaproveita a credencial já recebida do Google (se houver)
-$('#mEmpresa').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (CRED) enviar(CRED); else $('#mErr').textContent = 'Agora clique em "Continuar com o Google".'; } });
+
+// Quem já está conectado e abre o endereço principal vai direto para o painel (em /vendas a página sempre aparece).
+(async () => {
+  let tk = ''; try { tk = localStorage.getItem('tk') || sessionStorage.getItem('tk') || ''; } catch {}
+  if (!tk) return;
+  const r = await fetch('/api/me', { headers: { authorization: 'Bearer ' + tk } }).catch(() => null);
+  if (!r?.ok) { try { localStorage.removeItem('tk'); sessionStorage.removeItem('tk'); } catch {} return; }
+  const me = await r.json();
+  const destino = me.role === 'cliente' ? '/portal' : '/painel';
+  if (location.pathname === '/') { location.replace(destino); return; }
+  for (const b of $$('[data-abrir="entrar"]')) { b.textContent = 'Abrir painel'; b.onclick = () => { location.href = destino; }; }
+})();
 if (location.hash === '#comecar' || location.pathname === '/comecar') abrir('cadastro');
+if (location.hash === '#entrar') abrir('entrar');
+if (location.hash === '#admin') abrir('admin');
 </script>
 </body>
 </html>

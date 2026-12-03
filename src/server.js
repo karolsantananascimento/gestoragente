@@ -323,7 +323,7 @@ app.post('/api/login/google', async (req, res) => {
     if (!user) {
       fail(key);
       store.log({ type: 'login_denied', email: g.email, via: 'google' });
-      return res.status(403).json({ error: `${g.email} ainda não tem conta. Crie a sua em /vendas (teste grátis) ou peça um convite à administradora.` });
+      return res.status(403).json({ error: `${g.email} ainda não tem conta. Crie a sua na página inicial (teste grátis) ou peça um convite à administradora.` });
     }
     attempts.delete(key);
     store.log({ type: 'login', email: user.email, via: 'google' });
@@ -348,6 +348,19 @@ app.post('/api/cadastro/google', async (req, res) => {
     store.log({ type: 'login', email: user.email, via: r.novo ? 'cadastro_google' : 'google' });
     res.json({ token: signSession(user, true), novo: r.novo, projeto: r.projeto || null });
   } catch (e) { fail(key); res.status(401).json({ error: e.message }); }
+});
+
+// Cadastro com e-mail e senha pela página de vendas: mesmo resultado do Google (projeto, primeiro cliente e teste grátis).
+app.post('/api/cadastro', (req, res) => {
+  if (config.disablePasswordLogin) return res.status(403).json({ error: 'Cadastro por senha desativado. Use "Continuar com o Google".' });
+  const key = `${req.ip}|cadastro`;
+  if (limited(key)) return res.status(429).json({ error: 'Muitas tentativas. Aguarde 15 minutos.' });
+  const b = req.body || {};
+  const r = cadastroAutoatendimento({ email: b.email, nome: b.nome, empresa: b.empresa, senha: String(b.password || '') });
+  if (r.error) { fail(key); return res.status(r.ja_existe ? 409 : 400).json(r); }
+  const user = loginByVerifiedEmail(r.email);
+  store.log({ type: 'login', email: user.email, via: 'cadastro_senha' });
+  res.json({ token: signSession(user, true), novo: true, projeto: r.projeto });
 });
 
 app.post('/api/accept-invite-google', async (req, res) => {
@@ -420,7 +433,7 @@ app.post('/api/password', requireUser, (req, res) => {
 // Cada projeto vê e convida só a própria equipe (projeto em uso). Cadastros abertos são só da administração geral.
 const principal = (req) => req.projeto === TENANT_PADRAO;
 app.get('/api/users', requireUser, requireAdmin, (req, res) => res.json({ users: listUsers(req.projeto), invites: pendingInvites(req.projeto),
-  cadastros: principal(req) && ehSuperAdmin(req.user) ? pendingSignups() : [], link_cadastro: principal(req) ? `${config.publicUrl || `${req.protocol}://${req.get('host')}`}/?cadastro=1` : '',
+  cadastros: principal(req) && ehSuperAdmin(req.user) ? pendingSignups() : [], link_cadastro: principal(req) ? `${config.publicUrl || `${req.protocol}://${req.get('host')}`}/painel?cadastro=1` : '',
   limite_usuarios: (() => { const a = assinaturaDoProjeto(req.projeto); return a ? limitesDe(a).usuarios : null; })() }));
 
 // Convite para o painel do projeto em uso, respeitando o número de acessos do pack.
@@ -434,7 +447,7 @@ async function convidarParaProjeto(req, projetoId, email, role = 'admin') {
   }
   const r = createInvite({ email, role, by: req.user.email, tenant_id: projetoId });
   if (r.error) return r;
-  const link = `${baseUrl(req)}/?invite=${r.token}`;
+  const link = `${baseUrl(req)}/painel?invite=${r.token}`;
   const nomeP = projetoId === TENANT_PADRAO ? '' : projetoPorId(projetoId).nome;
   const mail = await sendInviteEmail({ to: r.invite.email, link, by: req.user.email, role: r.invite.role, projeto: nomeP });
   return { convite: { id: r.invite.id, email: r.invite.email, papel: r.invite.role, expira: r.invite.expiresAt, link, email_enviado: mail.sent, email_nota: mail.reason || null } };
@@ -570,8 +583,8 @@ app.post('/api/reddit/auth-url', requireUser, requireAdmin, (req, res) => {
 });
 app.post('/api/reddit/disconnect', requireUser, requireAdmin, (req, res) => { store.setInteg('reddit', null); reddit.limparToken(); store.log({ type: 'reddit_desconectado', by: req.user.email }); res.json({ ok: true }); });
 app.get('/api/reddit/callback', async (req, res) => {
-  try { const who = await reddit.callback(String(req.query.state || ''), String(req.query.code || ''), String(req.query.error || ''), redditRedirect(req)); store.log({ type: 'reddit_conectado', by: who.by, usuario: who.usuario }); res.redirect('/?reddit=ok'); }
-  catch (e) { res.redirect('/?reddit=' + encodeURIComponent(e.message)); }
+  try { const who = await reddit.callback(String(req.query.state || ''), String(req.query.code || ''), String(req.query.error || ''), redditRedirect(req)); store.log({ type: 'reddit_conectado', by: who.by, usuario: who.usuario }); res.redirect('/painel?reddit=ok'); }
+  catch (e) { res.redirect('/painel?reddit=' + encodeURIComponent(e.message)); }
 });
 
 // ---- LinkedIn (OAuth) ----
@@ -583,8 +596,8 @@ app.post('/api/linkedin/auth-url', requireUser, requireAdmin, (req, res) => {
 });
 app.post('/api/linkedin/disconnect', requireUser, requireAdmin, (req, res) => { linkedin.limpar(); store.log({ type: 'linkedin_desconectado', by: req.user.email }); res.json({ ok: true }); });
 app.get('/api/linkedin/callback', async (req, res) => {
-  try { const who = await linkedin.callback(String(req.query.state || ''), String(req.query.code || ''), String(req.query.error || ''), liRedirect(req)); store.log({ type: 'linkedin_conectado', by: who.by, usuario: who.usuario }); res.redirect('/?linkedin=ok'); }
-  catch (e) { res.redirect('/?linkedin=' + encodeURIComponent(e.message)); }
+  try { const who = await linkedin.callback(String(req.query.state || ''), String(req.query.code || ''), String(req.query.error || ''), liRedirect(req)); store.log({ type: 'linkedin_conectado', by: who.by, usuario: who.usuario }); res.redirect('/painel?linkedin=ok'); }
+  catch (e) { res.redirect('/painel?linkedin=' + encodeURIComponent(e.message)); }
 });
 
 app.post('/api/chat', requireUser, async (req, res) => {
@@ -975,7 +988,11 @@ app.post('/api/media/video', requireUser, async (req, res) => {
   catch (e) { if (!res.headersSent) res.status(400).json({ error: e.message }); }
 });
 
-app.use(express.static(path.join(here, '..', 'public'), { setHeaders: (res, f) => { if (/\.html$/.test(f)) res.setHeader('Cache-Control', 'no-cache'); } })); // o painel sempre carrega a versão mais nova
+// Endereço principal: página de vendas. Links de convite, cadastro antigo e retorno de integrações seguem para o painel.
+const enviar = (arq) => (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(here, '..', 'public', arq)); };
+app.get('/', (req, res) => (['invite', 'cadastro', 'linkedin', 'reddit'].some((k) => req.query[k] !== undefined) ? enviar('index.html') : enviar('vendas.html'))(req, res));
+app.get('/painel', enviar('index.html'));
+app.use(express.static(path.join(here, '..', 'public'), { index: false, setHeaders: (res, f) => { if (/\.html$/.test(f)) res.setHeader('Cache-Control', 'no-cache'); } })); // o painel sempre carrega a versão mais nova
 
 // Portal do cliente assinante (login com papel "cliente"): pedidos, aprovações, marca e assinatura.
 app.get('/portal', (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(here, '..', 'public', 'portal.html')); });

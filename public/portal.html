@@ -398,7 +398,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') for (const
 (async () => {
   if (!token) { location.replace('/'); return; }
   try { ME = await api('/api/me'); } catch { return; }
-  if (ME.role !== 'cliente') { location.replace('/'); return; } // equipe da agência usa o painel completo
+  if (ME.role !== 'cliente') { location.replace('/painel'); return; } // equipe da agência usa o painel completo
   $('#hCli').textContent = '· ' + (ME.cliente || '');
   show($('#app'), true);
   abrir(location.hash.slice(1));

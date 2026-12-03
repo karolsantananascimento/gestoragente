@@ -1295,6 +1295,8 @@ async function api(path, opts = {}) {
 }
 function logout() {
   token = ''; me = null; store_.del('tk');
+  // sem sessão, o endereço principal é a página de vendas (com Entrar, Criar conta e Área do administrador)
+  if (!inviteToken && !signupMode) { location.replace('/'); return; }
   show($('#login'), true); $('#pw').value = '';
 }
 
@@ -3595,6 +3597,7 @@ setInterval(() => {
   if (!$('#v-overview').classList.contains('hidden') && $('#viewModal').classList.contains('hidden')) loadOverview().catch(() => {});
 }, 15000);
 if (token && !inviteToken && !signupMode) boot().catch(() => logout());
+else if (!inviteToken && !signupMode) location.replace('/');
 </script>
 </body>
 </html>
