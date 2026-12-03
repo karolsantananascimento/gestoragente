@@ -166,6 +166,13 @@ try {
   ok((await html('/')).includes('Seu marketing rodando'), 'endereço principal abre a página de vendas');
   ok((await html('/painel')).includes('id="loginForm"'), '/painel abre o painel');
   ok((await html('/?invite=abc')).includes('id="loginForm"'), 'link de convite antigo (/?invite=) continua abrindo o painel');
+  // Cada página tem endereço próprio: /<cliente>/<página>[/<visão>] e /portal/<aba>
+  const cli1 = (await call('/api/clients', { token: admin })).data.clientes[0].id;
+  ok((await html(`/${cli1}/conteudo/calendario`)).includes('id="loginForm"'), `/${cli1}/conteudo/calendario abre o painel`);
+  ok((await html(`/${cli1}/assinantes`)).includes('id="loginForm"'), `/${cli1}/assinantes abre o painel`);
+  ok((await fetch(`${BASE}/${cli1}/pagina-que-nao-existe`)).status === 404, 'página inexistente responde 404');
+  ok((await fetch(`${BASE}/cliente-que-nao-existe/conteudo`)).status === 404, 'cliente inexistente responde 404');
+  ok((await fetch(BASE + '/portal/pedidos')).status === 200, '/portal/pedidos abre o portal');
   r = await call('/api/invites', { method: 'POST', token: admin, body: { email: 'socio@teste.local', role: 'member' } });
   ok(r.status === 200 && r.data.link.includes('/painel?invite='), 'convites novos apontam para /painel');
 

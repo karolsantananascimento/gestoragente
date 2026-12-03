@@ -205,11 +205,15 @@ $('#btnSair').onclick = () => sair(false);
 
 /* ---------- abas ---------- */
 const ABAS = ['inicio', 'pedidos', 'aprovar', 'marca', 'assinatura'];
+let NAV_PORTAL = true; // carga inicial e Voltar/Avançar não criam histórico novo
+const abaDoEndereco = () => location.pathname.split('/')[2] || location.hash.slice(1);
+window.addEventListener('popstate', () => { if (!ME) return; NAV_PORTAL = true; try { abrir(abaDoEndereco()); } finally { NAV_PORTAL = false; } });
 function abrir(t) {
   if (!ABAS.includes(t) || (t === 'assinatura' && CONTA && !CONTA.assinatura)) t = 'inicio';
   for (const a of ABAS) show($('#v-' + a), a === t);
   for (const b of $$('#tabs button')) { const on = b.dataset.t === t; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
-  if (location.hash !== '#' + t) history.replaceState(null, '', '#' + t);
+  // cada aba tem o próprio endereço: /portal/pedidos, /portal/aprovar…
+  if (location.pathname !== '/portal/' + t) { if (NAV_PORTAL) history.replaceState(null, '', '/portal/' + t); else history.pushState(null, '', '/portal/' + t); }
   ({ inicio: carregarInicio, pedidos: carregarPedidos, aprovar: carregarAprovar, marca: carregarMarca, assinatura: carregarAssinatura })[t]().catch((e) => toast(e.message, 'bad'));
 }
 for (const b of $$('#tabs button')) b.onclick = () => abrir(b.dataset.t);
@@ -401,7 +405,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') for (const
   if (ME.role !== 'cliente') { location.replace('/painel'); return; } // equipe da agência usa o painel completo
   $('#hCli').textContent = '· ' + (ME.cliente || '');
   show($('#app'), true);
-  abrir(location.hash.slice(1));
+  abrir(abaDoEndereco()); NAV_PORTAL = false;
 })();
 </script>
 </body>

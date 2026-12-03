@@ -995,13 +995,17 @@ app.get('/painel', enviar('index.html'));
 app.use(express.static(path.join(here, '..', 'public'), { index: false, setHeaders: (res, f) => { if (/\.html$/.test(f)) res.setHeader('Cache-Control', 'no-cache'); } })); // o painel sempre carrega a versão mais nova
 
 // Portal do cliente assinante (login com papel "cliente"): pedidos, aprovações, marca e assinatura.
-app.get('/portal', (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(here, '..', 'public', 'portal.html')); });
+app.get(['/portal', '/portal/:aba'], (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(here, '..', 'public', 'portal.html')); });
 // Página de vendas (pública): apresentação, planos e cadastro com Google.
 app.get(['/vendas', '/comecar'], (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(here, '..', 'public', 'vendas.html')); });
 
 // Link direto por cliente: /disco, /operizy, /senhorita-moca… abrem o painel já na área daquele cliente.
-app.get('/:cliente', (req, res, next) => {
+// Endereço de cada página do painel: /<cliente>/<página>[/<visão>] (ex.: /disco/conteudo/calendario, /disco/assinantes).
+const PAGINAS_PAINEL = ['visao-geral', 'conteudo', 'trafego', 'comercial', 'solicitacoes', 'time', 'marca', 'integracoes', 'assinantes', 'configuracoes'];
+app.get(['/:cliente', '/:cliente/:pagina', '/:cliente/:pagina/:visao'], (req, res, next) => {
   if (!/^[a-z0-9-]{2,60}$/i.test(req.params.cliente) || !store.cliente(req.params.cliente)) return next();
+  if (req.params.pagina && !PAGINAS_PAINEL.includes(req.params.pagina)) return next();
+  if (req.params.visao && !/^[a-z0-9-]{2,30}$/.test(req.params.visao)) return next();
   res.setHeader('Cache-Control', 'no-cache');
   res.sendFile(path.join(here, '..', 'public', 'index.html'));
 });

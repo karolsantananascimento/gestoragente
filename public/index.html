@@ -1334,6 +1334,29 @@ document.addEventListener('click', (e) => { for (const d of $$('details.menu[ope
 // time e integrações dependem de conexões próprias de cada projeto e por enquanto ficam só no Disco (projeto principal).
 const TABS_SO_PRINCIPAL = ['trafego', 'vendas', 'chat', 'time', 'integracoes'];
 const tabLiberada = (t) => !me || (t === 'assinantes' ? ehSuper() : projetoPrincipal() || (!TABS_SO_PRINCIPAL.includes(t) && (t !== 'conteudo' || !!me.projeto?.modulos?.includes('conteudo'))));
+// Endereço de cada página: /<cliente>/<página>[/<visão>] (ex.: /disco/conteudo/calendario). Voltar e Avançar do navegador funcionam.
+const TAB_SLUG = { overview: 'visao-geral', conteudo: 'conteudo', trafego: 'trafego', vendas: 'comercial', chat: 'solicitacoes', time: 'time', marca: 'marca', integracoes: 'integracoes', assinantes: 'assinantes', config: 'configuracoes' };
+const SLUG_TAB = Object.fromEntries(Object.entries(TAB_SLUG).map(([k, v]) => [v, k]));
+const rotaAtual = () => { const p = location.pathname.split('/').filter(Boolean).map(decodeURIComponent); return { cliente: p[0] || '', tab: SLUG_TAB[p[1]] || '', sub: p[2] || '' }; };
+let NAV_REPLACE = false; // carga inicial e Voltar/Avançar trocam o endereço sem criar histórico novo
+function urlPagina(t, sub) {
+  if (!CUR) return;
+  const path = `/${CUR}/${TAB_SLUG[t] || 'visao-geral'}${sub ? '/' + sub : ''}`;
+  if (location.pathname === path) return;
+  if (NAV_REPLACE) history.replaceState(null, '', path); else history.pushState(null, '', path);
+}
+window.addEventListener('popstate', () => {
+  if (!me) return;
+  const R = rotaAtual(); NAV_REPLACE = true;
+  try {
+    if (R.cliente && R.cliente !== CUR && CLIENTS.some((c) => c.id === R.cliente)) {
+      CUR = R.cliente; $('#clientSel').value = CUR; try { localStorage.setItem(chaveCli(), CUR); } catch {}
+      $('#cpAv').textContent = cliNome().charAt(0).toUpperCase();
+      fecharRevisao(); ITEMS_ATUAIS = []; CAL = null; OV_TR = { key: '', at: 0, data: null };
+    }
+    openTab(R.tab || 'overview', R.sub);
+  } finally { NAV_REPLACE = false; }
+});
 function openTab(t, sub) {
   t = TAB_ALIAS[t] || t; if (!TABS.includes(t)) t = 'overview';
   if (t === 'config' && sub === 'chaves' && (me?.role !== 'admin' || !projetoPrincipal())) sub = '';
@@ -1351,6 +1374,7 @@ function openTab(t, sub) {
   if (t === 'integracoes') loadIntegracoes().catch((e) => toast(e.message, 'bad'));
   if (t === 'config') loadConfig(sub).catch((e) => toast(e.message, 'bad'));
   if (t === 'assinantes') loadAssinantes().catch((e) => putEl($('#asLista'), errorState(e.message, () => loadAssinantes())));
+  urlPagina(t, t === 'conteudo' ? CVIEW : '');
 }
 const tabAtual = () => $$('#tabs button[data-tab]').find((b) => b.classList.contains('on'))?.dataset.tab;
 
@@ -1397,13 +1421,14 @@ async function loadClients(keep) {
   try { localStorage.setItem(chaveCli(), CUR); } catch {}
   urlDoCliente();
 }
-const urlDoCliente = () => { if (CUR && location.pathname !== '/' + CUR) history.replaceState(null, '', '/' + CUR + location.search); };
+// cliente no endereço: troca só o primeiro trecho e mantém a página
+const urlDoCliente = () => { if (!CUR) return; const p = location.pathname.split('/'); if (p[1] === CUR) return; history.replaceState(null, '', '/' + CUR + (p[1] && SLUG_TAB[p[2]] ? '/' + p.slice(2).join('/') : '') + location.search); };
 $('#clientSel').onchange = () => {
   CUR = $('#clientSel').value; try { localStorage.setItem(chaveCli(), CUR); } catch {}
   $('#cpAv').textContent = cliNome().charAt(0).toUpperCase();
-  urlDoCliente(); fecharRevisao();
+  fecharRevisao();
   ITEMS_ATUAIS = []; CAL = null; OV_TR = { key: '', at: 0, data: null };
-  openTab(tabAtual() || 'overview');
+  openTab(tabAtual() || 'overview', tabAtual() === 'conteudo' ? CVIEW : '');
 };
 /* =========================================================
    Projetos: a administração geral (Disco) escolhe o projeto no topo; quem é de um projeto assinante só vê o dele
@@ -1685,12 +1710,13 @@ async function boot() {
   PROJ = ehSuper() && !projetoPrincipal() ? me.projeto.id : '';
   try { if (PROJ) localStorage.setItem('projeto', PROJ); else localStorage.removeItem('projeto'); } catch {}
   aplicarProjeto();
+  const ROTA = rotaAtual(); // página pedida no endereço (ex.: /disco/conteudo/calendario)
   history.replaceState(null, '', location.pathname);
   await loadCatalogo(); await loadClients(); await loadStatus(); if (projetoPrincipal()) await loadPending().catch(() => {});
   if (ehSuper()) api('/api/assinaturas').then((r) => { $('#bdgAss').textContent = (r.resumo.atrasadas + r.resumo.suspensas) || ''; }).catch(() => {});
   if (liMsg) { openTab('integracoes'); toast(liMsg === 'ok' ? 'LinkedIn conectado.' : 'LinkedIn: ' + liMsg, liMsg === 'ok' ? 'ok' : 'bad'); }
   else if (redditMsg) { openTab('integracoes'); toast(redditMsg === 'ok' ? 'Reddit conectado.' : 'Reddit: ' + redditMsg, redditMsg === 'ok' ? 'ok' : 'bad'); }
-  else openTab(store_.get('tab') || 'overview');
+  else { NAV_REPLACE = true; try { openTab(ROTA.tab || store_.get('tab') || 'overview', ROTA.tab ? ROTA.sub : ''); } finally { NAV_REPLACE = false; } }
   if (!$('#log').children.length) addTo($('#log'), 'ai', 'Oi! Peça aqui o que o time precisa fazer. Exemplos: "crie mais um post sobre gestão de tráfego, com a arte", "criar pauta de carrossel sobre 5 erros de atendimento", "listar pauta", "ajustar criativo [título]: trocar a foto". Campanhas e anúncios ficam em Tráfego pago.');
 }
 async function setSession(r) { token = r.token; store_.set('tk', token, $('#remember').checked); await boot(); }
@@ -3072,7 +3098,7 @@ function setCView(v) {
   for (const b of $$('#cViews button')) { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }
   show($('#fPeriodo'), v !== 'calendario'); show($('#fStatus'), v !== 'aprovacao' && v !== 'arquivados');
 }
-for (const b of $$('#cViews button')) b.onclick = () => { setCView(b.dataset.v); renderContent(); if (b.dataset.v === 'arquivados') loadItems().catch(() => {}); };
+for (const b of $$('#cViews button')) b.onclick = () => { setCView(b.dataset.v); urlPagina('conteudo', b.dataset.v); renderContent(); if (b.dataset.v === 'arquivados') loadItems().catch(() => {}); };
 for (const id of ['#fRede', '#fPeriodo', '#fFormato', '#fStatus']) $(id).onchange = () => renderContent();
 $('#fClear').onclick = () => { for (const id of ['#fRede', '#fPeriodo', '#fFormato', '#fStatus']) $(id).value = ''; renderContent(); };
 setCView(CVIEW);
