@@ -887,6 +887,13 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
       <div id="chTestOut" class="meta" style="margin-top:8px;white-space:pre-line"></div>
     </section>
 
+    <section class="panel admin-only" id="cfgProntidao">
+      <div class="panel-h"><h2>Prontidão do time · <span id="prName"></span></h2></div>
+      <div class="sub">O que cada etapa precisa para rodar sozinha: pedido → pauta → arte → publicação → campanha. "Testar agora" confirma as chaves direto na Anthropic, na OpenAI e na Meta.</div>
+      <div class="row" style="margin:0 0 8px"><button type="button" class="ghost sm" id="prTest">Testar agora</button><span class="note" id="prResumo"></span></div>
+      <div id="prOut"></div>
+    </section>
+
     <section class="panel">
       <details class="disc"><summary>Informações do sistema</summary><div class="in">
         <dl class="facts" style="margin:8px 0 0"><dt>Modo</dt><dd id="sysModo">—</dd><dt>Plataformas</dt><dd id="pg">—</dd><dt>Armazenamento</dt><dd id="sysStore">—</dd><dt>Automação</dt><dd id="sysAuto">—</dd></dl>
@@ -2020,10 +2027,32 @@ async function loadConfig(sub) {
   loadStatus().catch(() => {});
   if (me.role !== 'admin') return;
   renderClientes();
-  await Promise.all([loadTeam().catch((e) => { $('#invErr').textContent = e.message; }), loadChaves().catch((e) => { $('#chErr').textContent = e.message; })]);
+  await Promise.all([loadTeam().catch((e) => { $('#invErr').textContent = e.message; }), loadChaves().catch((e) => { $('#chErr').textContent = e.message; }), loadProntidao().catch((e) => { $('#prResumo').textContent = e.message; })]);
   const alvo = sub === 'chaves' ? '#cfgChaves' : sub === 'equipe' ? '#cfgEquipe' : null;
   if (alvo) $(alvo).scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+// Prontidão: um checklist por etapa (✓ pronto, ✗ bloqueia, ! aviso/passo manual), com o que fazer em cada pendência.
+async function loadProntidao(testar) {
+  if (me?.role !== 'admin') return;
+  const cli = CUR; $('#prName').textContent = cliNome(); $('#prResumo').textContent = testar ? 'Testando as chaves…' : '';
+  const r = await api('/api/prontidao?' + qc() + (testar ? '&testar=1' : '')); if (cli !== CUR) return;
+  const out = $('#prOut'); out.innerHTML = '';
+  for (const e of r.etapas) {
+    out.appendChild(mkEl('div', e.titulo, 'lbl2'));
+    const box = mkEl('div', null, 'checklist');
+    for (const i of e.itens) {
+      const linha = mkEl('div'); linha.style.alignItems = 'flex-start';
+      linha.append(mkEl('span', i.ok === true ? '✓' : i.ok === false ? '✗' : '!', i.ok === true ? 'y' : 'n'));
+      const txt = mkEl('div'); txt.style.display = 'block';
+      txt.append(mkEl('b', i.nome), document.createTextNode(i.detalhe ? ' · ' + i.detalhe : ''));
+      if (i.como) { const c = mkEl('div', 'O que fazer: ' + i.como, 'note'); txt.appendChild(c); }
+      linha.appendChild(txt); box.appendChild(linha);
+    }
+    out.appendChild(box);
+  }
+  $('#prResumo').textContent = (r.pronto ? 'Tudo pronto para o fluxo automático.' : `${r.bloqueios.length} bloqueio(s).`) + (r.testado ? ' Chaves testadas agora.' : '');
+}
+$('#prTest').onclick = async () => { const b = $('#prTest'); b.disabled = true; try { await loadProntidao(true); } catch (e) { $('#prResumo').textContent = e.message; } b.disabled = false; };
 const chUrl = () => '/api/clients/' + enc(CUR) + '/chaves';
 async function loadChaves() {
   if (me?.role !== 'admin') return;

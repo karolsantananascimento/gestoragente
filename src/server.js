@@ -29,6 +29,7 @@ import { allTools, callTool } from './tools.js';
 import { salvarVideo, limparVideos, MAX_VIDEO, TIPOS_VIDEO, MAX_VIDEO_PAUTA, guardarVideoPauta, arquivoDoVideo, apagarVideo, apagarCacheVideo, extDoTipo, VIDEO_URL_RE } from './videos.js';
 import { sugerirPublico } from './segmentacao.js';
 import { teamInfo } from './team.js';
+import { prontidao } from './prontidao.js';
 import { verChaves, salvarChaves, validarChavesMeta } from './chaves.js';
 import { addSource, refreshSource, removeSource, listSources } from './sources.js';
 import { redesDe } from './platforms/social.js';
@@ -312,6 +313,8 @@ app.delete('/api/users/:email', requireUser, requireAdmin, (req, res) => {
 app.get('/api/status', requireUser, (req, res) =>
   res.json({ modo: config.dryRun ? 'SIMULAÇÃO' : 'REAL', tetos: config.caps, plataformas: platformStatus(), redes: redesDe(req.query.cliente), armazenamento: store.mode(), chat: !!config.anthropicKey, automacao: autoDisponivel(), ia_erro: iaComProblema() ? iaStatus.erro : '', rodando: autoRodando(store.cliente(req.query.cliente)?.id), execucao: execucaoDe(store.cliente(req.query.cliente)?.id) }));
 
+// Prontidão do fluxo por etapa. ?testar=1 pergunta às APIs (Anthropic, OpenAI, Meta) se as chaves valem.
+app.get('/api/prontidao', requireUser, requireAdmin, async (req, res) => { try { res.json(await prontidao(req.query.cliente, { testar: req.query.testar === '1' })); } catch (e) { res.status(500).json({ error: e.message }); } });
 app.get('/api/social/check', requireUser, requireAdmin, async (req, res) => { try { res.json(await diagnostico(store.cliente(req.query.cliente)?.id)); } catch (e) { res.status(500).json({ error: e.message }); } });
 
 // ---- Reddit (OAuth: a senha da usuária nunca passa pelo sistema; só o token de acesso é guardado) ----
