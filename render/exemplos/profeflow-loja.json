@@ -1,0 +1,29 @@
+{
+  "modelo": "profeflow-reel-problema-solucao",
+  "cenas": [
+    { "fundo": "creme", "titulo": "KIMONO\nNO PAPELZINHO.", "capa": true,
+      "fala": "O pai pediu um kimono, você anotou num papel e esqueceu de cobrar.",
+      "elementos": [ { "tipo": "kimono", "x": 380, "y": 980, "rot": -5 }, { "tipo": "postit", "texto": "A2?", "x": 780, "y": 880, "rot": 6 }, { "tipo": "postit", "texto": "COBRAR", "x": 760, "y": 1150, "rot": -4, "em": 1.6 } ] },
+    { "fundo": "creme", "titulo": "TAMANHO",
+      "fala": "Tamanho que ninguém sabe se tem,",
+      "elementos": [ { "tipo": "caixa", "texto": "KIMONO", "x": 540, "y": 1000 }, { "tipo": "postit", "texto": "A1", "x": 300, "y": 820, "rot": -7 }, { "tipo": "postit", "texto": "M2", "x": 790, "y": 820, "rot": 6 } ] },
+    { "fundo": "creme", "titulo": "FIADO",
+      "fala": "faixa vendida no fiado,",
+      "elementos": [ { "tipo": "caderno", "linhas": ["Faixa azul - depois", "Camiseta - mês que vem", "Kimono A1 - ?"], "rot": -3 } ] },
+    { "fundo": "creme", "titulo": "CAIXA",
+      "fala": "e uma conta que não fecha no fim do mês.",
+      "elementos": [ { "tipo": "calculadora", "x": 400, "y": 960, "rot": -6 }, { "tipo": "planilha", "x": 740, "y": 920, "rot": 5 }, { "tipo": "rabisco", "x": 640, "y": 960, "em": 0.9 } ] },
+    { "tipo": "virada", "fala": "O ProfeFlow tem a loja da academia." },
+    { "fundo": "escuro", "titulo": "ESTOQUE POR\nTAMANHO.",
+      "fala": "Você vê o estoque de cada tamanho do kimono, da faixa e da camiseta.",
+      "elementos": [ { "tipo": "celular", "itens": [ { "tipo": "secao", "texto": "Kimono branco" }, { "tipo": "linha", "texto": "A1", "tag": "Tem" }, { "tipo": "linha", "texto": "A2", "tag": "Tem" }, { "tipo": "linha", "texto": "A3", "tag": "Acabou", "alerta": true }, { "tipo": "linha", "texto": "M1", "tag": "Tem" } ] } ] },
+    { "fundo": "escuro", "titulo": "PEDIDO VIRA\nCOBRANÇA.",
+      "fala": "O pedido já vira cobrança para a família, e ela paga no Pix.",
+      "elementos": [ { "tipo": "celular", "itens": [ { "tipo": "notificacao", "titulo": "Pedido: Kimono A2", "sub": "Cobrança enviada" }, { "tipo": "pix" }, { "tipo": "carimbo", "texto": "PAGO" } ] } ] },
+    { "fundo": "escuro", "titulo": "PRÉ-VENDA.",
+      "fala": "Kimono novo chegando? Abra a pré-venda e saiba quantos pedir antes de comprar.",
+      "elementos": [ { "tipo": "caixa", "texto": "NOVO", "x": 340, "y": 980, "rot": -4 }, { "tipo": "etiqueta", "texto": "Pré-venda aberta", "cor": "laranja", "x": 760, "y": 860, "rot": 4 }, { "tipo": "etiqueta", "texto": "A1 · A2 · M1", "x": 760, "y": 990, "rot": -3 }, { "tipo": "etiqueta", "texto": "Pedido ao fornecedor", "cor": "petroleo", "x": 760, "y": 1120, "rot": 2 } ] },
+    { "tipo": "cta", "fala": "Quer vender kimono e faixa sem caderno? Manda LOJA no direct que a gente te mostra.",
+      "chamada": "SUA LOJA", "chamada2": "NO FLOW.", "botao": "Manda LOJA no direct", "apoio": "A gente te mostra como funciona" }
+  ]
+}

@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gestor Agent · Seu marketing rodando com agentes de IA</title>
+<meta name="description" content="Seis agentes de IA planejam, criam, publicam, anunciam e respondem seus leads. Você só dá o ok. Teste grátis com a sua conta Google.">
+<link rel="icon" type="image/png" href="/brand/gestoragent/favicon.png">
+<meta property="og:title" content="Gestor Agent · Seu marketing rodando. Sem você fazer tudo.">
+<meta property="og:description" content="Seis agentes de IA planejam, criam, publicam, anunciam e respondem seus leads. Você só dá o ok.">
+<meta property="og:image" content="/brand/gestoragent/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ink:#0B0B1E; --ink-2:#12122B; --ink-3:#1B1B3A; --line-d:rgba(255,255,255,.1);
+  --grad:linear-gradient(90deg,#A96BF7 0%,#7A5CF0 45%,#4C7DF4 100%);
+  --primary:#6555ED; --primary-hover:#5545DA; --primary-soft:#F0EEFE; --primary-text:#4B3BD0;
+  --bg:#F5F6FA; --surface:#fff; --border:#E5E7EB; --text:#111827; --text-2:#374151; --text-3:#6B7280;
+  --on-dark:#fff; --on-dark-2:rgba(255,255,255,.74); --on-dark-3:rgba(255,255,255,.55);
+  --ok:#22B978; --r:12px; --r-lg:16px; --r-xl:22px;
+  --shadow:0 16px 48px rgba(11,11,30,.14);
+}
+* { box-sizing:border-box; }
+html { scroll-behavior:smooth; }
+body { margin:0; font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif; color:var(--text); background:var(--bg); line-height:1.55; -webkit-font-smoothing:antialiased; }
+a { color:inherit; }
+img { max-width:100%; display:block; }
+.wrap { max-width:1140px; margin:0 auto; padding:0 20px; }
+.hidden { display:none !important; }
+button { font:inherit; cursor:pointer; }
+:focus-visible { outline:3px solid rgba(122,92,240,.55); outline-offset:2px; border-radius:6px; }
+
+/* botões */
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:0; border-radius:999px; padding:13px 22px; font-weight:600; font-size:15px; text-decoration:none; transition:transform .15s, box-shadow .15s, background .15s; }
+.btn-grad { color:#fff; background:var(--grad); box-shadow:0 8px 24px rgba(122,92,240,.35); }
+.btn-grad:hover { transform:translateY(-1px); box-shadow:0 12px 30px rgba(122,92,240,.45); }
+.btn-ghost-d { color:#fff; background:rgba(255,255,255,.08); border:1px solid var(--line-d); }
+.btn-ghost-d:hover { background:rgba(255,255,255,.14); }
+.btn-ghost { color:var(--primary-text); background:var(--primary-soft); }
+.btn-ghost:hover { background:#E4E0FD; }
+.btn-sm { padding:9px 16px; font-size:14px; }
+
+/* topo */
+.top { position:sticky; top:0; z-index:20; background:rgba(11,11,30,.86); backdrop-filter:saturate(1.4) blur(10px); border-bottom:1px solid var(--line-d); }
+.top .wrap { display:flex; align-items:center; gap:16px; height:64px; }
+.brand { display:flex; align-items:center; gap:10px; text-decoration:none; color:#fff; font-weight:700; font-size:18px; letter-spacing:-.01em; }
+.brand img { width:30px; height:30px; border-radius:8px; }
+.brand b { background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.nav { display:flex; gap:22px; margin-left:auto; }
+.nav a { color:var(--on-dark-2); text-decoration:none; font-size:14px; font-weight:500; }
+.nav a:hover { color:#fff; }
+.top .acts { display:flex; gap:8px; }
+@media (max-width:860px) { .nav { display:none; } .top .acts { margin-left:auto; } }
+@media (max-width:420px) { .top .acts .btn-grad { display:none; } }
+
+/* seções escuras */
+.dark { background:var(--ink); color:var(--on-dark); position:relative; overflow:hidden; }
+.dark::before { content:""; position:absolute; inset:auto -20% -40% auto; width:720px; height:720px; background:radial-gradient(closest-side, rgba(76,125,244,.28), transparent 70%); pointer-events:none; }
+.dark::after { content:""; position:absolute; inset:-30% auto auto -15%; width:620px; height:620px; background:radial-gradient(closest-side, rgba(169,107,247,.22), transparent 70%); pointer-events:none; }
+.dark > * { position:relative; z-index:1; }
+
+.hero { padding:88px 0 72px; }
+.hero .wrap { display:grid; grid-template-columns:1.1fr .9fr; gap:48px; align-items:center; }
+.eyebrow { display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:#C9B8FF; }
+.eyebrow::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--grad); }
+h1 { font-size:clamp(36px,5.4vw,60px); line-height:1.04; letter-spacing:-.035em; margin:16px 0 18px; font-weight:800; }
+h1 em { font-style:normal; background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.lead { font-size:clamp(17px,2vw,20px); color:var(--on-dark-2); max-width:560px; margin:0 0 28px; }
+.cta-row { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+.fine { font-size:13px; color:var(--on-dark-3); margin-top:14px; }
+@media (max-width:900px) { .hero .wrap { grid-template-columns:minmax(0,1fr); } .hero { padding:56px 0 48px; } }
+.hero .wrap > *, .grid2 > *, .grid3 > *, .grid4 > *, .split > *, .plans > *, .steps > * { min-width:0; }
+
+/* cartão "fila de aprovação" do hero */
+.mock { background:linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.03)); border:1px solid var(--line-d); border-radius:var(--r-xl); padding:18px; box-shadow:0 30px 80px rgba(0,0,0,.35); }
+.mock-h { display:flex; align-items:center; justify-content:space-between; font-size:13px; color:var(--on-dark-2); margin-bottom:12px; }
+.mock-h b { color:#fff; font-size:15px; }
+.pill { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; padding:4px 10px; border-radius:999px; background:rgba(34,185,120,.15); color:#6EE7B7; }
+.q { display:flex; gap:12px; align-items:center; padding:12px; border-radius:var(--r); background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.06); margin-top:10px; }
+.q .th { width:46px; height:46px; border-radius:10px; flex:none; background:var(--grad); display:grid; place-items:center; font-weight:700; color:#fff; font-size:13px; }
+.q .th.t2 { background:linear-gradient(135deg,#F59E0B,#EF4444); }
+.q .th.t3 { background:linear-gradient(135deg,#22B978,#4C7DF4); }
+.q .tx { flex:1; min-width:0; }
+.q .tx b { display:block; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.q .tx span { font-size:12px; color:var(--on-dark-3); }
+.q .ok { font-size:12px; font-weight:600; padding:7px 12px; border-radius:999px; background:#fff; color:var(--ink); border:0; }
+.mock-f { margin-top:12px; font-size:12px; color:var(--on-dark-3); display:flex; gap:8px; align-items:center; }
+.dots { display:flex; }
+.dots i { width:22px; height:22px; border-radius:50%; border:2px solid var(--ink-2); margin-left:-6px; display:grid; place-items:center; font-style:normal; font-size:10px; font-weight:700; color:#fff; }
+.dots i:first-child { margin-left:0; }
+
+/* seções claras */
+section.s { padding:88px 0; }
+section.s.alt { background:#fff; }
+.kicker { font-size:13px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--primary-text); margin:0 0 10px; }
+.dark .kicker { color:#C9B8FF; }
+h2 { font-size:clamp(28px,3.6vw,42px); line-height:1.1; letter-spacing:-.025em; margin:0 0 14px; font-weight:800; }
+.sub { font-size:18px; color:var(--text-3); max-width:680px; margin:0 0 40px; }
+.dark .sub { color:var(--on-dark-2); }
+.center { text-align:center; } .center .sub { margin-left:auto; margin-right:auto; }
+.grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:18px; }
+.grid2 { display:grid; grid-template-columns:repeat(2,1fr); gap:18px; }
+.grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:18px; }
+@media (max-width:900px) { .grid3, .grid4 { grid-template-columns:1fr 1fr; } }
+@media (max-width:620px) { .grid3, .grid2, .grid4 { grid-template-columns:minmax(0,1fr); } section.s { padding:64px 0; } }
+.card { background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg); padding:24px; }
+.card h3 { font-size:18px; margin:0 0 8px; letter-spacing:-.01em; }
+.card p { margin:0; color:var(--text-3); font-size:15px; }
+.num { font-size:13px; font-weight:700; color:var(--primary-text); background:var(--primary-soft); border-radius:999px; padding:3px 10px; display:inline-block; margin-bottom:12px; }
+.ic { width:42px; height:42px; border-radius:12px; display:grid; place-items:center; background:var(--primary-soft); color:var(--primary-text); margin-bottom:14px; }
+.ic svg { width:22px; height:22px; }
+
+/* time */
+.agent { background:var(--ink-2); border:1px solid var(--line-d); border-radius:var(--r-lg); padding:22px; }
+.agent .av { width:48px; height:48px; border-radius:14px; display:grid; place-items:center; font-weight:800; font-size:18px; color:#fff; background:var(--grad); margin-bottom:14px; }
+.agent small { font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#C9B8FF; }
+.agent h3 { margin:2px 0 6px; font-size:20px; }
+.agent p { margin:0; color:var(--on-dark-2); font-size:15px; }
+
+/* passos */
+.steps { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; counter-reset:s; }
+.step { position:relative; background:#fff; border:1px solid var(--border); border-radius:var(--r-lg); padding:22px; }
+.step::before { counter-increment:s; content:counter(s); width:30px; height:30px; border-radius:50%; display:grid; place-items:center; font-weight:700; font-size:14px; color:#fff; background:var(--grad); margin-bottom:12px; }
+.step b { display:block; font-size:17px; margin-bottom:4px; }
+.step span { color:var(--text-3); font-size:15px; }
+.step.you { border-color:#C9B8FF; box-shadow:0 0 0 4px var(--primary-soft); }
+.quote { margin-top:22px; text-align:center; font-size:18px; font-weight:600; color:var(--text-2); }
+@media (max-width:900px) { .steps { grid-template-columns:1fr 1fr; } }
+@media (max-width:520px) { .steps { grid-template-columns:1fr; } }
+
+/* destaque (tráfego / pré-vendas) */
+.split { display:grid; grid-template-columns:1fr 1fr; gap:40px; align-items:center; }
+@media (max-width:900px) { .split { grid-template-columns:minmax(0,1fr); } }
+.list { list-style:none; margin:0; padding:0; display:grid; gap:14px; }
+.list li { display:flex; gap:12px; }
+.list li::before { content:""; flex:none; width:22px; height:22px; margin-top:2px; border-radius:50%; background:var(--primary-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234B3BD0' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E") center/13px no-repeat; }
+.list b { display:block; }
+.list span { color:var(--text-3); font-size:15px; }
+.chat { background:var(--ink); border-radius:var(--r-xl); padding:22px; display:grid; gap:10px; box-shadow:var(--shadow); }
+.bub { max-width:84%; padding:11px 14px; border-radius:16px; font-size:15px; line-height:1.45; }
+.bub.in { background:rgba(255,255,255,.1); color:#fff; border-bottom-left-radius:4px; }
+.bub.out { background:var(--grad); color:#fff; margin-left:auto; border-bottom-right-radius:4px; }
+.chat .tag { justify-self:center; font-size:12px; font-weight:600; color:#6EE7B7; background:rgba(34,185,120,.14); padding:5px 12px; border-radius:999px; margin-top:4px; }
+.chan { margin-top:14px; font-size:13px; color:var(--text-3); }
+.ad { background:#fff; border:1px solid var(--border); border-radius:var(--r-xl); padding:22px; box-shadow:var(--shadow); }
+.ad .say { background:var(--primary-soft); color:var(--primary-text); padding:14px 16px; border-radius:14px; font-weight:500; }
+.ad .rows { margin-top:14px; display:grid; gap:8px; font-size:14px; }
+.ad .rows div { display:flex; justify-content:space-between; padding:10px 12px; border:1px solid var(--border); border-radius:10px; }
+.ad .rows span { color:var(--text-3); }
+
+/* integrações */
+.tags { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.tags span { font-size:13px; font-weight:500; padding:5px 10px; border-radius:999px; background:var(--bg); border:1px solid var(--border); color:var(--text-2); }
+
+/* planos */
+.plans { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; align-items:stretch; margin-top:12px; }
+@media (max-width:1000px) { .plans { grid-template-columns:1fr 1fr; } }
+@media (max-width:560px) { .plans { grid-template-columns:1fr; } }
+.plan { background:#fff; border:1px solid var(--border); border-radius:var(--r-xl); padding:24px; display:flex; flex-direction:column; }
+.plan.hot { border:2px solid transparent; background:linear-gradient(#fff,#fff) padding-box, var(--grad) border-box; box-shadow:var(--shadow); position:relative; }
+.plan .badge { position:absolute; top:-12px; left:24px; font-size:12px; font-weight:700; color:#fff; background:var(--grad); padding:4px 12px; border-radius:999px; }
+.plan h3 { margin:0; font-size:20px; }
+.plan .who { font-size:14px; color:var(--text-3); margin:2px 0 16px; min-height:21px; }
+.plan .price { font-size:clamp(28px,2.6vw,36px); font-weight:800; letter-spacing:-.03em; white-space:nowrap; }
+.plan .price small { font-size:14px; font-weight:500; color:var(--text-3); letter-spacing:0; }
+.plan .eco { font-size:13px; color:var(--ok); font-weight:600; min-height:20px; }
+.plan p { color:var(--text-3); font-size:15px; margin:12px 0 16px; flex:1; }
+.plan ul { list-style:none; padding:0; margin:0 0 20px; font-size:14px; color:var(--text-2); display:grid; gap:6px; }
+.plan ul li::before { content:"✓  "; color:var(--primary); font-weight:700; }
+.plan .btn { width:100%; padding:12px 14px; font-size:14px; }
+.note { font-size:14px; color:var(--text-3); margin-top:16px; }
+.tbl { overflow-x:auto; border:1px solid var(--border); border-radius:var(--r-lg); background:#fff; }
+table { width:100%; border-collapse:collapse; font-size:15px; min-width:620px; }
+th, td { padding:14px 16px; text-align:left; border-bottom:1px solid var(--border); white-space:nowrap; }
+th { font-size:13px; color:var(--text-3); font-weight:600; background:var(--bg); }
+tr:last-child td { border-bottom:0; }
+td:first-child { font-weight:600; }
+td.hl { color:var(--primary-text); font-weight:700; }
+
+/* sem assinatura */
+.own { background:var(--ink-2); border:1px solid var(--line-d); border-radius:var(--r-lg); padding:24px; }
+.own h3 { margin:0 0 8px; font-size:19px; }
+.own p { margin:0 0 14px; color:var(--on-dark-2); font-size:15px; }
+.own b.v { font-size:14px; color:#C9B8FF; }
+
+/* chamada final */
+.final { text-align:center; padding:96px 0; }
+.final .steps-mini { display:flex; justify-content:center; gap:28px; flex-wrap:wrap; margin:28px 0 34px; color:var(--on-dark-2); font-size:15px; }
+.final .steps-mini b { color:#fff; display:block; font-size:16px; }
+.contact { margin-top:28px; font-size:15px; color:var(--on-dark-2); }
+.contact a { color:#fff; font-weight:600; }
+footer { background:var(--ink); color:var(--on-dark-3); font-size:13px; padding:28px 0; border-top:1px solid var(--line-d); }
+footer .wrap { display:flex; flex-wrap:wrap; gap:12px; justify-content:space-between; }
+footer a { color:var(--on-dark-2); }
+
+/* janela de cadastro / login */
+.modal { position:fixed; inset:0; z-index:50; background:rgba(11,11,30,.62); backdrop-filter:blur(4px); display:grid; place-items:center; padding:16px; }
+.dlg { width:100%; max-width:440px; background:#fff; border-radius:var(--r-xl); padding:28px; box-shadow:0 30px 80px rgba(0,0,0,.35); position:relative; }
+.dlg h3 { margin:0 0 6px; font-size:22px; letter-spacing:-.02em; }
+.dlg .s2 { margin:0 0 18px; color:var(--text-3); font-size:15px; }
+.dlg .x { position:absolute; top:14px; right:14px; width:34px; height:34px; border-radius:50%; border:0; background:var(--bg); font-size:18px; color:var(--text-3); }
+.dlg label { display:block; font-size:14px; font-weight:600; margin-bottom:6px; }
+.dlg input { width:100%; font:inherit; font-size:16px; padding:12px 14px; border:1px solid #D1D5DB; border-radius:10px; margin-bottom:16px; }
+.dlg input:focus { outline:none; border-color:var(--primary); box-shadow:0 0 0 3px rgba(101,85,237,.2); }
+#gBox { min-height:44px; display:flex; justify-content:center; }
+.dlg .err { color:#B4232A; font-size:14px; margin-top:12px; min-height:20px; }
+.dlg .alt { margin-top:14px; font-size:13px; color:var(--text-3); text-align:center; }
+.dlg ul { margin:0 0 18px; padding:0; list-style:none; display:grid; gap:6px; font-size:14px; color:var(--text-2); }
+.dlg ul li::before { content:"✓  "; color:var(--primary); font-weight:700; }
+.wait { text-align:center; padding:12px 0; color:var(--text-3); }
+.spin { width:28px; height:28px; border-radius:50%; border:3px solid var(--primary-soft); border-top-color:var(--primary); animation:sp 0.8s linear infinite; margin:0 auto 10px; }
+@keyframes sp { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } .btn { transition:none; } .spin { animation-duration:2s; } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#inicio" aria-label="Gestor Agent, início"><img src="/brand/gestoragent/simbolo.png" alt=""><span>Gestor <b>Agent</b></span></a>
+    <nav class="nav" aria-label="Seções">
+      <a href="#time">O time</a><a href="#como">Como funciona</a><a href="#seguranca">Segurança</a><a href="#planos">Planos</a>
+    </nav>
+    <div class="acts">
+      <button class="btn btn-ghost-d btn-sm" type="button" data-abrir="entrar">Entrar</button>
+      <button class="btn btn-grad btn-sm" type="button" data-abrir="cadastro">Teste grátis</button>
+    </div>
+  </div>
+</header>
+
+<main id="inicio">
+<!-- ===== HERO ===== -->
+<section class="dark hero">
+  <div class="wrap">
+    <div>
+      <span class="eyebrow">Marketing com agentes de IA</span>
+      <h1>Seu marketing rodando. <em>Sem você fazer tudo.</em></h1>
+      <p class="lead">Seis agentes de IA planejam, criam, publicam, anunciam e respondem seus leads. Você só dá o ok.</p>
+      <div class="cta-row">
+        <button class="btn btn-grad" type="button" data-abrir="cadastro">Começar teste grátis com Google</button>
+        <a class="btn btn-ghost-d" href="#como">Ver como funciona</a>
+      </div>
+      <div class="fine" id="heroFine">Sem cartão. Você entra com a sua conta Google e o time começa pela sua marca.</div>
+    </div>
+    <div class="mock" aria-label="Exemplo da fila de aprovação">
+      <div class="mock-h"><b>Fila de aprovação</b><span class="pill">● 3 prontos</span></div>
+      <div class="q"><div class="th">IG</div><div class="tx"><b>Carrossel · 5 erros no atendimento</b><span>Hugo e Luiz · terça, 18h</span></div><button class="ok" type="button" tabindex="-1">Aprovar</button></div>
+      <div class="q"><div class="th t2">▶</div><div class="tx"><b>Reels · bastidores da semana</b><span>Vítor · quinta, 12h</span></div><button class="ok" type="button" tabindex="-1">Aprovar</button></div>
+      <div class="q"><div class="th t3">Ads</div><div class="tx"><b>Campanha de leads · R$ 50/dia</b><span>Camila · nasce pausada</span></div><button class="ok" type="button" tabindex="-1">Revisar</button></div>
+      <div class="mock-f"><span class="dots"><i style="background:#7A5CF0">H</i><i style="background:#4C7DF4">L</i><i style="background:#A96BF7">V</i><i style="background:#22B978">M</i></span> O time trabalhou enquanto você atendia.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== DOR ===== -->
+<section class="s alt">
+  <div class="wrap">
+    <p class="kicker">Você conhece essa rotina</p>
+    <h2>Todo mundo sabe que precisa de marketing.<br>O difícil é dar conta.</h2>
+    <p class="sub">E enquanto o marketing fica para depois, o negócio espera.</p>
+    <div class="grid3">
+      <div class="card"><span class="num">01</span><h3>Você fazendo tudo sozinho</h3><p>Posta quando sobra tempo, impulsiona no escuro e responde cliente às 23h.</p></div>
+      <div class="card"><span class="num">02</span><h3>Um time no limite</h3><p>A demanda por posts, vídeos e campanhas cresce todo mês. O tamanho do time, não.</p></div>
+      <div class="card"><span class="num">03</span><h3>Lead que esfria</h3><p>Quem comenta ou chama quer resposta agora. Cada hora sem retorno é uma venda indo para o concorrente.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== VIRADA + BENEFÍCIOS ===== -->
+<section class="s">
+  <div class="wrap">
+    <p class="kicker">A virada</p>
+    <h2>Um time de marketing completo, pronto amanhã de manhã.</h2>
+    <p class="sub">Seis especialistas de IA que trabalham todos os dias e só publicam ou investem com a sua aprovação. Você decide. Eles executam.</p>
+    <div class="grid3">
+      <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><h3>Tempo de volta</h3><p>As horas de pauta, arte, agendamento e resposta voltam para o que só você faz: estratégia, criação e cliente.</p></div>
+      <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18M8 15h2M14 15h2"/></svg></div><h3>Constância</h3><p>Post toda semana, campanha acompanhada e lead respondido. Inclusive nos dias em que a agenda não deixa.</p></div>
+      <div class="card"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg></div><h3>Volume sem contratar</h3><p>Mais conteúdo e mais campanhas sem aumentar a folha na mesma proporção.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== TIME ===== -->
+<section class="s dark" id="time">
+  <div class="wrap">
+    <p class="kicker">O time</p>
+    <h2>Conheça quem vai trabalhar por você</h2>
+    <p class="sub">Cada agente é especialista numa parte do marketing. Juntos, cobrem da pauta ao lead qualificado.</p>
+    <div class="grid3">
+      <div class="agent"><div class="av">H</div><small>Planejamento</small><h3>Hugo</h3><p>Cria a pauta: legenda pronta, briefing da arte, canais e datas.</p></div>
+      <div class="agent"><div class="av">L</div><small>Design</small><h3>Luiz</h3><p>Cria as artes dentro do kit de marca de cada cliente.</p></div>
+      <div class="agent"><div class="av">V</div><small>Vídeo</small><h3>Vítor</h3><p>Roteiro e plano de edição para Reels, TikTok e YouTube.</p></div>
+      <div class="agent"><div class="av">M</div><small>Agendamento</small><h3>Mariana</h3><p>Publica no Instagram, Facebook, LinkedIn e TikTok depois da aprovação.</p></div>
+      <div class="agent"><div class="av">C</div><small>Tráfego pago</small><h3>Camila</h3><p>Cria e otimiza campanhas no Google Ads, Meta Ads e LinkedIn Ads.</p></div>
+      <div class="agent"><div class="av">F</div><small>Pré-vendas</small><h3>Felipe</h3><p>Qualifica leads no WhatsApp, Direct, Messenger e e-mail.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== COMO FUNCIONA ===== -->
+<section class="s alt" id="como">
+  <div class="wrap">
+    <p class="kicker">Como funciona</p>
+    <h2>Da pauta ao post publicado, sem você correr atrás</h2>
+    <p class="sub">Tudo passa por você antes de ir para as redes.</p>
+    <div class="steps">
+      <div class="step"><b>Hugo</b><span>Monta a pauta da semana com legenda e briefing.</span></div>
+      <div class="step"><b>Luiz ou Vítor</b><span>Criam a arte ou o vídeo no padrão da marca.</span></div>
+      <div class="step you"><b>Você aprova</b><span>Revisa no painel, pede ajustes ou aprova com um clique.</span></div>
+      <div class="step"><b>Mariana</b><span>Agenda e publica nas redes conectadas.</span></div>
+    </div>
+    <p class="quote">Diga “rodem a semana” e o time entrega tudo pronto na fila de aprovação.</p>
+  </div>
+</section>
+
+<!-- ===== TRÁFEGO ===== -->
+<section class="s">
+  <div class="wrap split">
+    <div>
+      <p class="kicker">Tráfego pago · Camila</p>
+      <h2>Campanhas criadas e otimizadas por conversa</h2>
+      <ul class="list">
+        <li><div><b>Peça em português</b><span>A Camila monta campanha, público, criativo e anúncio a partir do seu pedido.</span></div></li>
+        <li><div><b>Diagnóstico antes de agir</b><span>Lê os dados reais, negativa termos que desperdiçam verba e explica o porquê de cada ajuste.</span></div></li>
+        <li><div><b>Verba protegida</b><span>Tudo nasce pausado, com teto diário e aumento máximo de 20% por vez. Ativar exige a sua aprovação.</span></div></li>
+      </ul>
+      <p class="chan">Google Ads · Meta Ads · LinkedIn Ads (beta)</p>
+    </div>
+    <div class="ad" aria-label="Exemplo de pedido de campanha">
+      <div class="say">“Sobe uma campanha de leads para o produto X, R$ 50 por dia, em Recife.”</div>
+      <div class="rows">
+        <div><span>Objetivo</span><b>Leads</b></div>
+        <div><span>Público</span><b>Recife · 25 a 45 anos</b></div>
+        <div><span>Orçamento</span><b>R$ 50/dia (teto)</b></div>
+        <div><span>Status</span><b style="color:var(--primary-text)">Pausada · aguardando você</b></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== PRÉ-VENDAS ===== -->
+<section class="s alt">
+  <div class="wrap split">
+    <div class="chat" aria-label="Exemplo de conversa com lead">
+      <div class="bub in">Vi o post de vocês, quanto custa?</div>
+      <div class="bub out">Oi, Ana! Que bom que gostou 😊 Para eu te indicar o melhor plano: hoje vocês já anunciam ou estão começando?</div>
+      <div class="bub in">Já anunciamos, mas não temos ninguém cuidando.</div>
+      <span class="tag">Lead qualificado · enviado à equipe</span>
+    </div>
+    <div>
+      <p class="kicker">Pré-vendas · Felipe</p>
+      <h2>Nenhum lead fica sem resposta</h2>
+      <ul class="list">
+        <li><div><b>Aborda quem comenta e clica</b><span>Comentários no Instagram e Facebook, leads de campanha e listas do CRM.</span></div></li>
+        <li><div><b>Qualifica como um SDR</b><span>Método BANT com perguntas SPIN, uma por mensagem, em tom humano.</span></div></li>
+        <li><div><b>Conhece cada produto</b><span>Base de conhecimento por produto: responde com informação real, sem inventar.</span></div></li>
+        <li><div><b>Entrega o lead pronto</b><span>O lead qualificado vai para a sua equipe com nota e resumo.</span></div></li>
+      </ul>
+      <p class="chan">WhatsApp · Instagram Direct · Messenger · E-mail</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===== VÁRIOS CLIENTES ===== -->
+<section class="s">
+  <div class="wrap">
+    <p class="kicker">Feito para vários clientes</p>
+    <h2>Uma squad para cada cliente</h2>
+    <p class="sub">Para agências e times que cuidam de várias marcas ao mesmo tempo.</p>
+    <div class="grid2">
+      <div class="card"><h3>Kit de marca por cliente</h3><p>Cores, tipografia, logo, tom de voz e termos obrigatórios. Os agentes nunca misturam a identidade de um cliente com a de outro.</p></div>
+      <div class="card"><h3>Rotina organizada</h3><p>Meta semanal de posts, pedidos de pauta e pendências organizados por cliente, com link direto para o painel de cada um.</p></div>
+      <div class="card"><h3>Contas separadas</h3><p>Cada cliente publica só nas próprias páginas e perfis. As chaves de acesso ficam guardadas criptografadas.</p></div>
+      <div class="card"><h3>Pedidos por e-mail</h3><p>O cliente pede pautas por e-mail e recebe aviso quando o conteúdo está pronto para aprovar.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== SEGURANÇA ===== -->
+<section class="s dark" id="seguranca">
+  <div class="wrap">
+    <p class="kicker">Controle e segurança</p>
+    <h2>A IA trabalha. Você decide.</h2>
+    <p class="sub">Regras escritas no código, não só no combinado.</p>
+    <div class="grid3">
+      <div class="agent"><h3>Aprovação humana obrigatória</h3><p>Posts e mudanças de verba viram propostas na fila. Só administradores aprovam.</p></div>
+      <div class="agent"><h3>Tetos de gasto no código</h3><p>Orçamento diário máximo e aumento de no máximo 20% por ação.</p></div>
+      <div class="agent"><h3>Tudo nasce pausado</h3><p>Campanha nova só é ativada numa segunda aprovação, depois da sua revisão.</p></div>
+      <div class="agent"><h3>Nunca exclui nada</h3><p>Os agentes só pausam. Nenhuma campanha ou post é apagado.</p></div>
+      <div class="agent"><h3>Auditoria completa</h3><p>Cada ação fica registrada: quem pediu, quem aprovou e quando.</p></div>
+      <div class="agent"><h3>Acesso por equipe</h3><p>Login com Google, convites e papéis de colaborador ou administrador.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== INTEGRAÇÕES + PARA QUEM ===== -->
+<section class="s alt">
+  <div class="wrap">
+    <p class="kicker">Integrações</p>
+    <h2>Conectado às ferramentas que você já usa</h2>
+    <div class="grid3" style="margin-top:28px">
+      <div class="card"><h3>Redes sociais</h3><p>Feed, carrossel, Reels com capa e vídeo.</p><div class="tags"><span>Instagram</span><span>Facebook</span><span>LinkedIn</span><span>TikTok</span></div></div>
+      <div class="card"><h3>Anúncios</h3><p>Criação, leitura de dados e otimização.</p><div class="tags"><span>Google Ads</span><span>Meta Ads</span><span>LinkedIn Ads</span></div></div>
+      <div class="card"><h3>Atendimento</h3><p>Conversa com leads onde eles estão.</p><div class="tags"><span>WhatsApp</span><span>Direct</span><span>Messenger</span><span>E-mail</span></div></div>
+      <div class="card"><h3>Criação</h3><p>Artes geradas no kit de marca do cliente, editáveis.</p><div class="tags"><span>Canva</span></div></div>
+      <div class="card"><h3>Vendas</h3><p>Importa listas de leads e devolve o status.</p><div class="tags"><span>CRM</span><span>Planilhas</span></div></div>
+      <div class="card"><h3>Assistente</h3><p>Use o time direto no Claude, além do painel web.</p><div class="tags"><span>Claude</span></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="s">
+  <div class="wrap">
+    <p class="kicker">Para quem é</p>
+    <h2>Feito para quem não pode parar</h2>
+    <div class="grid3" style="margin-top:28px">
+      <div class="card"><span class="num">Sem time de marketing</span><h3>Empreendedores</h3><p>Pare de dividir o dia entre vender, atender e postar. Tenha um time completo por uma fração do custo de contratar um.</p></div>
+      <div class="card"><span class="num">Mais volume, mais tempo</span><h3>Times de marketing</h3><p>Os agentes assumem a operação repetitiva. Seu time entrega mais e volta para estratégia e criatividade.</p></div>
+      <div class="card"><span class="num">Mais clientes, mesma equipe</span><h3>Agências</h3><p>Atenda mais contas com o padrão de marca de cada cliente, sem inchar a equipe.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== PLANOS ===== -->
+<section class="s alt" id="planos">
+  <div class="wrap">
+    <div class="center">
+      <p class="kicker">Planos</p>
+      <h2>Escolha o time que o seu negócio precisa</h2>
+      <p class="sub" id="planosSub">Valores por conta (1 cliente), por mês. Comece pelo teste grátis do plano Conteúdo.</p>
+    </div>
+    <div class="plans" id="planos-lista"></div>
+    <p class="note center">O teste grátis libera o plano Conteúdo. Tráfego, Vendas e Pack 360 são ativados junto com a gente, na configuração das contas de anúncio e atendimento.</p>
+
+    <h3 style="font-size:24px;margin:56px 0 6px;letter-spacing:-.02em">Pacotes para agências</h3>
+    <p class="sub" style="margin-bottom:20px">Quanto mais contas, menor o valor por cliente. Cada conta com o mesmo volume mensal.</p>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Plano mensal</th><th>1 conta</th><th>5 contas (−15%)</th><th>7 contas (−20%)</th><th>15 contas (−30%)</th></tr></thead>
+        <tbody>
+          <tr><td>Conteúdo</td><td>R$ 550</td><td>R$ 2.340</td><td>R$ 3.080</td><td>R$ 5.780</td></tr>
+          <tr><td>Tráfego</td><td>R$ 700</td><td>R$ 2.980</td><td>R$ 3.920</td><td>R$ 7.350</td></tr>
+          <tr><td>Vendas</td><td>R$ 300</td><td>R$ 1.280</td><td>R$ 1.680</td><td>R$ 3.150</td></tr>
+          <tr><td>Pack 360</td><td>R$ 1.350</td><td class="hl">R$ 5.740</td><td class="hl">R$ 7.560</td><td class="hl">R$ 14.180</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Pack 360 por cliente: R$ 1.148 com 5 contas, R$ 1.080 com 7 e R$ 945 com 15. <a href="#" data-zap="Olá! Quero saber mais sobre os pacotes para agências do Gestor Agent.">Falar sobre pacote de agência</a></p>
+  </div>
+</section>
+
+<!-- ===== SEM ASSINATURA ===== -->
+<section class="s dark">
+  <div class="wrap">
+    <p class="kicker">Sem assinatura</p>
+    <h2>Prefere ter o sistema? Também dá.</h2>
+    <div class="grid3" style="margin-top:28px">
+      <div class="own"><h3>Licença permanente</h3><p>Compre o sistema uma vez e use sem mensalidade.</p><b class="v">Valor sob consulta</b></div>
+      <div class="own"><h3>White label</h3><p>Total propriedade do sistema, com a sua marca, o seu domínio e a sua identidade, pronto para revender.</p><b class="v">Valor sob consulta</b></div>
+      <div class="own"><h3>Revenda 50/50</h3><p>Revenda com a sua marca e divida o lucro em 50%, com base nos valores da tabela.</p><b class="v">Ex.: Pack 360 a R$ 1.350 → R$ 675</b></div>
+    </div>
+    <div style="margin-top:24px"><a class="btn btn-ghost-d" href="#" data-zap="Olá! Quero saber sobre licença, white label ou revenda do Gestor Agent.">Falar sobre licença e revenda</a></div>
+  </div>
+</section>
+
+<!-- ===== CHAMADA FINAL ===== -->
+<section class="dark final">
+  <div class="wrap">
+    <p class="kicker">Próximos passos</p>
+    <h2>Veja o seu novo time trabalhando</h2>
+    <div class="steps-mini">
+      <div><b>1. Cadastro</b>Entre com o Google</div>
+      <div><b>2. Configuração</b>Kit de marca e redes</div>
+      <div><b>3. Primeira semana</b>O time entrega e você aprova</div>
+    </div>
+    <div class="cta-row" style="justify-content:center">
+      <button class="btn btn-grad" type="button" data-abrir="cadastro">Começar teste grátis</button>
+      <a class="btn btn-ghost-d" href="#" data-zap="Olá! Quero agendar uma demonstração do Gestor Agent.">Agendar uma demo</a>
+    </div>
+    <p class="contact">Thamires Siqueira · Diretora · <a href="#" data-zap="Olá! Vim pela página do Gestor Agent.">WhatsApp +55 81 9793-6006</a> · <a href="mailto:contato@odisco.com.br">contato@odisco.com.br</a></p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap"><span>Gestor Agent é um produto <a href="https://odisco.com.br" target="_blank" rel="noopener">odisco.com.br</a></span><span><a href="/">Entrar com e-mail e senha</a></span></div>
+</footer>
+
+<!-- ===== CADASTRO / LOGIN COM GOOGLE ===== -->
+<div class="modal hidden" id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitulo">
+  <div class="dlg">
+    <button class="x" type="button" id="mFechar" aria-label="Fechar">×</button>
+    <div id="mForm">
+      <h3 id="mTitulo">Comece o seu teste grátis</h3>
+      <p class="s2" id="mSub">Crie a sua conta com o Google. Leva menos de um minuto.</p>
+      <ul id="mInclui"></ul>
+      <div id="mEmpresaBox">
+        <label for="mEmpresa">Nome do seu negócio</label>
+        <input id="mEmpresa" maxlength="80" autocomplete="organization" placeholder="Ex.: Studio Bella Forma">
+      </div>
+      <div id="gBox" aria-live="polite"></div>
+      <div class="err" id="mErr" role="alert"></div>
+      <div class="alt" id="mAlt"></div>
+    </div>
+    <div class="wait hidden" id="mWait"><div class="spin"></div><span id="mWaitTxt">Preparando o seu painel…</span></div>
+  </div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s); const $$ = (s) => [...document.querySelectorAll(s)];
+const show = (el, on) => el.classList.toggle('hidden', !on);
+const brl = (v) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(v);
+const ZAP = '5581979360060';
+for (const a of $$('[data-zap]')) { a.href = `https://wa.me/${ZAP}?text=${encodeURIComponent(a.dataset.zap)}`; a.target = '_blank'; a.rel = 'noopener'; }
+
+// Planos: vêm do sistema (preço e limites atuais); sem resposta, usa a tabela da apresentação.
+const PADRAO = [
+  { id: 'conteudo', nome: 'Conteúdo', preco_brl: 550, modulos: ['conteudo'], posts_mes: 12, videos_mes: 4, descricao: 'Pauta, legendas, artes, vídeos e agendamento nas redes.' },
+  { id: 'trafego', nome: 'Tráfego', preco_brl: 700, modulos: ['trafego'], descricao: 'Campanhas no Google, Meta e LinkedIn, criadas e otimizadas.' },
+  { id: 'vendas', nome: 'Vendas', preco_brl: 300, modulos: ['vendas'], descricao: 'Pré-vendas no WhatsApp, Direct, Messenger e e-mail.' },
+  { id: 'pack360', nome: 'Pack 360', preco_brl: 1350, modulos: ['conteudo', 'trafego', 'vendas'], posts_mes: 12, videos_mes: 4, descricao: 'Conteúdo, tráfego e vendas trabalhando juntos.' },
+];
+const QUEM = { conteudo: 'Hugo, Luiz, Vítor e Mariana', trafego: 'Camila', vendas: 'Felipe' };
+let CAD = { aberto: true, dias_teste: 7, pack: 'Conteúdo' }, GOOGLE = '';
+function renderPlanos(lista) {
+  const box = $('#planos-lista'); box.textContent = '';
+  const ordem = ['conteudo', 'trafego', 'vendas', 'pack360'];
+  lista = lista.filter((p) => p.contas == null || p.contas <= 1).sort((a, b) => (ordem.indexOf(a.id) + 99) % 99 - (ordem.indexOf(b.id) + 99) % 99);
+  const soma = lista.filter((p) => p.modulos.length === 1).reduce((s, p) => s + p.preco_brl, 0);
+  for (const p of lista) {
+    const completo = p.modulos.length > 1;
+    const d = document.createElement('div'); d.className = 'plan' + (completo ? ' hot' : '');
+    const quem = completo ? 'O time completo' : p.modulos.map((m) => QUEM[m]).join(', ');
+    const eco = completo && soma > p.preco_brl ? `economia de ${brl(soma - p.preco_brl)}` : '';
+    const itens = [];
+    if (p.modulos.includes('conteudo') && p.posts_mes) itens.push(`${p.posts_mes} peças por mês`, `até ${p.videos_mes} em vídeo`);
+    if (p.modulos.includes('trafego')) itens.push('Google, Meta e LinkedIn Ads');
+    if (p.modulos.includes('vendas')) itens.push('Leads qualificados no WhatsApp');
+    itens.push('Aprovação antes de publicar');
+    const teste = p.id === 'conteudo' && CAD.aberto;
+    d.innerHTML = `${completo ? '<span class="badge">Mais completo</span>' : ''}<h3></h3><div class="who"></div><div class="price"></div><div class="eco"></div><p></p><ul></ul>`;
+    d.querySelector('h3').textContent = p.nome; d.querySelector('.who').textContent = quem;
+    d.querySelector('.price').innerHTML = `${brl(p.preco_brl)} <small>/mês</small>`;
+    d.querySelector('.eco').textContent = eco; d.querySelector('p').textContent = p.descricao || '';
+    const ul = d.querySelector('ul'); for (const i of itens) { const li = document.createElement('li'); li.textContent = i; ul.append(li); }
+    const b = document.createElement(teste ? 'button' : 'a');
+    b.className = 'btn ' + (teste || completo ? 'btn-grad' : 'btn-ghost');
+    if (teste) { b.type = 'button'; b.textContent = `Testar ${CAD.dias_teste} dias grátis`; b.onclick = () => abrir('cadastro'); }
+    else { b.textContent = 'Falar com a gente'; b.href = `https://wa.me/${ZAP}?text=${encodeURIComponent(`Olá! Quero contratar o plano ${p.nome} do Gestor Agent.`)}`; b.target = '_blank'; b.rel = 'noopener'; }
+    d.append(b); box.append(d);
+  }
+}
+renderPlanos(PADRAO);
+fetch('/api/planos').then((r) => r.json()).then((j) => {
+  CAD = j.cadastro || CAD; GOOGLE = j.google;
+  if (j.planos?.length) renderPlanos(j.planos);
+  $('#heroFine').textContent = CAD.aberto ? `Teste grátis de ${CAD.dias_teste} dias, sem cartão. Você entra com a sua conta Google.` : 'Fale com a gente para liberar o seu acesso.';
+}).catch(() => {});
+
+// ---------- cadastro e login com Google ----------
+// Um clique no botão do Google: se a pessoa já tem conta, entra no painel; se não, cria o projeto dela em teste grátis.
+let MODO = 'cadastro', CRED = '', gPronto = false, gIniciado = false;
+function abrir(modo) {
+  MODO = modo; CRED = '';
+  const cad = modo === 'cadastro';
+  $('#mTitulo').textContent = cad ? 'Comece o seu teste grátis' : 'Entrar no Gestor Agent';
+  $('#mSub').textContent = cad ? `Crie a sua conta com o Google. Você ganha ${CAD.dias_teste} dias do plano ${CAD.pack} para ver o time trabalhando.` : 'Use a mesma conta Google do seu cadastro.';
+  const ul = $('#mInclui'); ul.textContent = '';
+  if (cad) for (const t of ['Painel próprio com o seu negócio já criado', 'Pauta, artes e legendas na marca de vocês', 'Nada é publicado sem a sua aprovação']) { const li = document.createElement('li'); li.textContent = t; ul.append(li); }
+  show(ul, cad); show($('#mEmpresaBox'), cad);
+  $('#mErr').textContent = ''; show($('#mForm'), true); show($('#mWait'), false);
+  $('#mAlt').innerHTML = cad ? 'Já tem conta? <a href="#" id="mTroca">Entrar</a>' : 'Ainda não tem conta? <a href="#" id="mTroca">Começar teste grátis</a> · <a href="/">Entrar com e-mail e senha</a>';
+  $('#mTroca').onclick = (e) => { e.preventDefault(); abrir(cad ? 'entrar' : 'cadastro'); };
+  show($('#modal'), true); iniciarGoogle();
+  setTimeout(() => (cad ? $('#mEmpresa') : $('#mFechar')).focus(), 50);
+}
+function fechar() { show($('#modal'), false); }
+for (const b of $$('[data-abrir]')) b.onclick = () => abrir(b.dataset.abrir);
+$('#mFechar').onclick = fechar;
+$('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') fechar(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').classList.contains('hidden')) fechar(); });
+
+function iniciarGoogle() {
+  if (gPronto || gIniciado) return;
+  gIniciado = true;
+  const semGoogle = () => { $('#gBox').innerHTML = ''; $('#mErr').textContent = 'O login com Google não está disponível agora. Fale com a gente pelo WhatsApp.'; };
+  fetch('/api/config').then((r) => r.json()).then((c) => {
+    if (!c.googleClientId) return semGoogle();
+    const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
+    sc.onload = () => {
+      google.accounts.id.initialize({ client_id: c.googleClientId, callback: (resp) => enviar(resp.credential) });
+      google.accounts.id.renderButton($('#gBox'), { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', locale: 'pt-BR', width: 300 });
+      gPronto = true;
+    };
+    sc.onerror = semGoogle; document.head.appendChild(sc);
+  }).catch(semGoogle);
+}
+async function enviar(credential) {
+  CRED = credential || CRED; $('#mErr').textContent = '';
+  const empresa = $('#mEmpresa').value.trim();
+  if (MODO === 'cadastro' && empresa.length < 2) { $('#mErr').textContent = 'Informe o nome do seu negócio e clique no Google de novo.'; $('#mEmpresa').focus(); return; }
+  show($('#mForm'), false); show($('#mWait'), true); $('#mWaitTxt').textContent = MODO === 'cadastro' ? 'Criando o seu painel…' : 'Entrando…';
+  try {
+    const r = await fetch('/api/cadastro/google', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ credential: CRED, empresa }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      show($('#mForm'), true); show($('#mWait'), false);
+      if (j.pedir_empresa) { abrir('cadastro'); CRED = credential || CRED; $('#mErr').textContent = 'Você ainda não tem conta. Informe o nome do seu negócio e clique no Google para criar.'; }
+      else $('#mErr').textContent = j.error || 'Não foi possível entrar. Tente de novo.';
+      return;
+    }
+    try { localStorage.setItem('tk', j.token); localStorage.removeItem('projeto'); localStorage.setItem('tab', j.novo ? 'marca' : 'overview'); } catch {}
+    $('#mWaitTxt').textContent = j.novo ? 'Pronto! Abrindo o seu painel…' : 'Abrindo o painel…';
+    location.href = '/';
+  } catch {
+    show($('#mForm'), true); show($('#mWait'), false); $('#mErr').textContent = 'Sem conexão com o servidor. Tente de novo.';
+  }
+}
+// com o nome preenchido, Enter reaproveita a credencial já recebida do Google (se houver)
+$('#mEmpresa').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (CRED) enviar(CRED); else $('#mErr').textContent = 'Agora clique em "Continuar com o Google".'; } });
+if (location.hash === '#comecar' || location.pathname === '/comecar') abrir('cadastro');
+</script>
+</body>
+</html>

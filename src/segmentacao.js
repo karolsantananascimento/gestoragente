@@ -1,5 +1,5 @@
 import { config } from './config.js';
-import { anthropic, marcarIA, iaComProblema, iaStatus } from './agent.js';
+import { chamarIA, marcarIA, iaComProblema, iaStatus } from './agent.js';
 import { buscarInteresses } from './platforms/meta.js';
 
 // A pessoa descreve o perfil do público numa caixa de texto; aqui isso vira idade, gênero e interesses REAIS do Meta
@@ -35,7 +35,8 @@ export async function sugerirPublico(descricao) {
   let base = null, origem = 'texto', aviso = '';
   if (config.anthropicKey && !iaComProblema()) {
     try {
-      const r = await anthropic().messages.create({ model: config.model, max_tokens: 600, system: SYS, tools: [ferramenta], tool_choice: { type: 'tool', name: 'definir_publico' }, messages: [{ role: 'user', content: texto }] });
+      // tarefa simples de extração: modelo rápido e barato (AI_MODEL_RAPIDO). Os modelos atuais não aceitam forçar a ferramenta, então o pedido diz para usá-la.
+      const r = await chamarIA({ model: process.env.AI_MODEL_RAPIDO || 'claude-haiku-5-5', max_tokens: 2000, effort: 'low', system: [SYS], tools: [ferramenta], messages: [{ role: 'user', content: `${texto}\n\nResponda chamando a ferramenta definir_publico.` }] }, { origem: 'segmentacao' });
       base = r.content.find((b) => b.type === 'tool_use')?.input || null; if (base) origem = 'ia'; marcarIA(null);
     } catch (e) { marcarIA(e); aviso = `IA indisponível (${iaStatus.erro}). Usei só as palavras do seu texto.`; }
   } else if (config.anthropicKey) aviso = `IA indisponível (${iaStatus.erro}). Usei só as palavras do seu texto.`;

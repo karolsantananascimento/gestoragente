@@ -10,6 +10,9 @@ import { store } from './store.js';
 import { formatosGuia } from './formatos.js';
 import { listItems, kitCompleto, listRequests, planoSemanas, submitArt, ehVideo } from './content.js';
 import { gerarImagem } from './images.js';
+import { indiceSkills, memoriasDoCliente } from './cerebro.js';
+import { registrarUso, limiteIA } from './saas/uso.js';
+import { rotinaLiberada } from './saas/assinaturas.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const prompt = (n) => fs.readFileSync(path.join(here, '..', 'prompts', `${n}.md`), 'utf8');
@@ -28,18 +31,79 @@ const toolDefs = agentTools.map((t) => ({
   input_schema: toJsonSchema(t.params || {}),
 }));
 
-function system(clienteNome = '') {
-  const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Recife', dateStyle: 'full' });
+// --- Economia de tokens ---
+// 1) Cache de prompt: ferramentas + prompt fixo ficam no cache (leitura custa ~5% da entrada); o que muda a cada chamada
+//    (data, cliente em foco) vai num bloco separado DEPOIS do ponto de cache. O histórico da conversa também é cacheado.
+// 2) Esforço de raciocínio configurável (AI_EFFORT / AI_EFFORT_AUTO; padrão "medium": o modelo pensa menos em tarefa simples).
+// 3) Busca de ferramentas no chat: só as ferramentas do núcleo vão completas; as outras (anúncios, vendas…) ficam
+//    "sob demanda" e o modelo as encontra pela busca quando precisa.
+// 4) Skills do segundo cérebro entram só como índice; o texto é lido quando a tarefa pede (cerebro_ler).
+// 5) Resultados de ferramenta cortados em AI_TOOL_RESULT_MAX caracteres.
+// Se a API recusar algum desses recursos (erro 400), ele é desligado e a chamada refeita sem ele: o chat nunca para por isso.
+const RESULT_MAX = Number(process.env.AI_TOOL_RESULT_MAX || 12000);
+const EFFORT_CHAT = process.env.AI_EFFORT || 'medium';
+const EFFORT_AUTO = process.env.AI_EFFORT_AUTO || 'medium';
+const MODEL_AUTO = process.env.ANTHROPIC_MODEL_AUTO || config.model;
+const recursos = {
+  cacheAuto: process.env.AI_CACHE !== 'false',
+  cache: process.env.AI_CACHE !== 'false',
+  esforco: !['', 'off', 'false'].includes(EFFORT_CHAT),
+  buscaFerramentas: process.env.AI_TOOL_SEARCH !== 'false',
+};
+const NUCLEO_CHAT = ['status_sistema', 'listar_pendentes', 'rejeitar_acao', 'time_proximas_tarefas', 'marca_ver', 'conteudo_listar', 'conteudo_revisar', 'pedidos_listar', 'hugo_criar_pauta', 'formatos_ver', 'cerebro_ler', 'cerebro_buscar', 'cerebro_lembrar'];
+const BUSCA_TOOL = { type: 'tool_search_tool_bm25_20251119', name: 'tool_search_tool_bm25' };
+const montarFerramentas = (defs, busca) => (busca ? [BUSCA_TOOL, ...defs.map((t) => (NUCLEO_CHAT.includes(t.name) ? t : { ...t, defer_loading: true }))] : defs);
+
+function recusado(e) {
+  const m = String(e?.message || '');
+  if (/tool_search|defer_loading/i.test(m) && recursos.buscaFerramentas) return 'buscaFerramentas';
+  if (/output_config|effort/i.test(m) && recursos.esforco) return 'esforco';
+  if (/cache_control/i.test(m) && recursos.cacheAuto) return 'cacheAuto';
+  if (/cache_control/i.test(m) && recursos.cache) return 'cache';
+  return null;
+}
+
+// Toda chamada à IA passa por aqui: aplica a economia e registra o consumo (base do teto e da cobrança no SaaS).
+export async function chamarIA({ model = config.model, system: [estavel, volatil = ''], tools, messages, max_tokens = 8000, effort, buscaFerramentas = false }, { origem = 'chat', cliente } = {}) {
+  for (;;) {
+    const sys = [{ type: 'text', text: estavel, ...(recursos.cache ? { cache_control: { type: 'ephemeral' } } : {}) }];
+    if (volatil) sys.push({ type: 'text', text: volatil });
+    const body = { model, max_tokens, system: sys, messages };
+    if (tools?.length) body.tools = montarFerramentas(tools, buscaFerramentas && recursos.buscaFerramentas);
+    if (recursos.cacheAuto && recursos.cache) body.cache_control = { type: 'ephemeral' };
+    if (effort && recursos.esforco) body.output_config = { effort };
+    try {
+      const res = await anthropic().messages.create(body);
+      registrarUso({ modelo: model, usage: res.usage, origem, cliente });
+      return res;
+    } catch (e) {
+      const r = e?.status === 400 ? recusado(e) : null;
+      if (!r) throw e;
+      recursos[r] = false;
+      console.error(`[ia] a API recusou "${r}"; seguindo sem ele: ${String(e.message).slice(0, 200)}`);
+    }
+  }
+}
+export const recursosIA = () => ({ ...recursos, esforco_chat: EFFORT_CHAT, esforco_auto: EFFORT_AUTO, modelo: config.model, modelo_auto: MODEL_AUTO, resultado_max: RESULT_MAX });
+const resultado = (out) => JSON.stringify(out).slice(0, RESULT_MAX);
+const msgLimite = (l) => `O teto de IA do mês foi atingido (US$ ${l.usado_usd.toFixed(2)} de US$ ${l.teto_usd}). Aumente o teto (AI_MONTHLY_CAP_USD ou o plano) para continuar.`;
+
+// Prompt do chat em duas partes: a fixa (vai para o cache) e a que muda (data e cliente em foco).
+const sistemaEstavel = () => {
   const modo = config.dryRun
     ? 'MODO SIMULAÇÃO: nenhuma alteração será feita nas contas reais, mesmo após aprovação.'
     : 'MODO REAL: ações aprovadas alteram contas reais.';
   const tetos = `Tetos ativos: orçamento diário máx. R$ ${config.caps.maxDailyBudgetBRL}, aumento máx. +${config.caps.maxBudgetIncreasePct}% por ação, até ${config.caps.maxActivationsPerDay} ativações/dia.`;
-  return `${masterPrompt()}\n\n---\nHoje é ${hoje}. ${modo} ${tetos}${clienteNome ? `\nCliente em foco no painel: ${clienteNome}. Para pautas, pedidos e artes use sempre cliente="${clienteNome}" (a menos que a usuária cite outro) e siga o kit de marca dele (marca_ver).` : ''}`;
+  return `${masterPrompt()}\n\n---\n${indiceSkills()}\n\n---\n${modo} ${tetos}${recursos.buscaFerramentas ? '\nNem todas as ferramentas aparecem de início: para anúncios (Google, Meta, LinkedIn), vendas/leads, agendamento e vídeo, procure a ferramenta com a busca de ferramentas antes de dizer que não consegue.' : ''}`;
+};
+function sistemaVolatil(clienteNome = '') {
+  const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Recife', dateStyle: 'full' });
+  return `Hoje é ${hoje}.${clienteNome ? `\nCliente em foco no painel: ${clienteNome}. Para pautas, pedidos e artes use sempre cliente="${clienteNome}" (a menos que a usuária cite outro) e siga o kit de marca dele (marca_ver).` : ''}`;
 }
 
 // Automação: o Hugo (IA do próprio servidor) atende os pedidos abertos de um cliente criando as pautas.
 // Só usa ferramentas de equipe (nada de anúncios, nada de aprovação). A arte continua com o Luiz no Canva (conector do Claude).
-const TEAM_AUTO = ['formatos_ver', 'conteudo_revisar', 'hugo_atualizar_pauta', 'pedidos_listar', 'marca_ver', 'fontes_listar', 'conteudo_listar', 'hugo_criar_pauta', 'time_proximas_tarefas'];
+const TEAM_AUTO = ['formatos_ver', 'conteudo_revisar', 'hugo_atualizar_pauta', 'pedidos_listar', 'marca_ver', 'fontes_listar', 'conteudo_listar', 'hugo_criar_pauta', 'time_proximas_tarefas', 'cerebro_ler', 'cerebro_buscar', 'cerebro_lembrar'];
 const autoDefs = toolDefs.filter((t) => TEAM_AUTO.includes(t.name));
 const running = new Set();
 export const autoDisponivel = () => !!config.anthropicKey;
@@ -59,21 +123,42 @@ export const autoRodando = (id) => running.has(id);
 // Previsão de quando a rodada fica pronta: média real das últimas rodadas (tempo por pauta, já com o criativo);
 // sem histórico, usa uma estimativa inicial. É previsão, não garantia: depende da API da IA e da geração de imagem.
 const execucoes = new Map(); // clienteId -> { inicio, pautas, pronto_em }
-const SEG_POR_PAUTA_INICIAL = 75, SEG_FIXOS = 30;
-function segundosPorPauta() {
-  const r = store.audit().filter((a) => a.type === 'auto_hugo' && a.ms > 0 && a.pautas_criadas > 0).slice(0, 10);
-  if (!r.length) return { seg: SEG_POR_PAUTA_INICIAL, base: 'estimativa inicial' };
-  const seg = r.reduce((t, a) => t + Math.max(0, a.ms / 1000 - SEG_FIXOS) / a.pautas_criadas, 0) / r.length;
-  return { seg: Math.min(600, Math.max(20, Math.round(seg))), base: `média das últimas ${r.length} rodada(s)` };
+// A rodada tem duas fases: o texto (Hugo, todas as pautas numa conversa) e as artes (OpenAI, IMG_PARALELO por vez).
+// Cada fase usa a própria média real; rodadas antigas sem a medida separada do texto ficam fora da média do texto.
+const SEG_TEXTO_POR_PAUTA_INICIAL = 12, SEG_FIXOS = 15, SEG_IMAGEM_INICIAL = 80;
+function segundosTextoPorPauta() {
+  const r = store.audit().filter((a) => a.type === 'auto_hugo' && a.ms_texto > 0 && a.pautas_criadas > 0).slice(0, 10);
+  if (!r.length) return { seg: SEG_TEXTO_POR_PAUTA_INICIAL, n: 0 };
+  const seg = r.reduce((t, a) => t + Math.max(0, a.ms_texto / 1000 - SEG_FIXOS) / a.pautas_criadas, 0) / r.length;
+  return { seg: Math.min(300, Math.max(5, Math.round(seg))), n: r.length };
 }
-// Quantas pautas a rodada vai criar (pedidos abertos + o que falta da meta) e quando deve terminar.
+function segundosPorImagem() {
+  const ms = store.audit().filter((a) => a.type === 'auto_criativos').flatMap((a) => (a.resultados || []).filter((x) => x.status === 'ok' && x.ms > 0).map((x) => x.ms)).slice(0, 10);
+  return ms.length ? { seg: Math.round(ms.reduce((t, x) => t + x, 0) / ms.length / 1000), n: ms.length } : { seg: SEG_IMAGEM_INICIAL, n: 0 };
+}
+// Quantas pautas a rodada vai criar (pedidos abertos + o que falta da meta) e quando deve terminar (texto + artes).
+// Conta todas as pautas como imagem (vídeo não gera arte aqui), então erra para mais, não para menos.
 export function estimarRodada(clienteId, { completarMeta = false } = {}) {
   const pedidos = listRequests('aberto', clienteId).length;
   const meta = completarMeta ? planoSemanas(2, clienteId).reduce((a, w) => a + w.faltam, 0) : 0;
-  const pautas = pedidos + meta;
-  const { seg, base } = segundosPorPauta();
-  const totalSeg = pautas ? SEG_FIXOS + pautas * seg : 0;
+  const pedidosMulti = listRequests('aberto', clienteId).reduce((t, p) => t + pautasNoPedido(p.texto), 0);
+  const pautas = pedidosMulti + meta;
+  const tx = segundosTextoPorPauta(); const im = segundosPorImagem();
+  const comArte = !!config.openaiKey && !config.dryRun;
+  const lotes = comArte ? Math.ceil(pautas / IMG_PARALELO) : 0;
+  // cada lote paralelo leva um pouco mais que a média de uma imagem (a mais lenta do lote define o fim)
+  const totalSeg = pautas ? SEG_FIXOS + pautas * tx.seg + lotes * Math.round(im.seg * 1.1) : 0;
+  const base = tx.n || im.n ? `média real (${tx.n} rodada(s) de texto, ${im.n} imagem(ns))` : 'estimativa inicial';
   return { pedidos, meta, pautas, minutos: Math.max(1, Math.ceil(totalSeg / 60)), pronto_em: new Date(Date.now() + totalSeg * 1000).toISOString(), base };
+}
+// Um pedido pode pedir várias peças ("3 posts por semana", "5 posts"). Lê o número citado (1 a 12); sem número, 1.
+export function pautasNoPedido(texto) {
+  const s = String(texto || '').toLowerCase();
+  const nums = { um: 1, uma: 1, dois: 2, duas: 2, 'três': 3, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10 };
+  // "uma pauta de 3 posts": vale o maior número citado
+  const ms = [...s.matchAll(/(\d{1,2}|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|nove|dez)\s+(posts?|pautas?|peças?|pecas?|publicaç(?:ão|ões)|carross[eé]is|carrossel|artes?|stories|reels?|vídeos?|videos?)/g)];
+  const n = Math.max(1, ...ms.map((m) => (/^\d+$/.test(m[1]) ? Number(m[1]) : nums[m[1]]) || 1));
+  return Math.min(12, n);
 }
 export const execucaoDe = (id) => execucoes.get(id) || null;
 // Previsão só do criativo (rascunho sem IA de texto): média real das últimas imagens geradas; sem histórico, estimativa inicial.
@@ -85,7 +170,11 @@ export function previsaoCriativo() {
 // Roda todos os clientes com kit completo (uso: início do servidor e rotina diária).
 export async function rodarTodos(opts) {
   const out = [];
-  for (const c of store.clientes()) { if (c.arquivado) continue; out.push({ cliente: c.nome, ...(await atenderPedidos(c.id, opts)) }); } // cliente arquivado fica fora das rodadas automáticas
+  for (const c of store.clientes()) {
+    if (c.arquivado) continue; // cliente arquivado fica fora das rodadas automáticas
+    if (opts?.completarMeta && !rotinaLiberada(c.id)) { out.push({ cliente: c.nome, status: 'fora_da_assinatura' }); continue; } // assinatura bloqueada ou sem saldo no mês
+    out.push({ cliente: c.nome, ...(await atenderPedidos(c.id, opts)) });
+  }
   return out;
 }
 
@@ -97,6 +186,8 @@ export async function atenderPedidos(clienteId, { completarMeta = false } = {}) 
   if (!kitCompleto(cl.marca)) return { status: 'bloqueado', motivo: `O kit de marca de ${cl.nome} está incompleto (identidade, tom de voz, estilo visual e estilo de comunicação). Preencha na aba Marca.` };
   const faltam = completarMeta ? planoSemanas(2, clienteId).reduce((a, w) => a + w.faltam, 0) : 0;
   if (!listRequests('aberto', clienteId).length && !faltam) return { status: 'nada_a_fazer' };
+  const lim = limiteIA();
+  if (!lim.ok) return { status: 'limite', erro: msgLimite(lim) };
   running.add(clienteId);
   const t0 = Date.now();
   { const e = estimarRodada(clienteId, { completarMeta }); execucoes.set(clienteId, { inicio: new Date(t0).toISOString(), pautas: e.pautas, pronto_em: e.pronto_em, minutos: e.minutos, base: e.base }); }
@@ -104,26 +195,30 @@ export async function atenderPedidos(clienteId, { completarMeta = false } = {}) 
   const idsAntes = new Set(listItems(null, clienteId).map((i) => i.id));
   try {
     const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Recife', dateStyle: 'full' });
-    const sys = `${prompt('hugo')}\n\n---\n${prompt('marketing')}\n\n---\n${prompt('squad')}\n\nHoje é ${hoje}. Você é o Hugo rodando automaticamente dentro do sistema. FORMATOS QUE VOCÊ DOMINA: respeite o formato_midia marcado em cada pedido (passe formato_midia e tamanhos em hugo_criar_pauta e escreva texto e briefing nas medidas e regras do formato; consulte formatos_ver):\n${formatosGuia()}\n Use só as ferramentas disponíveis. Nunca aprove nem publique nada.`;
-    const history = [{ role: 'user', content: `Atenda agora TODOS os pedidos abertos do cliente "${cl.nome}": chame pedidos_listar (cliente) e marca_ver; se houver fontes_de_pauta chame fontes_listar; para cada pedido crie a pauta com hugo_criar_pauta (cliente, pedido_id, canais, data_publicacao no formato AAAA-MM-DDTHH:MM em horário de Recife, formato, legenda completa com CTA e hashtags no tom do cliente, briefing_arte detalhado e, nas peças de imagem, texto_arte com o texto exato que vai escrito na arte). Se o pedido não trouxer data, use as datas sugeridas de time_proximas_tarefas.${completarMeta ? ' Depois, chame time_proximas_tarefas (cliente) e crie também as pautas que faltam para bater a meta semanal, nas datas sugeridas, sem repetir temas já existentes (conteudo_listar).' : ''} Ao final responda com uma linha por pauta criada.` }];
+    const sys = `${prompt('hugo')}\n\n---\n${prompt('marketing')}\n\n---\n${prompt('squad')}\n\nVocê é o Hugo rodando automaticamente dentro do sistema. FORMATOS QUE VOCÊ DOMINA: respeite o formato_midia marcado em cada pedido (passe formato_midia e tamanhos em hugo_criar_pauta e escreva texto e briefing nas medidas e regras do formato; consulte formatos_ver):\n${formatosGuia()}\n Use só as ferramentas disponíveis. Nunca aprove nem publique nada.\n\n---\n${indiceSkills('hugo')}`;
+    const mems = memoriasDoCliente(cl.id, 12);
+    const aprendizados = mems.length ? `\n\nAPRENDIZADOS DESTE CLIENTE (segundo cérebro: ajustes que ele já pediu e preferências; respeite em todas as pautas):\n${mems.map((m) => `- ${m.texto}`).join('\n')}` : '';
+    const history = [{ role: 'user', content: `Atenda agora TODOS os pedidos abertos do cliente "${cl.nome}": chame pedidos_listar (cliente) e marca_ver; se houver fontes_de_pauta chame fontes_listar; para cada pedido crie a pauta com hugo_criar_pauta (cliente, pedido_id, canais, data_publicacao no formato AAAA-MM-DDTHH:MM em horário de Recife, formato, legenda completa com CTA e hashtags no tom do cliente, briefing_arte detalhado e, nas peças de imagem, texto_arte com o texto exato que vai escrito na arte). Se o pedido não trouxer data, use as datas sugeridas de time_proximas_tarefas.${completarMeta ? ' Depois, chame time_proximas_tarefas (cliente) e crie também as pautas que faltam para bater a meta semanal, nas datas sugeridas, sem repetir temas já existentes (conteudo_listar).' : ''} Ao final responda com uma linha por pauta criada.${aprendizados}` }];
     for (let turn = 0; turn < 14; turn++) {
-      const res = await anthropic().messages.create({ model: config.model, max_tokens: 3500, system: sys, tools: autoDefs, messages: history });
+      const res = await chamarIA({ model: MODEL_AUTO, max_tokens: 8000, system: [sys, `Hoje é ${hoje}.`], tools: autoDefs, messages: history, effort: EFFORT_AUTO }, { origem: 'auto_hugo', cliente: clienteId });
       history.push({ role: 'assistant', content: res.content });
+      if (res.stop_reason === 'pause_turn') continue;
       const uses = res.content.filter((b) => b.type === 'tool_use');
       if (res.stop_reason !== 'tool_use' || !uses.length) break;
       const results = [];
       for (const u of uses) {
         const out = TEAM_AUTO.includes(u.name) ? await callTool(u.name, u.input, 'auto:hugo') : { status: 'erro', erro: 'Ferramenta não permitida na automação.' };
-        results.push({ type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(out).slice(0, 30000) });
+        results.push({ type: 'tool_result', tool_use_id: u.id, content: resultado(out) });
       }
       history.push({ role: 'user', content: results });
     }
     const criadas = listItems(null, clienteId).length - antes;
+    const msTexto = Date.now() - t0;
     marcarIA(null);
     const novos = listItems(null, clienteId).filter((i) => !idsAntes.has(i.id)).map((i) => i.id);
     const criativos = await criarCriativos(novos);
     // registra a duração total (texto + criativos) para melhorar a previsão das próximas rodadas
-    store.log({ type: 'auto_hugo', cliente: clienteId, pautas_criadas: criadas, ms: Date.now() - t0 });
+    store.log({ type: 'auto_hugo', cliente: clienteId, pautas_criadas: criadas, ms: Date.now() - t0, ms_texto: msTexto });
     return { status: 'ok', criadas, criativos };
   } catch (e) {
     store.log({ type: 'auto_hugo_erro', cliente: clienteId, erro: String(e.message).slice(0, 200) });
@@ -143,20 +238,27 @@ const textoArte = (it) => {
   const t = s ? [s.titulo, s.texto].filter(Boolean).join('\n') : it.titulo;
   return String(t || '').slice(0, 300);
 };
+// Quantas artes são geradas ao mesmo tempo. Cada imagem leva ~75 s na OpenAI; em paralelo, 3 pautas ficam prontas
+// no tempo de uma. O teto evita estourar o limite de requisições da conta da OpenAI.
+export const IMG_PARALELO = Math.min(6, Math.max(1, Number(process.env.IMG_PARALELO) || 3));
 export async function criarCriativos(ids = []) {
+  const fila = ids.filter((id) => { const it = listItems().find((c) => c.id === id); return it && it.status === 'em_arte' && !ehVideo(it) && !it.arte_url; });
   const out = [];
-  for (const id of ids) {
+  const gerar = async (id) => {
     const it = listItems().find((c) => c.id === id);
-    if (!it || it.status !== 'em_arte' || ehVideo(it) || it.arte_url) continue;
+    if (!it || it.status !== 'em_arte' || it.arte_url) return;
     const t0 = Date.now();
     try {
       const g = await gerarImagem({ prompt: it.briefing_arte || it.titulo, formato: FORMATO_IMG[it.formato_midia] || 'retrato', modo: 'arte_completa', texto: textoArte(it), cliente: it.cliente_id });
-      if (g?.status !== 'ok') { out.push({ id, status: g?.status || 'erro', erro: g?.error || g?.aviso }); continue; }
+      if (g?.status !== 'ok') { out.push({ id, status: g?.status || 'erro', erro: g?.error || g?.aviso }); return; }
       const r = await submitArt(id, { arte_url: g.imagem_url, observacoes: 'Criativo gerado automaticamente junto com a pauta. Confira o texto da arte antes de aprovar.' }, 'auto:luiz');
       out.push({ id, status: r.error ? 'erro' : 'ok', erro: r.error, ms: Date.now() - t0 });
     } catch (e) { out.push({ id, status: 'erro', erro: String(e.message || e).slice(0, 200) }); }
-  }
-  if (out.length) store.log({ type: 'auto_criativos', resultados: out });
+  };
+  // Pool simples: até IMG_PARALELO artes ao mesmo tempo; cada uma entra em Aprovação assim que fica pronta.
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(IMG_PARALELO, fila.length) }, async () => { while (i < fila.length) await gerar(fila[i++]); }));
+  if (out.length) store.log({ type: 'auto_criativos', resultados: out, paralelo: IMG_PARALELO });
   return out;
 }
 
@@ -165,20 +267,18 @@ export async function chat(sessionId, userMessage, who = 'chat', clienteNome = '
     return { reply: 'Entendo estes comandos mesmo sem IA: "criar pauta de [tema] para [cliente] na quinta", "ajustar criativo [título]: trocar a foto", "listar pauta"; e, para o Meta Ads: "pausar campanha \"nome\"", "ativar campanha \"nome\"", "orçamento da campanha \"nome\" para 50" e "aumentar orçamento da campanha \"nome\" em 10%". Para conversar livremente sobre campanhas, configure ANTHROPIC_API_KEY no Render, ou use o agente dentro do Claude pelo conector "Agente de Tráfego". Os botões acima (Contas, Campanhas e Desempenho do Meta) também funcionam.', pending: pendingActions() };
   }
   if (iaComProblema()) return { reply: `A IA está indisponível agora. ${iaStatus.erro}\n\nOs comandos fixos continuam funcionando (criar pauta, ajustar criativo, listar pauta, pausar/ativar campanha e orçamento).`, pending: pendingActions() };
+  const lim = limiteIA();
+  if (!lim.ok) return { reply: `${msgLimite(lim)}\n\nOs comandos fixos continuam funcionando (criar pauta, ajustar criativo, listar pauta, pausar/ativar campanha e orçamento).`, pending: pendingActions() };
   const history = sessions.get(sessionId) || [];
   history.push({ role: 'user', content: userMessage });
 
   let text = '';
   for (let turn = 0; turn < MAX_TURNS; turn++) {
-    const res = await anthropic().messages.create({
-      model: config.model,
-      max_tokens: 3000,
-      system: system(clienteNome),
-      tools: toolDefs,
-      messages: history,
-    });
+    const res = await chamarIA({ system: [sistemaEstavel(), sistemaVolatil(clienteNome)], tools: toolDefs, messages: history, max_tokens: 8000, effort: EFFORT_CHAT, buscaFerramentas: true }, { origem: 'chat', cliente: clienteNome ? store.cliente(clienteNome)?.id : undefined });
     history.push({ role: 'assistant', content: res.content });
-    text = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
+    const t = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
+    if (t) text = t;
+    if (res.stop_reason === 'pause_turn') continue; // a busca de ferramentas pausou a volta: continua de onde parou
 
     const uses = res.content.filter((b) => b.type === 'tool_use');
     if (res.stop_reason !== 'tool_use' || !uses.length) break;
@@ -186,7 +286,7 @@ export async function chat(sessionId, userMessage, who = 'chat', clienteNome = '
     const results = [];
     for (const u of uses) {
       const out = await callTool(u.name, u.input, `chat:${who}`);
-      results.push({ type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(out).slice(0, 30000) });
+      results.push({ type: 'tool_result', tool_use_id: u.id, content: resultado(out) });
     }
     history.push({ role: 'user', content: results });
   }

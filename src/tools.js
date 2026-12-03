@@ -3,6 +3,7 @@ import { platformTools } from './registry.js';
 import { proposeAction, approveAction, rejectAction, pendingActions } from './guardrails.js';
 import { NotConfigured } from './http.js';
 import { teamTools } from './teamTools.js';
+import { cerebroTools } from './cerebro.js';
 
 // Ferramentas de administração do fluxo de aprovação.
 const adminTools = [
@@ -51,7 +52,7 @@ const adminTools = [
 
 // Camila é a dona das ferramentas de anúncios.
 for (const t of platformTools) t.agent ||= 'camila';
-export const allTools = [...platformTools, ...teamTools, ...adminTools];
+export const allTools = [...platformTools, ...teamTools, ...cerebroTools, ...adminTools];
 
 // Ferramentas visíveis para o chat web (sem aprovar_acao).
 export const agentTools = allTools.filter((t) => !t.mcpOnly);

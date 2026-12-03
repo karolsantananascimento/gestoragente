@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Minha conta · Gestor Agent</title>
+<link rel="icon" type="image/png" href="/brand/gestoragent/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --primary:#6555ED; --primary-hover:#5545DA; --primary-soft:#F0EEFE; --primary-text:#4B3BD0;
+  --bg:#F5F6FA; --surface:#FFFFFF; --surface-2:#F9FAFB; --border:#E5E7EB; --border-strong:#D1D5DB;
+  --text:#111827; --text-2:#374151; --text-3:#6B7280;
+  --success:#22B978; --success-soft:#E7F8F0; --success-text:#11774A;
+  --warning-soft:#FEF4E2; --warning-text:#8A5300; --danger:#E5484D; --danger-soft:#FDEDED; --danger-text:#B4232A;
+  --info-soft:#EEF4FF; --info-text:#1E4FB5;
+  --r:8px; --r-lg:12px; --shadow:0 1px 2px rgba(17,24,39,.05); --focus:0 0 0 3px rgba(101,85,237,.28);
+}
+@media (prefers-color-scheme:dark){:root{
+  --primary:#8B7DF5; --primary-hover:#9D91F7; --primary-soft:#26224A; --primary-text:#C4BDFB;
+  --bg:#0F1117; --surface:#171A22; --surface-2:#1D2029; --border:#2A2E39; --border-strong:#3A3F4C;
+  --text:#F3F4F6; --text-2:#D1D5DB; --text-3:#9CA3AF;
+  --success-soft:#11291F; --success-text:#5FD8A2; --warning-soft:#2E2412; --warning-text:#F4C26B; --danger-soft:#33161A; --danger-text:#F59A9E;
+  --info-soft:#152238; --info-text:#8FB4F7;
+}}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:var(--r);padding:9px 14px;background:var(--primary);color:#fff;font-weight:600}
+button:hover{background:var(--primary-hover)} button:disabled{opacity:.55;cursor:default}
+button.ghost{background:transparent;color:var(--text-2);border:1px solid var(--border-strong)} button.ghost:hover{background:var(--surface-2)}
+button.ok{background:var(--success)} button.sm{padding:6px 10px;font-size:13px}
+:focus-visible{outline:none;box-shadow:var(--focus)}
+input,select,textarea{width:100%;padding:9px 11px;border:1px solid var(--border-strong);border-radius:var(--r);background:var(--surface)}
+textarea{resize:vertical}
+label{display:block;font-weight:600;font-size:13px;color:var(--text-2);margin:12px 0 4px}
+label small{font-weight:400;color:var(--text-3)}
+.hidden{display:none!important}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:10px 20px;background:var(--surface);border-bottom:1px solid var(--border)}
+header img{width:28px;height:28px}
+header .brand{font-weight:700} header .cli{color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header .sp{flex:1}
+nav{display:flex;gap:4px;padding:0 20px;background:var(--surface);border-bottom:1px solid var(--border);overflow-x:auto}
+nav button{background:none;color:var(--text-3);border-radius:0;border-bottom:2px solid transparent;padding:12px 10px;white-space:nowrap}
+nav button:hover{background:none;color:var(--text)} nav button.on{color:var(--primary-text);border-bottom-color:var(--primary)}
+nav .cnt{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:9px;background:var(--danger);color:#fff;font-size:11px;line-height:18px;text-align:center}
+main{max-width:980px;margin:0 auto;padding:24px 20px 60px}
+h1{font-size:22px;margin:0 0 4px} h2{font-size:16px;margin:0 0 12px} .sub{color:var(--text-3);margin:0 0 20px}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:20px;margin-bottom:16px;box-shadow:var(--shadow)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:16px}
+.stat .k{font-size:12px;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em} .stat .v{font-size:22px;font-weight:700;margin-top:4px} .stat .n{color:var(--text-3);font-size:13px}
+.bar{height:8px;border-radius:4px;background:var(--surface-2);border:1px solid var(--border);overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--primary)}
+.banner{padding:12px 16px;border-radius:var(--r);margin-bottom:16px;font-weight:500}
+.banner.warn{background:var(--warning-soft);color:var(--warning-text)} .banner.bad{background:var(--danger-soft);color:var(--danger-text)} .banner.info{background:var(--info-soft);color:var(--info-text)}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--surface-2);color:var(--text-2);border:1px solid var(--border)}
+.pill.ok{background:var(--success-soft);color:var(--success-text);border-color:transparent} .pill.warn{background:var(--warning-soft);color:var(--warning-text);border-color:transparent} .pill.bad{background:var(--danger-soft);color:var(--danger-text);border-color:transparent} .pill.info{background:var(--primary-soft);color:var(--primary-text);border-color:transparent}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);overflow:hidden;display:flex;flex-direction:column}
+.card .media{aspect-ratio:4/5;background:var(--surface-2);display:flex;align-items:center;justify-content:center;color:var(--text-3);font-size:13px}
+.card .media img,.card .media video{width:100%;height:100%;object-fit:cover;display:block}
+.card .body{padding:12px 14px;display:flex;flex-direction:column;gap:6px;flex:1}
+.card .t{font-weight:600} .card .cap{color:var(--text-2);font-size:13px;white-space:pre-wrap;max-height:7.5em;overflow:hidden}
+.card .meta{color:var(--text-3);font-size:12px} .card .acts{display:flex;gap:8px;margin-top:auto;padding-top:8px}
+.list{border:1px solid var(--border);border-radius:var(--r-lg);overflow:hidden;background:var(--surface)}
+.list .row{display:flex;gap:12px;align-items:flex-start;padding:12px 16px;border-top:1px solid var(--border)} .list .row:first-child{border-top:0}
+.list .row .grow{flex:1;min-width:0} .list .row .txt{white-space:pre-wrap;word-break:break-word}
+.empty{padding:28px;text-align:center;color:var(--text-3)}
+table{width:100%;border-collapse:collapse} th,td{text-align:left;padding:9px 10px;border-top:1px solid var(--border);font-size:13px} th{color:var(--text-3);font-weight:600;border-top:0}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 16px;margin:0} dt{color:var(--text-3)} dd{margin:0;font-weight:500}
+.row-btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:16px}
+.err{color:var(--danger-text);font-size:13px;min-height:1em}
+#login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:20}
+.modal{background:var(--surface);border-radius:var(--r-lg);padding:20px;width:100%;max-width:440px;box-shadow:0 16px 48px rgba(0,0,0,.25)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:var(--r);font-weight:500;z-index:30;max-width:calc(100% - 32px)}
+#toast.bad{background:var(--danger);color:#fff}
+@media (max-width:600px){header{padding:10px 16px} nav{padding:0 8px} main{padding:16px 16px 48px} .panel{padding:16px}}
+</style>
+</head>
+<body>
+<div id="login" class="hidden"><div class="panel" style="max-width:380px;text-align:center"><h1>Sessão encerrada</h1><p class="sub">Entre de novo para acessar a sua conta.</p><button id="goLogin" type="button">Entrar</button></div></div>
+
+<div id="app" class="hidden">
+  <header>
+    <img src="/brand/gestoragent/simbolo.png" alt="">
+    <span class="brand">Gestor Agent</span><span class="cli" id="hCli"></span>
+    <span class="sp"></span>
+    <button class="ghost sm" id="btnPw" type="button">Alterar senha</button>
+    <button class="ghost sm" id="btnSair" type="button">Sair</button>
+  </header>
+  <nav id="tabs" aria-label="Seções">
+    <button data-t="inicio" class="on" type="button">Início</button>
+    <button data-t="pedidos" type="button">Pedidos</button>
+    <button data-t="aprovar" type="button">Aprovações<span class="cnt hidden" id="cntAprovar"></span></button>
+    <button data-t="marca" type="button">Minha marca</button>
+    <button data-t="assinatura" type="button">Assinatura</button>
+  </nav>
+  <main>
+    <div id="aviso"></div>
+
+    <section id="v-inicio">
+      <h1 id="ola">Olá</h1>
+      <p class="sub">Peça o que quer publicar, aprove as peças e acompanhe a sua assinatura.</p>
+      <div class="grid" id="stats"></div>
+      <div class="panel hidden" id="marcaAviso"></div>
+      <div class="panel">
+        <h2>Pedido rápido</h2>
+        <form id="formRapido">
+          <textarea id="rapTexto" rows="3" maxlength="4000" placeholder="Ex.: um post sobre a aula experimental grátis deste sábado, com a foto do tatame." aria-label="Descreva o pedido"></textarea>
+          <div class="row-btns"><button type="submit">Enviar ao time</button><span class="err" id="rapErr"></span></div>
+        </form>
+      </div>
+    </section>
+
+    <section id="v-pedidos" class="hidden">
+      <h1>Pedidos</h1>
+      <p class="sub">Descreva o que quer publicar. O time escreve a legenda, faz a arte ou o vídeo e manda para você aprovar.</p>
+      <div class="panel">
+        <form id="formPedido">
+          <label for="pTexto">O que você quer publicar?</label>
+          <textarea id="pTexto" rows="5" maxlength="12000" required placeholder="Tema, objetivo, oferta, detalhes que não podem faltar…"></textarea>
+          <label for="pFormato">Formato <small>(opcional: sem escolher, o time decide)</small></label>
+          <select id="pFormato"><option value="">O time escolhe</option></select>
+          <label for="pData">Data de publicação <small>(opcional)</small></label>
+          <input id="pData" type="datetime-local">
+          <div class="row-btns"><button type="submit" id="pEnviar">Enviar pedido</button><span class="note" id="pSaldo" style="color:var(--text-3)"></span></div>
+          <div class="err" id="pErr"></div>
+        </form>
+      </div>
+      <h2>Seus pedidos</h2>
+      <div class="list" id="listaPedidos"></div>
+    </section>
+
+    <section id="v-aprovar" class="hidden">
+      <h1>Aprovações</h1>
+      <p class="sub">Nada é publicado sem a sua aprovação. Aprove ou peça um ajuste em cada peça.</p>
+      <h2>Aguardando você</h2>
+      <div class="cards" id="cardsAprovar"></div>
+      <h2 style="margin-top:28px">Em produção</h2>
+      <div class="list" id="listaProducao"></div>
+      <h2 style="margin-top:28px">Aprovadas e publicadas</h2>
+      <div class="list" id="listaFeitas"></div>
+    </section>
+
+    <section id="v-marca" class="hidden">
+      <h1>Minha marca</h1>
+      <p class="sub">O time usa estas informações em todas as legendas, artes e vídeos. Quanto mais completo, melhor o resultado.</p>
+      <form class="panel" id="formMarca"></form>
+    </section>
+
+    <section id="v-assinatura" class="hidden">
+      <h1>Assinatura</h1>
+      <p class="sub">Seu pack, o saldo do mês e os pagamentos.</p>
+      <div id="assBox"></div>
+    </section>
+  </main>
+</div>
+
+<div class="overlay hidden" id="pwModal" role="dialog" aria-modal="true" aria-labelledby="pwH">
+  <form class="modal" id="pwForm">
+    <h2 id="pwH">Alterar senha</h2>
+    <label for="pwAtual">Senha atual</label><input id="pwAtual" type="password" autocomplete="current-password" required>
+    <label for="pwNova">Nova senha <small>(mínimo 8 caracteres)</small></label><input id="pwNova" type="password" autocomplete="new-password" minlength="8" required>
+    <div class="err" id="pwErr"></div>
+    <div class="row-btns"><button type="submit">Salvar</button><button type="button" class="ghost" id="pwCancel">Cancelar</button></div>
+  </form>
+</div>
+<div class="overlay hidden" id="ajModal" role="dialog" aria-modal="true" aria-labelledby="ajH">
+  <form class="modal" id="ajForm">
+    <h2 id="ajH">Pedir ajuste</h2>
+    <div class="sub" id="ajTitulo" style="margin:0"></div>
+    <label for="ajNota">O que precisa mudar?</label>
+    <textarea id="ajNota" rows="4" required maxlength="2000" placeholder="Ex.: trocar a foto, corrigir o horário para 9h, deixar o título mais curto."></textarea>
+    <div class="err" id="ajErr"></div>
+    <div class="row-btns"><button type="submit">Enviar ajuste</button><button type="button" class="ghost" id="ajCancel">Cancelar</button></div>
+  </form>
+</div>
+<div id="toast" class="hidden" role="status"></div>
+
+<script>
+const $ = (s) => document.querySelector(s); const $$ = (s) => [...document.querySelectorAll(s)];
+const show = (el, on) => el.classList.toggle('hidden', !on);
+const st = { get: (k) => { try { return localStorage.getItem(k) || sessionStorage.getItem(k) || ''; } catch { return ''; } }, del: (k) => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch {} } };
+let token = st.get('tk');
+let ME = null, CONTA = null, FORMATOS = [];
+const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
+const money = (v) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
+const dataBR = (d) => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—';
+const quando = (iso) => { if (!iso) return 'Sem data'; try { return new Date(iso).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'America/Recife' }).replace(/\./g, ''); } catch { return iso; } };
+let tT; function toast(msg, tipo) { const t = $('#toast'); t.textContent = msg; t.className = tipo === 'bad' ? 'bad' : ''; clearTimeout(tT); tT = setTimeout(() => t.className = 'hidden', 4500); }
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) } });
+  if (r.status === 401) { sair(true); throw new Error('Sessão expirada.'); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Erro ' + r.status);
+  return d;
+}
+function sair(expirou) { st.del('tk'); token = ''; if (expirou) { show($('#app'), false); show($('#login'), true); } else location.href = '/'; }
+$('#goLogin').onclick = () => { location.href = '/'; };
+$('#btnSair').onclick = () => sair(false);
+
+/* ---------- abas ---------- */
+const ABAS = ['inicio', 'pedidos', 'aprovar', 'marca', 'assinatura'];
+function abrir(t) {
+  if (!ABAS.includes(t) || (t === 'assinatura' && CONTA && !CONTA.assinatura)) t = 'inicio';
+  for (const a of ABAS) show($('#v-' + a), a === t);
+  for (const b of $$('#tabs button')) { const on = b.dataset.t === t; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+  if (location.hash !== '#' + t) history.replaceState(null, '', '#' + t);
+  ({ inicio: carregarInicio, pedidos: carregarPedidos, aprovar: carregarAprovar, marca: carregarMarca, assinatura: carregarAssinatura })[t]().catch((e) => toast(e.message, 'bad'));
+}
+for (const b of $$('#tabs button')) b.onclick = () => abrir(b.dataset.t);
+
+/* ---------- conta e aviso ---------- */
+const temModulo = (m) => !!(CONTA?.modulos_ativos || CONTA?.assinatura?.pack?.modulos)?.includes(m);
+async function carregarConta() {
+  CONTA = await api('/api/conta');
+  const s = CONTA.situacao; const box = $('#aviso'); box.innerHTML = '';
+  if (s.aviso) box.appendChild(el('div', s.aviso, 'banner ' + (s.bloqueia ? 'bad' : s.codigo === 'teste' ? 'info' : 'warn')));
+  show($('#tabs button[data-t="assinatura"]'), !!CONTA.assinatura); // a assinatura é do projeto da agência: o cliente final não vê valores
+  const pode = !s.bloqueia && temModulo('conteudo');
+  for (const b of [$('#pEnviar'), $('#formRapido button')]) b.disabled = !pode;
+  return CONTA;
+}
+
+/* ---------- início ---------- */
+function stat(k, v, n, pct) { const d = el('div', null, 'stat'); d.append(el('div', k, 'k'), el('div', v, 'v')); if (n) d.append(el('div', n, 'n')); if (pct != null) { const b = el('div', null, 'bar'); const i = el('i'); i.style.width = Math.min(100, pct) + '%'; b.append(i); d.append(b); } return d; }
+async function carregarInicio() {
+  await carregarConta();
+  const a = CONTA.assinatura; const g = $('#stats'); g.innerHTML = '';
+  $('#ola').textContent = 'Olá, ' + (CONTA.cliente.nome || '');
+  if (!a) { /* cliente de um projeto: sem dados de assinatura */ }
+  else {
+    g.append(stat('Pack', a.pack.nome, a.pack.modulos.map((m) => CONTA.modulos[m]).join(' · ')));
+    if (temModulo('conteudo')) g.append(stat('Peças do mês', `${a.uso.pecas} de ${a.limites.posts_mes}`, `${a.uso.videos} de ${a.limites.videos_mes} vídeos`, a.limites.posts_mes ? a.uso.pecas / a.limites.posts_mes * 100 : 0));
+    g.append(stat('Situação', a.situacao.rotulo, a.status === 'teste' ? `Teste até ${dataBR(a.fim_teste)}` : `Próximo vencimento: ${dataBR(a.proximo_vencimento)}`));
+  }
+  const items = temModulo('conteudo') ? (await api('/api/content')).items : [];
+  const aguard = items.filter((i) => i.status === 'aguardando_aprovacao').length;
+  g.append(stat('Para aprovar', String(aguard), aguard ? 'Abra a aba Aprovações' : 'Nada pendente agora'));
+  contarAprovar(aguard);
+  const mk = $('#marcaAviso'); mk.innerHTML = '';
+  show(mk, !CONTA.cliente.kit_completo);
+  if (!CONTA.cliente.kit_completo) { mk.append(el('h2', 'Complete a sua marca'), el('p', 'Antes do primeiro pedido, preencha identidade, tom de voz e estilo visual em "Minha marca". Sem isso o time não consegue criar.', 'sub')); const b = el('button', 'Preencher minha marca'); b.type = 'button'; b.onclick = () => abrir('marca'); mk.append(b); }
+}
+function contarAprovar(n) { const c = $('#cntAprovar'); c.textContent = n; show(c, n > 0); }
+
+/* ---------- pedidos ---------- */
+async function enviarPedido(texto, formato, data, errEl) {
+  errEl.textContent = '';
+  const r = await api('/api/requests', { method: 'POST', body: JSON.stringify({ texto, ...(formato ? { formato_midia: formato } : {}), ...(data ? { data_publicacao: data } : {}) }) });
+  toast(r.mensagem || 'Pedido enviado ao time.');
+  return r;
+}
+$('#formRapido').onsubmit = async (e) => {
+  e.preventDefault(); const b = e.submitter || $('#formRapido button'); b.disabled = true;
+  try { await enviarPedido($('#rapTexto').value.trim(), '', '', $('#rapErr')); $('#rapTexto').value = ''; carregarInicio().catch(() => {}); }
+  catch (err) { $('#rapErr').textContent = err.message; }
+  b.disabled = false;
+};
+$('#formPedido').onsubmit = async (e) => {
+  e.preventDefault(); const b = $('#pEnviar'); b.disabled = true;
+  try { await enviarPedido($('#pTexto').value.trim(), $('#pFormato').value, $('#pData').value, $('#pErr')); $('#pTexto').value = ''; $('#pData').value = ''; await carregarPedidos(); }
+  catch (err) { $('#pErr').textContent = err.message; }
+  b.disabled = !!CONTA?.situacao?.bloqueia;
+};
+const PED_ST = { aberto: ['Na fila do time', 'info'], atendido: ['Atendido', 'ok'], cancelado: ['Cancelado', ''] };
+async function carregarPedidos() {
+  await carregarConta();
+  if (!FORMATOS.length) { try { FORMATOS = (await api('/api/formatos')).formatos || []; const s = $('#pFormato'); for (const f of FORMATOS) { const o = el('option', `${f.nome} · ${f.grupo}`); o.value = f.id; s.append(o); } } catch {} }
+  const a = CONTA.assinatura;
+  $('#pSaldo').textContent = a && temModulo('conteudo') ? `Saldo do mês: ${Math.max(0, a.limites.posts_mes - a.uso.pecas)} peça(s), ${Math.max(0, a.limites.videos_mes - a.uso.videos)} vídeo(s)` : '';
+  const box = $('#listaPedidos'); box.innerHTML = '';
+  if (!temModulo('conteudo')) { box.append(el('div', 'O seu pack não inclui conteúdo.', 'empty')); return; }
+  const { pedidos } = await api('/api/requests');
+  if (!pedidos.length) { box.append(el('div', 'Você ainda não fez pedidos.', 'empty')); return; }
+  for (const p of pedidos.slice().sort((x, y) => String(y.em).localeCompare(String(x.em))).slice(0, 50)) {
+    const r = el('div', null, 'row'); const g = el('div', null, 'grow');
+    g.append(el('div', p.texto, 'txt'), el('div', `${quando(p.em)}${p.formato_midia ? ' · ' + (FORMATOS.find((f) => f.id === p.formato_midia)?.nome || p.formato_midia) : ''}`, 'meta'));
+    const [rot, cls] = PED_ST[p.status] || [p.status, ''];
+    r.append(g, el('span', rot, 'pill ' + cls));
+    if (p.status === 'aberto') { const c = el('button', 'Cancelar', 'ghost sm'); c.type = 'button'; c.onclick = async () => { try { await api(`/api/requests/${encodeURIComponent(p.id)}/cancel`, { method: 'POST', body: '{}' }); toast('Pedido cancelado.'); carregarPedidos(); } catch (err) { toast(err.message, 'bad'); } }; r.append(c); }
+    box.append(r);
+  }
+}
+
+/* ---------- aprovações ---------- */
+const EM_PROD = { em_arte: 'Arte em produção', em_video: 'Vídeo em produção', ajustes: 'Ajustando o que você pediu' };
+const FEITAS = { aprovado: ['Aprovado', 'ok'], agendado: ['Agendado', 'info'], publicado: ['Publicado', 'ok'], erro: ['Erro ao publicar: a agência foi avisada', 'bad'] };
+function midia(it) {
+  const m = el('div', null, 'media');
+  if (it.video_url) { const v = document.createElement('video'); v.src = it.video_url; v.controls = true; v.preload = 'metadata'; v.playsInline = true; if (it.arte_url) v.poster = it.arte_url; m.append(v); }
+  else if (it.arte_url) { const i = document.createElement('img'); i.src = it.arte_url; i.alt = 'Arte: ' + (it.titulo || ''); i.loading = 'lazy'; m.append(i); }
+  else m.textContent = 'Sem imagem';
+  return m;
+}
+async function carregarAprovar() {
+  await carregarConta();
+  const cards = $('#cardsAprovar'), prod = $('#listaProducao'), feitas = $('#listaFeitas');
+  for (const b of [cards, prod, feitas]) b.innerHTML = '';
+  if (!temModulo('conteudo')) { cards.append(el('div', 'O seu pack não inclui conteúdo.', 'empty')); return; }
+  const { items } = await api('/api/content');
+  const aguard = items.filter((i) => i.status === 'aguardando_aprovacao');
+  contarAprovar(aguard.length);
+  if (!aguard.length) cards.append(el('div', 'Nenhuma peça esperando você agora.', 'empty'));
+  for (const it of aguard) {
+    const c = el('div', null, 'card'); const b = el('div', null, 'body');
+    b.append(el('div', it.titulo || 'Sem título', 't'), el('div', `Publicação: ${quando(it.data_publicacao)} · ${(it.canais || []).join(', ')}`, 'meta'), el('div', it.legenda || '', 'cap'));
+    if ((it.arte_urls || []).length > 1) b.append(el('div', `Carrossel com ${it.arte_urls.length} lâminas`, 'meta'));
+    const acts = el('div', null, 'acts');
+    const ap = el('button', 'Aprovar', 'ok sm'); ap.type = 'button';
+    ap.onclick = async () => { ap.disabled = true; try { const r = await api(`/api/content/${encodeURIComponent(it.id)}/approve`, { method: 'POST', body: JSON.stringify({ modo: 'agendar' }) }); toast(r.item?.status === 'agendado' ? 'Aprovado e agendado.' : 'Aprovado.'); carregarAprovar(); } catch (err) { toast(err.message, 'bad'); ap.disabled = false; } };
+    const aj = el('button', 'Pedir ajuste', 'ghost sm'); aj.type = 'button'; aj.onclick = () => abrirAjuste(it);
+    acts.append(ap, aj); b.append(acts); c.append(midia(it), b); cards.append(c);
+  }
+  const linha = (box, it, rot, cls) => { const r = el('div', null, 'row'); const g = el('div', null, 'grow'); g.append(el('div', it.titulo || 'Sem título'), el('div', quando(it.data_publicacao), 'meta')); r.append(g, el('span', rot, 'pill ' + (cls || ''))); box.append(r); };
+  const emProd = items.filter((i) => EM_PROD[i.status]);
+  if (!emProd.length) prod.append(el('div', 'Nada em produção.', 'empty'));
+  for (const it of emProd) linha(prod, it, EM_PROD[it.status], 'warn');
+  const ok = items.filter((i) => FEITAS[i.status]).sort((x, y) => String(y.data_publicacao).localeCompare(String(x.data_publicacao))).slice(0, 30);
+  if (!ok.length) feitas.append(el('div', 'Ainda não há peças aprovadas.', 'empty'));
+  for (const it of ok) linha(feitas, it, ...FEITAS[it.status]);
+}
+let AJ = null;
+function abrirAjuste(it) { AJ = it; $('#ajTitulo').textContent = it.titulo || ''; $('#ajNota').value = ''; $('#ajErr').textContent = ''; show($('#ajModal'), true); $('#ajNota').focus(); }
+$('#ajCancel').onclick = () => show($('#ajModal'), false);
+$('#ajForm').onsubmit = async (e) => {
+  e.preventDefault();
+  try { await api(`/api/content/${encodeURIComponent(AJ.id)}/changes`, { method: 'POST', body: JSON.stringify({ nota: $('#ajNota').value.trim() }) }); show($('#ajModal'), false); toast('Ajuste enviado ao time.'); carregarAprovar(); }
+  catch (err) { $('#ajErr').textContent = err.message; }
+};
+
+/* ---------- marca ---------- */
+const CAMPOS = [
+  ['nome', 'Nome da marca', 'input'], ['identidade', 'Quem é a marca', 'text', 'O que faz, para quem, o que a diferencia.'],
+  ['publico', 'Público', 'text', 'Quem compra: idade, região, interesses, dores.'], ['tom_de_voz', 'Tom de voz', 'text', 'Ex.: próximo e animado, sem gírias; trata o cliente por "você".'],
+  ['estilo_comunicacao', 'Estilo de comunicação', 'text', 'Ex.: frases curtas, sempre com chamada para o WhatsApp.'], ['estilo_visual', 'Estilo visual', 'text', 'Cores, tipo de foto, clima das artes.'],
+  ['cores', 'Cores', 'input', 'Ex.: #FF6B00 laranja, #111111 preto'], ['fontes', 'Fontes', 'input', 'Ex.: Montserrat nos títulos'],
+  ['proibido', 'O que nunca fazer', 'text', 'Palavras, temas ou imagens a evitar.'], ['links', 'Links', 'text', 'Site, WhatsApp, Instagram, cardápio…'],
+];
+async function carregarMarca() {
+  const m = await api('/api/brand'); const f = $('#formMarca'); f.innerHTML = '';
+  for (const [k, rot, tipo, ph] of CAMPOS) {
+    const id = 'mk_' + k; const l = el('label', rot); l.htmlFor = id;
+    const i = tipo === 'text' ? document.createElement('textarea') : document.createElement('input');
+    i.id = id; i.name = k; i.value = m[k] || ''; if (ph) i.placeholder = ph; if (tipo === 'text') i.rows = 3; i.maxLength = 4000;
+    f.append(l, i);
+  }
+  const bar = el('div', null, 'row-btns'); const s = el('button', 'Salvar marca'); s.type = 'submit'; const er = el('span', '', 'err'); bar.append(s, er); f.append(bar);
+  f.onsubmit = async (e) => {
+    e.preventDefault(); s.disabled = true; er.textContent = '';
+    const body = {}; for (const [k] of CAMPOS) body[k] = f.elements[k].value;
+    try { await api('/api/brand', { method: 'PUT', body: JSON.stringify(body) }); toast('Marca salva.'); if (body.nome) $('#hCli').textContent = '· ' + body.nome; }
+    catch (err) { er.textContent = err.message; }
+    s.disabled = false;
+  };
+}
+
+/* ---------- assinatura ---------- */
+async function carregarAssinatura() {
+  await carregarConta(); const box = $('#assBox'); box.innerHTML = '';
+  const a = CONTA.assinatura;
+  if (!a) { const p = el('div', null, 'panel'); p.append(el('div', 'Você ainda não tem assinatura. Fale com a agência.', 'empty')); box.append(p); return; }
+  const p1 = el('div', null, 'panel'); p1.append(el('h2', a.pack.nome));
+  if (a.pack.descricao) p1.append(el('p', a.pack.descricao, 'sub'));
+  const dl = document.createElement('dl');
+  const par = (k, v) => dl.append(el('dt', k), el('dd', v));
+  const cls = a.situacao.bloqueia ? 'bad' : ['atrasada'].includes(a.situacao.codigo) ? 'warn' : 'ok';
+  dl.append(el('dt', 'Situação')); const dd = el('dd'); dd.append(el('span', a.situacao.rotulo, 'pill ' + cls)); dl.append(dd);
+  par('Mensalidade', money(a.valor_brl));
+  par('Inclui', a.pack.modulos.map((m) => CONTA.modulos[m]).join(', '));
+  if (a.status === 'teste') par('Teste até', dataBR(a.fim_teste)); else par('Próximo vencimento', dataBR(a.proximo_vencimento));
+  par('Cliente desde', dataBR(a.inicio));
+  if (a.pack.modulos.includes('conteudo')) { par('Peças por mês', `${a.uso.pecas} usadas de ${a.limites.posts_mes}`); par('Vídeos por mês', `${a.uso.videos} usados de ${a.limites.videos_mes}`); }
+  par('Acessos', `até ${a.limites.usuarios} pessoa(s)`);
+  p1.append(dl); box.append(p1);
+  const p2 = el('div', null, 'panel'); p2.append(el('h2', 'Pagamentos'));
+  if (!a.pagamentos.length) p2.append(el('div', 'Nenhum pagamento registrado ainda.', 'empty'));
+  else { const t = document.createElement('table'); const h = t.createTHead().insertRow(); for (const x of ['Data', 'Referente ao vencimento', 'Valor', 'Forma']) h.append(el('th', x)); const tb = t.createTBody(); for (const pg of a.pagamentos) { const r = tb.insertRow(); for (const v of [dataBR(pg.data), dataBR(pg.referente), money(pg.valor), pg.forma || '—']) r.append(el('td', v)); } p2.append(t); }
+  p2.append(el('p', 'Para mudar de pack, pausar ou tirar dúvidas sobre cobrança, fale com a agência.', 'sub'));
+  box.append(p2);
+}
+
+/* ---------- senha ---------- */
+$('#btnPw').onclick = () => { $('#pwErr').textContent = ''; $('#pwForm').reset(); show($('#pwModal'), true); $('#pwAtual').focus(); };
+$('#pwCancel').onclick = () => show($('#pwModal'), false);
+$('#pwForm').onsubmit = async (e) => {
+  e.preventDefault();
+  try { await api('/api/password', { method: 'POST', body: JSON.stringify({ current: $('#pwAtual').value, next: $('#pwNova').value }) }); show($('#pwModal'), false); toast('Senha alterada.'); }
+  catch (err) { $('#pwErr').textContent = err.message; }
+};
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') for (const id of ['pwModal', 'ajModal']) show($('#' + id), false); });
+
+/* ---------- início ---------- */
+(async () => {
+  if (!token) { location.replace('/'); return; }
+  try { ME = await api('/api/me'); } catch { return; }
+  if (ME.role !== 'cliente') { location.replace('/'); return; } // equipe da agência usa o painel completo
+  $('#hCli').textContent = '· ' + (ME.cliente || '');
+  show($('#app'), true);
+  abrir(location.hash.slice(1));
+})();
+</script>
+</body>
+</html>

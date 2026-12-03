@@ -188,6 +188,9 @@ details.menu > summary:hover { background:var(--surface-3); }
 .clientpick select { font-weight:600; border-color:transparent; background-color:transparent; min-width:160px; max-width:280px; padding-left:8px; }
 .clientpick select:hover { background-color:var(--surface-3); }
 .cp-lbl { font-size:12px; color:var(--text-3); }
+#projPick select { min-width:120px; }
+#projPick { padding-right:12px; margin-right:4px; border-right:1px solid var(--border); }
+.cp-proj { font-weight:600; font-size:13px; color:var(--text-2); padding:4px 10px; border-radius:99px; background:var(--surface-3); white-space:nowrap; }
 .usermenu { position:relative; }
 .avatar { width:32px; min-height:32px; height:32px; border-radius:50%; padding:0; background:var(--primary-soft); color:var(--primary-text); border:0; font-weight:600; font-size:13px; }
 .avatar:hover { background:#E3DFFD; }
@@ -497,6 +500,7 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
       <button data-tab="time" title="Time de IA"><i data-i="bot"></i><span class="sb-label">Time de IA</span></button>
       <button data-tab="marca" title="Marca"><i data-i="palette"></i><span class="sb-label">Marca</span></button>
       <button data-tab="integracoes" title="Integrações"><i data-i="plug"></i><span class="sb-label">Integrações</span></button>
+      <button data-tab="assinantes" class="admin-only" title="Assinantes"><i data-i="card"></i><span class="sb-label">Assinantes</span><span class="badge" id="bdgAss" aria-label="assinaturas atrasadas"></span></button>
       <button data-tab="config" title="Configurações"><i data-i="settings"></i><span class="sb-label">Configurações</span></button>
     </nav>
     <div class="sb-foot" id="sbFoot"></div>
@@ -506,6 +510,8 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
   <div class="main-col">
     <header class="topbar">
       <button class="icon-btn mobile-only" id="sbOpen" type="button" aria-label="Abrir menu"><i data-i="menu"></i></button>
+      <label class="clientpick hidden" id="projPick"><span class="cp-lbl">Projeto</span><select id="projSel" aria-label="Projeto"></select></label>
+      <span class="cp-proj hidden" id="projNome"></span>
       <label class="clientpick"><span class="cp-av" id="cpAv" aria-hidden="true"></span><span class="cp-lbl">Cliente</span><select id="clientSel" aria-label="Cliente"></select></label>
       <span class="spacer"></span>
       <span class="pill" id="modo" title="">…</span>
@@ -848,12 +854,18 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
       <div class="row"><button class="ghost sm" type="button" id="cfgPw"><i data-i="key"></i> Alterar senha</button><button class="ghost sm" type="button" id="cfgOut"><i data-i="logout"></i> Sair</button></div>
     </section>
 
+    <section class="panel hidden" id="cfgAssin">
+      <div class="panel-h"><h2>Minha assinatura</h2></div>
+      <div id="assinOut" class="note">Carregando…</div>
+    </section>
+
     <section class="panel admin-only" id="cfgClientes">
       <div class="panel-h"><h2>Clientes</h2><button class="sm" type="button" id="newClient"><i data-i="plus"></i> Novo cliente</button></div>
       <div class="seg" id="cliTabs" role="tablist" aria-label="Clientes" style="margin-bottom:8px">
         <button type="button" role="tab" data-t="ativos" class="on">Ativos <span class="cnt" id="cntCliAt"></span></button>
         <button type="button" role="tab" data-t="arquivados"><i data-i="archive"></i> Arquivados <span class="cnt" id="cntCliArq"></span></button>
       </div>
+      <div class="note hidden" id="cliLimite"></div>
       <div id="cliList"></div>
     </section>
 
@@ -869,16 +881,16 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
       <div id="invResult" class="hidden card" style="margin-top:8px"></div>
       <div class="lbl2">Pessoas com acesso</div>
       <div class="tbl"><table id="usersTbl"></table></div>
-      <div class="lbl2">Cadastros aguardando liberação</div>
-      <div id="signupsBox" class="note">Nenhum.</div>
+      <div class="lbl2 so-principal">Cadastros aguardando liberação</div>
+      <div id="signupsBox" class="note so-principal">Nenhum.</div>
       <div class="lbl2">Convites pendentes</div>
       <div id="invitesBox" class="note">Nenhum.</div>
-      <details class="disc" style="margin-top:12px"><summary>Link de cadastro aberto</summary><div class="in">
+      <details class="disc so-principal" style="margin-top:12px"><summary>Link de cadastro aberto</summary><div class="in">
         <div class="note">A pessoa informa nome, e-mail e senha e fica aguardando a sua liberação.</div>
         <div class="row"><div class="link grow" id="signupLink"></div><button class="ghost sm" type="button" id="signupCopy">Copiar</button></div></div></details>
     </section>
 
-    <section class="panel admin-only" id="cfgChaves">
+    <section class="panel admin-only so-principal" id="cfgChaves">
       <div class="panel-h"><h2>Chaves de acesso · <span id="chName"></span></h2></div>
       <div class="sub">Cada cliente publica e anuncia com as chaves dele. Sem chave própria, o sistema usa a do servidor. Os valores ficam criptografados e nunca voltam para o navegador.</div>
       <div id="chAviso"></div>
@@ -887,12 +899,65 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
       <div id="chTestOut" class="meta" style="margin-top:8px;white-space:pre-line"></div>
     </section>
 
-    <section class="panel">
+    <section class="panel admin-only so-principal" id="cfgProntidao">
+      <div class="panel-h"><h2>Prontidão do time · <span id="prName"></span></h2></div>
+      <div class="sub">O que cada etapa precisa para rodar sozinha: pedido → pauta → arte → publicação → campanha. "Testar agora" confirma as chaves direto na Anthropic, na OpenAI e na Meta.</div>
+      <div class="row" style="margin:0 0 8px"><button type="button" class="ghost sm" id="prTest">Testar agora</button><span class="note" id="prResumo"></span></div>
+      <div id="prOut"></div>
+    </section>
+
+    <section class="panel admin-only so-principal" id="cfgUsoIA">
+      <div class="panel-h"><h2>Consumo de IA e segundo cérebro</h2></div>
+      <div class="sub">Quanto a IA custou neste mês, quanto veio do cache (mais barato) e o que o time já aprendeu. O cérebro do time é um cofre do Obsidian na pasta <code>cerebro/</code> do projeto.</div>
+      <dl class="facts" id="usoOut" style="margin:8px 0 0"></dl>
+    </section>
+
+    <section class="panel so-principal" id="cfgSys">
       <details class="disc"><summary>Informações do sistema</summary><div class="in">
         <dl class="facts" style="margin:8px 0 0"><dt>Modo</dt><dd id="sysModo">—</dd><dt>Plataformas</dt><dd id="pg">—</dd><dt>Armazenamento</dt><dd id="sysStore">—</dd><dt>Automação</dt><dd id="sysAuto">—</dd></dl>
       </div></details>
     </section>
   </div>
+</section>
+
+<!-- ============ ASSINANTES ============ -->
+<section class="view hidden" id="v-assinantes">
+  <div class="page-head"><div><h1 class="ptitle">Assinantes e projetos</h1><p class="psub">Administração geral: cada assinante tem um projeto com painel próprio, clientes, equipe e o saldo do pack.</p></div>
+    <button type="button" id="asNovoBtn"><i data-i="plus"></i> Novo assinante</button></div>
+  <div class="kpis" id="asKpis"></div>
+  <section class="panel hidden" id="asNovo">
+    <div class="panel-h"><h2>Novo assinante</h2></div>
+    <form class="form" id="asNovoForm" autocomplete="off">
+      <div class="grid2">
+        <label class="fld">Projeto<select id="asNCli"></select></label>
+        <label class="fld" id="asNNomeL">Nome do assinante (novo projeto)<input id="asNNome" maxlength="80" placeholder="Ex.: Agência Força Total"></label>
+        <label class="fld" id="asNPrimL">Primeiro cliente <small>(vazio: o nome do projeto)</small><input id="asNPrim" maxlength="80" placeholder="Ex.: Academia Força Total"></label>
+        <label class="fld">Pack<select id="asNPack"></select></label>
+        <label class="fld">Mensalidade (R$)<input id="asNValor" type="number" min="0" step="0.01"></label>
+        <label class="fld">Dias de teste grátis<input id="asNTeste" type="number" min="0" max="60" value="0"></label>
+        <label class="fld">1º vencimento <small>(vazio: hoje, ou o fim do teste)</small><input id="asNVenc" type="date"></label>
+        <label class="fld">E-mail do assinante <small>(vira administrador do painel do projeto)</small><input id="asNEmail" type="email" placeholder="dono@empresa.com"></label>
+        <label class="fld">Observação <small>(só a agência vê)</small><input id="asNObs" maxlength="500"></label>
+      </div>
+      <div class="row"><button>Criar assinatura</button><button type="button" class="ghost" id="asNCancel">Cancelar</button><span class="err" id="asNErr"></span></div>
+    </form>
+    <div id="asNOut"></div>
+  </section>
+  <section class="panel">
+    <div class="panel-h"><h2>Assinaturas</h2>
+      <div class="seg" id="asFiltro" role="tablist" aria-label="Filtro"><button type="button" role="tab" data-f="vigentes" class="on">Vigentes</button><button type="button" role="tab" data-f="pendencias">Com pendência</button><button type="button" role="tab" data-f="todas">Todas</button></div></div>
+    <div id="asLista"></div>
+  </section>
+  <section class="panel">
+    <div class="panel-h"><h2>Projetos</h2><button type="button" class="ghost sm" id="prjNovo"><i data-i="plus"></i> Novo projeto</button></div>
+    <div class="sub">O Disco é o projeto principal, com todos os clientes e integrações que já existiam. Projetos internos não têm cobrança; projetos de assinantes seguem o pack.</div>
+    <div id="asProjetos"></div>
+  </section>
+  <section class="panel">
+    <div class="panel-h"><h2>Packs</h2></div>
+    <div class="sub">Preço e limites de cada pack. Mudar aqui vale para novas assinaturas e para o limite das atuais (o valor das atuais não muda).</div>
+    <div id="asPacks"></div>
+  </section>
 </section>
 
     </main>
@@ -1099,6 +1164,11 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
   </form>
 </div>
 
+<!-- Gerenciar assinatura -->
+<div class="overlay dim hidden" id="asModal" role="dialog" aria-modal="true" aria-labelledby="asMT">
+  <div class="box modal" style="max-width:760px;width:100%;max-height:90vh;overflow:auto"><div id="asMBody"></div></div>
+</div>
+
 <div id="toasts" aria-live="polite"></div>
 
 <script>
@@ -1144,6 +1214,7 @@ const ICONS = {
   trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
   logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
   key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
+  card: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   sparkles: '<path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>',
   facebook: '<path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/>',
@@ -1204,6 +1275,10 @@ const store_ = { get: (k) => { try { return localStorage.getItem(k) || sessionSt
   del: (k) => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch {} } };
 let token = store_.get('tk');
 let me = null;
+// Projeto em uso (só a administração geral troca; o servidor ignora o cabeçalho para os demais).
+let PROJ = ''; try { PROJ = localStorage.getItem('projeto') || ''; } catch {}
+const ehSuper = () => !!me?.super;
+const projetoPrincipal = () => !!me?.projeto?.principal;
 const sid = sessionStorage.getItem('sid') || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
 sessionStorage.setItem('sid', sid);
 const liMsg = new URLSearchParams(location.search).get('linkedin');
@@ -1212,7 +1287,7 @@ const inviteToken = new URLSearchParams(location.search).get('invite');
 const signupMode = !!new URLSearchParams(location.search).get('cadastro') && !inviteToken;
 
 async function api(path, opts = {}) {
-  const r = await fetch(path, { ...opts, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), ...(opts.headers || {}) } });
+  const r = await fetch(path, { ...opts, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), ...(PROJ ? { 'x-projeto': PROJ } : {}), ...(opts.headers || {}) } });
   if (r.status === 401 && token) { logout(); throw new Error('Sessão expirada'); }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || 'Erro ' + r.status);
@@ -1239,7 +1314,7 @@ const N = (v) => Number(v) || 0;
 /* =========================================================
    Navegação: sidebar recolhível + abas
    ========================================================= */
-const TABS = ['overview', 'conteudo', 'trafego', 'vendas', 'chat', 'time', 'marca', 'integracoes', 'config'];
+const TABS = ['overview', 'conteudo', 'trafego', 'vendas', 'chat', 'time', 'marca', 'integracoes', 'assinantes', 'config'];
 const TAB_ALIAS = { chaves: 'config' };
 try { if (localStorage.getItem('sbMin') === '1') $('#app').classList.add('collapsed'); } catch {}
 $('#sbToggle').onclick = () => { const on = $('#app').classList.toggle('collapsed'); $('#sbToggle').setAttribute('aria-label', on ? 'Expandir menu' : 'Recolher menu'); try { localStorage.setItem('sbMin', on ? '1' : '0'); } catch {} };
@@ -1253,9 +1328,14 @@ document.addEventListener('click', (e) => {
 // fecha menus suspensos ao clicar fora ou escolher uma opção
 document.addEventListener('click', (e) => { for (const d of $$('details.menu[open]')) if (!d.contains(e.target) || e.target.closest('.menu-pop button')) d.open = false; });
 
+// Projetos de assinantes (fase 1): conteúdo, marca, clientes, equipe e assinatura. Tráfego, comercial, conversa livre com o
+// time e integrações dependem de conexões próprias de cada projeto e por enquanto ficam só no Disco (projeto principal).
+const TABS_SO_PRINCIPAL = ['trafego', 'vendas', 'chat', 'time', 'integracoes'];
+const tabLiberada = (t) => !me || (t === 'assinantes' ? ehSuper() : projetoPrincipal() || (!TABS_SO_PRINCIPAL.includes(t) && (t !== 'conteudo' || !!me.projeto?.modulos?.includes('conteudo'))));
 function openTab(t, sub) {
   t = TAB_ALIAS[t] || t; if (!TABS.includes(t)) t = 'overview';
-  if (t === 'config' && sub === 'chaves' && me?.role !== 'admin') sub = '';
+  if (t === 'config' && sub === 'chaves' && (me?.role !== 'admin' || !projetoPrincipal())) sub = '';
+  if (!tabLiberada(t)) t = 'overview';
   for (const x of TABS) show($('#v-' + x), x === t);
   for (const b of $$('#tabs button[data-tab]')) { const on = b.dataset.tab === t; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
   store_.set('tab', t, true); $('#app').classList.remove('sb-open'); $('#content').scrollTop = 0;
@@ -1268,6 +1348,7 @@ function openTab(t, sub) {
   if (t === 'marca') loadBrand().catch((e) => toast(e.message, 'bad'));
   if (t === 'integracoes') loadIntegracoes().catch((e) => toast(e.message, 'bad'));
   if (t === 'config') loadConfig(sub).catch((e) => toast(e.message, 'bad'));
+  if (t === 'assinantes') loadAssinantes().catch((e) => putEl($('#asLista'), errorState(e.message, () => loadAssinantes())));
 }
 const tabAtual = () => $$('#tabs button[data-tab]').find((b) => b.classList.contains('on'))?.dataset.tab;
 
@@ -1281,7 +1362,7 @@ $('#teamBtn').onclick = () => openTab('config', 'equipe');
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (!$('#askModal').classList.contains('hidden')) return $('#askCancel').click();
-  for (const id of ['apprModal', 'pwModal', 'agModal', 'vModal', 'vImpModal', 'vDispModal', 'vCfgModal']) if (!$('#' + id).classList.contains('hidden')) return show($('#' + id), false);
+  for (const id of ['apprModal', 'pwModal', 'agModal', 'vModal', 'vImpModal', 'vDispModal', 'vCfgModal', 'asModal']) if (!$('#' + id).classList.contains('hidden')) return show($('#' + id), false);
   if (!$('#viewModal').classList.contains('hidden')) return fecharRevisao();
   $('#app').classList.remove('sb-open');
 });
@@ -1293,34 +1374,304 @@ for (const id of ['agModal', 'viewModal']) $('#' + id).addEventListener('click',
 let CLIENTS = [];
 let CLIENTS_ARQ = [];
 let CUR = '';
+let CLI_LIM = { limite: null, pode: true, motivo: '' };
+const chaveCli = () => 'cliente:' + (me?.projeto?.id || 'principal');
 const qc = () => 'cliente=' + enc(CUR);
 const cliNome = () => CLIENTS.find((c) => c.id === CUR)?.nome || '';
 async function loadClients(keep) {
   // Clientes arquivados ficam fora da lista principal (aparecem só em Configurações > Clientes > Arquivados).
   const r = await api('/api/clients'); CLIENTS_ARQ = r.clientes.filter((c) => c.arquivado); CLIENTS = r.clientes.filter((c) => !c.arquivado);
   if (!CLIENTS.length) CLIENTS = r.clientes;
-  let saved = ''; try { saved = localStorage.getItem('cliente') || ''; } catch {}
+  CLI_LIM = { limite: r.limite_contas ?? null, pode: r.pode_criar !== false, motivo: r.motivo_limite || '' };
+  let saved = ''; try { saved = localStorage.getItem(chaveCli()) || (projetoPrincipal() ? localStorage.getItem('cliente') || '' : ''); } catch {}
   // Link direto (/disco, /operizy…): o endereço escolhe o cliente na primeira carga.
   const slugU = (x) => String(x).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const rota = slugU(decodeURIComponent(location.pathname.split('/')[1] || ''));
   const daRota = rota ? CLIENTS.find((c) => slugU(c.id) === rota || slugU(c.nome) === rota)?.id : '';
-  CUR = [keep, CUR, daRota, saved].find((x) => x && CLIENTS.some((c) => c.id === x)) || (CLIENTS.find((c) => c.padrao) || CLIENTS[0]).id;
+  CUR = [keep, CUR, daRota, saved].find((x) => x && CLIENTS.some((c) => c.id === x)) || (CLIENTS.find((c) => c.padrao) || CLIENTS[0])?.id || '';
   const sel = $('#clientSel'); sel.innerHTML = '';
   for (const c of CLIENTS) { const o = document.createElement('option'); o.value = c.id; o.textContent = c.nome + (c.kit_completo ? '' : ' · marca incompleta'); sel.appendChild(o); }
   sel.value = CUR; $('#cpAv').textContent = cliNome().charAt(0).toUpperCase();
-  try { localStorage.setItem('cliente', CUR); } catch {}
+  try { localStorage.setItem(chaveCli(), CUR); } catch {}
   urlDoCliente();
 }
 const urlDoCliente = () => { if (CUR && location.pathname !== '/' + CUR) history.replaceState(null, '', '/' + CUR + location.search); };
 $('#clientSel').onchange = () => {
-  CUR = $('#clientSel').value; try { localStorage.setItem('cliente', CUR); } catch {}
+  CUR = $('#clientSel').value; try { localStorage.setItem(chaveCli(), CUR); } catch {}
   $('#cpAv').textContent = cliNome().charAt(0).toUpperCase();
   urlDoCliente(); fecharRevisao();
   ITEMS_ATUAIS = []; CAL = null; OV_TR = { key: '', at: 0, data: null };
   openTab(tabAtual() || 'overview');
 };
+/* =========================================================
+   Projetos: a administração geral (Disco) escolhe o projeto no topo; quem é de um projeto assinante só vê o dele
+   ========================================================= */
+function aplicarProjeto() {
+  const sup = ehSuper(), prin = projetoPrincipal();
+  show($('#projPick'), sup); show($('#projNome'), !sup && !prin);
+  if (sup) {
+    const sel = $('#projSel'); sel.textContent = '';
+    for (const p of me.projetos || []) sel.append(opt(p.id, p.nome + (p.principal ? ' (principal)' : ''), p.id === me.projeto.id));
+    sel.append(opt('__novo__', '+ Novo projeto')); sel.value = me.projeto.id;
+  } else $('#projNome').textContent = me.projeto?.nome || '';
+  for (const b of $$('#tabs button[data-tab]')) show(b, tabLiberada(b.dataset.tab));
+  for (const el of $$('.so-principal')) show(el, prin && (!el.classList.contains('admin-only') || me.role === 'admin'));
+  show($('#cfgAssin'), !prin);
+  $('#app').classList.toggle('proj-assinante', !prin);
+}
+async function trocarProjeto(id) {
+  PROJ = !id || id === 'principal' ? '' : id;
+  try { if (PROJ) localStorage.setItem('projeto', PROJ); else localStorage.removeItem('projeto'); } catch {}
+  me = await api('/api/me'); aplicarProjeto();
+  fecharRevisao(); ITEMS_ATUAIS = []; CAL = null; OV_TR = { key: '', at: 0, data: null }; CUR = '';
+  $('#ovStats').textContent = ''; $('#ovReply').textContent = ''; show($('#ovReply'), false);
+  await loadClients(); loadStatus().catch(() => {});
+  const t = tabAtual(); openTab(t && tabLiberada(t) ? t : 'overview');
+  toast('Projeto em uso: ' + me.projeto.nome, 'ok');
+}
+async function novoProjeto() {
+  const nome = await ask('Novo projeto', 'Nome do projeto (agência ou empresa). Ele nasce com um primeiro cliente de mesmo nome.', { multiline: false }); if (!nome) return;
+  try { const r = await api('/api/projetos', { method: 'POST', body: JSON.stringify({ nome }) }); toast(`Projeto ${r.projeto.nome} criado.`, 'ok'); await trocarProjeto(r.projeto.id); }
+  catch (e) { toast(e.message, 'bad'); }
+}
+$('#projSel').onchange = () => {
+  const v = $('#projSel').value;
+  if (v === '__novo__') { $('#projSel').value = me.projeto.id; novoProjeto(); return; }
+  trocarProjeto(v).catch((e) => toast(e.message, 'bad'));
+};
+
+/* =========================================================
+   Assinantes (só administradora): packs, assinaturas, pagamentos e acessos ao portal
+   ========================================================= */
+let AS = null; let AS_FILTRO = 'vigentes';
+const dataBR = (d) => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—';
+const hojeISO = () => dKey(Date.now());
+const SIT_TOM = { em_dia: 'real', teste: '', atrasada: 'sim', suspensa: 'bad', teste_vencido: 'bad', pausada: '', cancelada: '', sem_assinatura: '' };
+const sitPill = (s) => { const p = mkEl('span', s.rotulo, 'pill ' + (SIT_TOM[s.codigo] || '')); if (SIT_TOM[s.codigo] === 'bad') { p.style.background = 'var(--danger-soft)'; p.style.color = 'var(--danger-text)'; } return p; };
+const FORMAS = ['Pix', 'Boleto', 'Cartão', 'Transferência', 'Dinheiro'];
+const opt = (v, t, sel) => { const o = mkEl('option', t); o.value = v; if (sel) o.selected = true; return o; };
+
+async function loadAssinantes() {
+  if (!AS) $('#asLista').innerHTML = skel(3);
+  AS = await api('/api/assinaturas');
+  const r = AS.resumo;
+  $('#bdgAss').textContent = (r.atrasadas + r.suspensas) || '';
+  const k = (t, v, n) => { const d = mkEl('div', null, 'kpi'); d.append(mkEl('small', t), mkEl('b', v)); if (n) d.append(mkEl('small', n)); return d; };
+  putEl($('#asKpis'), k('Receita mensal (MRR)', money(r.mrr), `${r.ativas} ativa(s)`), k('A receber em 7 dias', money(r.a_receber_7d)), k('Em teste', nf(r.em_teste)),
+    k('Atrasadas', nf(r.atrasadas), 'até 7 dias: ainda liberadas'), k('Suspensas', nf(r.suspensas), 'bloqueadas por falta de pagamento'));
+  renderAsLista(); renderPacks(); prepNovo();
+  loadProjetos().catch((e) => putEl($('#asProjetos'), errorState(e.message, () => loadProjetos())));
+}
+async function loadProjetos() {
+  const { projetos } = await api('/api/projetos');
+  const t = mkEl('table'); const h = t.createTHead().insertRow();
+  for (const x of ['Projeto', 'Tipo', 'Clientes', 'Acessos', '']) h.append(mkEl('th', x));
+  const tb = t.createTBody();
+  for (const p of projetos) {
+    const tr = tb.insertRow(); const c1 = tr.insertCell(); c1.append(mkEl('b', p.nome)); if (p.id === me.projeto.id) c1.append(mkEl('div', 'em uso agora', 'meta'));
+    const c2 = tr.insertCell();
+    if (p.principal) c2.textContent = 'Principal (todas as integrações)';
+    else if (p.assinatura) { c2.append(mkEl('span', 'Assinante · ' + p.assinatura.pack + ' ')); c2.append(sitPill(p.assinatura.situacao)); }
+    else c2.textContent = 'Interno (sem cobrança)';
+    tr.insertCell().textContent = nf(p.clientes); tr.insertCell().textContent = nf(p.usuarios);
+    const ac = tr.insertCell(); ac.style.whiteSpace = 'nowrap';
+    if (p.id !== me.projeto.id) { const b = btnEl('Abrir painel', null, 'ghost sm'); b.onclick = () => trocarProjeto(p.id).catch((e) => toast(e.message, 'bad')); ac.append(b); }
+    const rn = btnEl('Renomear', null, 'ghost sm'); rn.onclick = async () => {
+      const nome = await ask('Renomear projeto', 'Novo nome', { value: p.nome, multiline: false }); if (!nome || nome === p.nome) return;
+      try { await api('/api/projetos/' + enc(p.id), { method: 'PATCH', body: JSON.stringify({ nome }) }); me = await api('/api/me'); aplicarProjeto(); toast('Projeto renomeado.', 'ok'); await loadAssinantes(); } catch (e) { toast(e.message, 'bad'); } };
+    ac.append(rn);
+  }
+  const w = mkEl('div', null, 'tbl'); w.append(t); putEl($('#asProjetos'), w);
+}
+$('#prjNovo').onclick = () => novoProjeto();
+for (const b of $$('#asFiltro button')) b.onclick = () => { AS_FILTRO = b.dataset.f; for (const x of $$('#asFiltro button')) x.classList.toggle('on', x === b); renderAsLista(); };
+
+function renderAsLista() {
+  const box = $('#asLista');
+  let l = AS.assinaturas;
+  if (AS_FILTRO === 'vigentes') l = l.filter((a) => a.status !== 'cancelada');
+  if (AS_FILTRO === 'pendencias') l = l.filter((a) => ['atrasada', 'suspensa', 'teste_vencido'].includes(a.situacao.codigo));
+  l = l.slice().sort((x, y) => String(x.proximo_vencimento).localeCompare(String(y.proximo_vencimento)));
+  if (!l.length) return putEl(box, emptyState('card', AS.assinaturas.length ? 'Nada neste filtro' : 'Nenhum assinante ainda', AS.assinaturas.length ? '' : 'Crie a primeira assinatura em "Novo assinante". O assinante ganha um projeto com painel próprio e recebe o convite de administrador.'));
+  const t = mkEl('table'); const h = t.createTHead().insertRow();
+  for (const x of ['Projeto', 'Pack', 'Situação', 'Mensalidade', 'Vencimento', 'Contas', 'Uso do mês', 'Acessos', '']) h.append(mkEl('th', x));
+  const tb = t.createTBody();
+  for (const a of l) {
+    const tr = tb.insertRow();
+    const c1 = tr.insertCell(); c1.append(mkEl('b', a.projeto)); const semKit = a.contas.filter((c) => !c.kit_completo).length; if (semKit) c1.append(mkEl('div', `${semKit} conta(s) com marca incompleta`, 'meta'));
+    tr.insertCell().textContent = a.pack.nome;
+    tr.insertCell().append(sitPill(a.situacao));
+    tr.insertCell().textContent = money(a.valor_brl);
+    tr.insertCell().textContent = a.status === 'teste' ? `teste até ${dataBR(a.fim_teste)}` : dataBR(a.proximo_vencimento);
+    tr.insertCell().textContent = `${a.contas.length}/${a.limites.contas}`;
+    const soma = (k) => a.contas.reduce((s, c) => s + (c.uso?.[k] || 0), 0);
+    tr.insertCell().textContent = !a.pack.modulos.includes('conteudo') ? '—' : a.contas.length === 1 ? `${soma('pecas')}/${a.limites.posts_mes} peças · ${soma('videos')}/${a.limites.videos_mes} vídeos` : `${soma('pecas')} peças em ${a.contas.length} contas (até ${a.limites.posts_mes} cada)`;
+    tr.insertCell().textContent = `${a.usuarios.length}/${a.limites.usuarios}` + (a.convites.length ? ` (+${a.convites.length} convite)` : '');
+    const ac = tr.insertCell(); ac.style.whiteSpace = 'nowrap'; const g = btnEl('Gerenciar', null, 'ghost sm'); g.onclick = () => abrirAss(a.id);
+    const ab = btnEl('Abrir painel', null, 'ghost sm'); ab.onclick = () => trocarProjeto(a.projeto_id).catch((e) => toast(e.message, 'bad')); ac.append(g, ab);
+  }
+  const w = mkEl('div', null, 'tbl'); w.append(t); putEl(box, w);
+}
+
+function prepNovo() {
+  const sel = $('#asNCli'); const cur = sel.value; sel.textContent = '';
+  sel.append(opt('', '+ Novo projeto (assinante novo)'));
+  for (const p of AS.projetos_sem_assinatura || []) sel.append(opt(p.id, p.nome, p.id === cur));
+  show($('#asNNomeL'), !sel.value); show($('#asNPrimL'), !sel.value);
+  const ps = $('#asNPack'); const pc = ps.value; ps.textContent = '';
+  for (const p of AS.packs.filter((p) => p.ativo !== false)) ps.append(opt(p.id, `${p.nome} · ${money(p.preco_brl)}`, p.id === pc));
+  if (!$('#asNValor').value) $('#asNValor').value = AS.packs.find((p) => p.id === ps.value)?.preco_brl ?? '';
+}
+$('#asNCli').onchange = () => { show($('#asNNomeL'), !$('#asNCli').value); show($('#asNPrimL'), !$('#asNCli').value); };
+$('#asNPack').onchange = () => { $('#asNValor').value = AS.packs.find((p) => p.id === $('#asNPack').value)?.preco_brl ?? ''; };
+$('#asNovoBtn').onclick = () => { show($('#asNovo'), true); $('#asNOut').textContent = ''; $('#asNErr').textContent = ''; $('#asNCli').focus(); };
+$('#asNCancel').onclick = () => show($('#asNovo'), false);
+$('#asNovoForm').onsubmit = async (e) => {
+  e.preventDefault(); const b = e.submitter; if (b) b.disabled = true; $('#asNErr').textContent = '';
+  const body = { projeto_id: $('#asNCli').value, novo_projeto: $('#asNNome').value.trim(), primeiro_cliente: $('#asNPrim').value.trim() || undefined, pack: $('#asNPack').value, valor_brl: $('#asNValor').value,
+    dias_teste: Number($('#asNTeste').value) || 0, vencimento: $('#asNVenc').value || undefined, email: $('#asNEmail').value.trim(), obs: $('#asNObs').value.trim() };
+  try {
+    const r = await api('/api/assinaturas', { method: 'POST', body: JSON.stringify(body) });
+    $('#asNovoForm').reset(); $('#asNValor').value = '';
+    putEl($('#asNOut'), conviteBox(r.convite, r.aviso, `Assinatura de ${r.assinatura.projeto} criada. O projeto já tem ${r.assinatura.contas.length} cliente(s).`));
+    toast('Assinatura criada.', 'ok');
+    me = await api('/api/me').catch(() => me); aplicarProjeto();
+    await loadAssinantes();
+  } catch (err) { $('#asNErr').textContent = err.message; }
+  if (b) b.disabled = false;
+};
+// Mostra o link do convite (o e-mail pode não sair se o envio não estiver configurado)
+function conviteBox(cv, aviso, titulo) {
+  const d = mkEl('div', null, 'card'); d.style.marginTop = '12px';
+  if (titulo) d.append(mkEl('b', titulo));
+  if (aviso) d.append(mkEl('div', aviso, 'err'));
+  if (cv) {
+    d.append(mkEl('div', cv.email_enviado ? `Convite enviado para ${cv.email}. Se não chegar, mande o link abaixo:` : `O e-mail não saiu${cv.email_nota ? ' (' + cv.email_nota + ')' : ''}. Mande este link para ${cv.email} pelo WhatsApp:`, 'note'));
+    const row = mkEl('div', null, 'row'); const l = mkEl('div', cv.link, 'link grow'); const c = btnEl('Copiar', null, 'ghost sm');
+    c.onclick = () => navigator.clipboard?.writeText(cv.link).then(() => toast('Link copiado.', 'ok'), () => {}); row.append(l, c); d.append(row);
+    d.append(mkEl('div', `O link vale até ${fmt(cv.expira)}. A pessoa cria a senha e entra direto no painel do projeto.`, 'meta'));
+  }
+  return d;
+}
+
+function abrirAss(id) {
+  const a = AS.assinaturas.find((x) => x.id === id); if (!a) return;
+  const box = $('#asMBody'); box.textContent = '';
+  const head = mkEl('div', null, 'panel-h'); const ht = mkEl('h2', `${a.projeto} · ${a.pack.nome}`); ht.id = 'asMT';
+  const ap = btnEl('Abrir painel', null, 'ghost sm'); ap.onclick = () => { show($('#asModal'), false); trocarProjeto(a.projeto_id).catch((e) => toast(e.message, 'bad')); };
+  const fx = btnEl('Fechar', null, 'ghost sm'); fx.onclick = () => show($('#asModal'), false); const hb = mkEl('div', null, 'row'); hb.style.margin = '0'; hb.append(ap, fx); head.append(ht, hb); box.append(head);
+  const resumo = mkEl('div', null, 'row'); resumo.append(sitPill(a.situacao), mkEl('span', `${money(a.valor_brl)}/mês · ${a.status === 'teste' ? 'teste até ' + dataBR(a.fim_teste) : 'vence ' + dataBR(a.proximo_vencimento)} · cliente desde ${dataBR(a.inicio)}`, 'note'));
+  box.append(resumo);
+  if (a.situacao.aviso) box.append(mkEl('div', a.situacao.aviso, 'note'));
+  const salvar = async (path, method, body, ok) => {
+    try { const r = await api(path, { method, body: JSON.stringify(body) }); toast(ok, 'ok'); await loadAssinantes(); abrirAss(id); return r; }
+    catch (err) { toast(err.message, 'bad'); return null; }
+  };
+
+  // 1) Pagamento
+  if (a.status !== 'cancelada') {
+    box.append(mkEl('div', 'Registrar pagamento recebido', 'lbl2'));
+    const f = mkEl('form', null, 'row'); f.style.flexWrap = 'wrap';
+    const v = mkEl('input'); v.type = 'number'; v.step = '0.01'; v.min = '0'; v.value = a.valor_brl; v.setAttribute('aria-label', 'Valor pago'); v.style.maxWidth = '130px';
+    const d = mkEl('input'); d.type = 'date'; d.value = hojeISO(); d.setAttribute('aria-label', 'Data do pagamento'); d.style.maxWidth = '170px';
+    const fm = mkEl('select'); fm.setAttribute('aria-label', 'Forma'); for (const x of FORMAS) fm.append(opt(x, x)); fm.style.maxWidth = '160px';
+    const bt = mkEl('button', 'Registrar'); f.append(v, d, fm, bt);
+    f.onsubmit = (e) => { e.preventDefault(); bt.disabled = true; salvar(`/api/assinaturas/${enc(id)}/pagamentos`, 'POST', { valor: v.value, data: d.value, forma: fm.value }, 'Pagamento registrado. Vencimento avançou um mês.').finally(() => { bt.disabled = false; }); };
+    box.append(f, mkEl('div', `Referente ao vencimento de ${dataBR(a.proximo_vencimento)}. Ao registrar, o próximo vencimento avança um mês${a.status === 'teste' ? ' (contado do fim do teste) e o teste vira assinatura ativa' : ''}.`, 'meta'));
+  }
+
+  // 2) Plano, valor, status, vencimento e limites
+  box.append(mkEl('div', 'Plano e cobrança', 'lbl2'));
+  const fe = mkEl('form', null, 'form');
+  const g = mkEl('div', null, 'grid2');
+  const fld = (rot, inp) => { const l = mkEl('label', rot, 'fld'); l.append(inp); g.append(l); return inp; };
+  const sp = mkEl('select'); for (const p of AS.packs) sp.append(opt(p.id, `${p.nome} · ${money(p.preco_brl)}`, p.id === a.pack.id)); fld('Pack', sp);
+  const vv = mkEl('input'); vv.type = 'number'; vv.step = '0.01'; vv.min = '0'; vv.value = a.valor_brl; fld('Mensalidade (R$)', vv);
+  sp.onchange = () => { vv.value = AS.packs.find((p) => p.id === sp.value)?.preco_brl ?? vv.value; };
+  const ss = mkEl('select'); for (const [k2, rot] of Object.entries(AS.status)) if (k2 !== 'teste' || a.fim_teste) ss.append(opt(k2, rot, k2 === a.status)); fld('Status', ss);
+  const vd = mkEl('input'); vd.type = 'date'; vd.value = a.proximo_vencimento || ''; fld('Próximo vencimento', vd);
+  const lp = mkEl('input'); lp.type = 'number'; lp.min = '0'; lp.placeholder = 'do pack'; if (a.limites.proprios) lp.value = a.limites.posts_mes; fld('Peças por mês (vazio: o do pack)', lp);
+  const lv = mkEl('input'); lv.type = 'number'; lv.min = '0'; lv.placeholder = 'do pack'; if (a.limites.proprios) lv.value = a.limites.videos_mes; fld('Vídeos por mês (vazio: o do pack)', lv);
+  const lc = mkEl('input'); lc.type = 'number'; lc.min = '1'; lc.placeholder = 'do pack'; if (a.limites.proprios) lc.value = a.limites.contas; fld('Contas/clientes (vazio: o do pack)', lc);
+  const ob = mkEl('textarea'); ob.rows = 2; ob.maxLength = 500; ob.value = a.obs || ''; const lo = mkEl('label', 'Observação (só a agência vê)', 'fld'); lo.append(ob);
+  const bs = mkEl('button', 'Salvar alterações'); const r2 = mkEl('div', null, 'row'); r2.append(bs);
+  fe.append(g, lo, r2);
+  fe.onsubmit = (e) => {
+    e.preventDefault();
+    if (ss.value === 'cancelada' && a.status !== 'cancelada' && !confirm(`Cancelar a assinatura de ${a.projeto}? O painel do projeto fica bloqueado para pedidos.`)) return;
+    const body = { pack: sp.value, valor_brl: vv.value, status: ss.value, proximo_vencimento: vd.value || undefined, obs: ob.value };
+    const limAntes = a.limites.proprios ? [String(a.limites.posts_mes), String(a.limites.videos_mes), String(a.limites.contas)] : ['', '', ''];
+    if (lp.value !== limAntes[0] || lv.value !== limAntes[1] || lc.value !== limAntes[2]) body.limites = { posts_mes: lp.value, videos_mes: lv.value, contas: lc.value };
+    bs.disabled = true; salvar(`/api/assinaturas/${enc(id)}`, 'PATCH', body, 'Assinatura atualizada.').finally(() => { bs.disabled = false; });
+  };
+  box.append(fe);
+
+  // 3) Contas (clientes do projeto) e saldo do mês de cada uma
+  box.append(mkEl('div', `Contas do projeto (${a.contas.length} de ${a.limites.contas})`, 'lbl2'));
+  if (!a.contas.length) box.append(mkEl('div', 'Nenhum cliente no projeto.', 'note'));
+  else { const w = mkEl('div', null, 'tbl'); const tc = mkEl('table'); const tbc = tc.createTBody();
+    for (const c of a.contas) { const tr = tbc.insertRow(); tr.insertCell().textContent = c.nome + (c.kit_completo ? '' : ' · marca incompleta'); tr.insertCell().textContent = a.pack.modulos.includes('conteudo') ? `${c.uso.pecas}/${a.limites.posts_mes} peças · ${c.uso.videos}/${a.limites.videos_mes} vídeos` : '—'; }
+    w.append(tc); box.append(w); }
+
+  // 4) Acessos ao painel do projeto
+  box.append(mkEl('div', `Acessos ao painel do projeto (${a.usuarios.length + a.convites.length} de ${a.limites.usuarios})`, 'lbl2'));
+  const ul = mkEl('div', null, 'tbl'); const tu = mkEl('table'); const tbu = tu.createTBody();
+  const linhaAc = (email, info, rot) => { const tr = tbu.insertRow(); tr.insertCell().textContent = email; tr.insertCell().textContent = info; const c = tr.insertCell(); const b = btnEl(rot, null, 'ghost sm');
+    b.onclick = () => { if (confirm(`${rot} o acesso de ${email}?`)) salvar(`/api/assinaturas/${enc(id)}/usuarios/${enc(email)}`, 'DELETE', {}, 'Acesso removido.'); }; c.append(b); };
+  const papelTxt = (p) => (p === 'admin' ? 'administrador' : 'colaborador');
+  for (const u of a.usuarios) linhaAc(u.email, `${papelTxt(u.papel)} · ${u.ultimo_acesso ? 'último acesso ' + relativo(u.ultimo_acesso) : 'ainda não entrou'}`, 'Remover');
+  for (const i of a.convites) linhaAc(i.email, `${papelTxt(i.papel)} · convite pendente até ${fmt(i.expira)}`, 'Revogar');
+  if (a.usuarios.length + a.convites.length) { ul.append(tu); box.append(ul); } else box.append(mkEl('div', 'Ninguém tem acesso ainda.', 'note'));
+  const fi = mkEl('form', null, 'row'); fi.style.marginTop = '8px';
+  const ie = mkEl('input', null, 'grow'); ie.type = 'email'; ie.required = true; ie.placeholder = 'E-mail de quem vai acessar o painel'; ie.setAttribute('aria-label', 'E-mail para convite');
+  const ip = mkEl('select'); ip.setAttribute('aria-label', 'Papel'); ip.append(opt('admin', 'Administrador'), opt('member', 'Colaborador')); ip.style.maxWidth = '170px';
+  const ib = mkEl('button', 'Convidar'); fi.append(ie, ip, ib); const iout = mkEl('div');
+  fi.onsubmit = async (e) => { e.preventDefault(); ib.disabled = true;
+    try { const r = await api(`/api/assinaturas/${enc(id)}/convites`, { method: 'POST', body: JSON.stringify({ email: ie.value.trim(), papel: ip.value }) }); await loadAssinantes(); abrirAss(id); $('#asMBody').append(conviteBox(r.convite)); }
+    catch (err) { putEl(iout, mkEl('div', err.message, 'err')); ib.disabled = false; } };
+  box.append(fi, iout);
+
+  // 5) Pagamentos e histórico
+  box.append(mkEl('div', 'Pagamentos', 'lbl2'));
+  if (!a.pagamentos.length) box.append(mkEl('div', 'Nenhum pagamento registrado.', 'note'));
+  else { const w = mkEl('div', null, 'tbl'); const tp = mkEl('table'); const hh = tp.createTHead().insertRow(); for (const x of ['Data', 'Vencimento', 'Valor', 'Forma', 'Por']) hh.append(mkEl('th', x));
+    const tb = tp.createTBody(); for (const p of a.pagamentos) { const tr = tb.insertRow(); for (const x of [dataBR(p.data), dataBR(p.referente), money(p.valor), p.forma || '—', p.registrado_por || '']) tr.insertCell().textContent = x; } w.append(tp); box.append(w); }
+  if (a.historico?.length) {
+    const dt = mkEl('details', null, 'disc'); dt.append(mkEl('summary', 'Histórico'));
+    const inn = mkEl('div', null, 'in'); for (const h of a.historico) inn.append(mkEl('div', `${quando(h.at)} · ${h.by || ''} · ${h.texto}`, 'meta'));
+    dt.append(inn); box.append(dt);
+  }
+  show($('#asModal'), true);
+}
+$('#asModal').addEventListener('click', (e) => { if (e.target.id === 'asModal') show($('#asModal'), false); });
+
+function renderPacks() {
+  const box = $('#asPacks'); const w = mkEl('div', null, 'tbl'); const t = mkEl('table'); const h = t.createTHead().insertRow();
+  for (const x of ['Pack', 'Inclui', 'Preço (R$)', 'Contas', 'Peças/mês por conta', 'Vídeos/mês por conta', 'Acessos', 'À venda', '']) h.append(mkEl('th', x));
+  const tb = t.createTBody();
+  for (const p of AS.packs) {
+    const tr = tb.insertRow(); const num = (v, dis) => { const i = mkEl('input'); i.type = 'number'; i.min = '0'; i.step = 'any'; i.value = v; i.style.width = '90px'; i.disabled = !!dis; return i; };
+    const nm = mkEl('input'); nm.value = p.nome; nm.maxLength = 60; nm.style.minWidth = '140px'; tr.insertCell().append(nm);
+    tr.insertCell().textContent = p.modulos.map((m) => AS.modulos[m]).join(', ');
+    const pr = num(p.preco_brl); tr.insertCell().append(pr);
+    const ct = num(p.contas ?? 1); ct.min = '1'; tr.insertCell().append(ct);
+    const sc = !p.modulos.includes('conteudo');
+    const pm = num(p.posts_mes, sc); tr.insertCell().append(pm);
+    const vm = num(p.videos_mes, sc); tr.insertCell().append(vm);
+    const us = num(p.usuarios); tr.insertCell().append(us);
+    const at = mkEl('input'); at.type = 'checkbox'; at.checked = p.ativo !== false; at.setAttribute('aria-label', 'À venda'); tr.insertCell().append(at);
+    const b = btnEl('Salvar', null, 'ghost sm');
+    b.onclick = async () => { b.disabled = true;
+      try { await api('/api/packs/' + enc(p.id), { method: 'PUT', body: JSON.stringify({ nome: nm.value, preco_brl: pr.value, contas: ct.value, posts_mes: pm.value, videos_mes: vm.value, usuarios: us.value, ativo: at.checked }) }); toast(`Pack ${nm.value} salvo.`, 'ok'); await loadAssinantes(); }
+      catch (err) { toast(err.message, 'bad'); } b.disabled = false; };
+    tr.insertCell().append(b);
+  }
+  w.append(t); putEl(box, w);
+}
+
 async function boot() {
   me = await api('/api/me');
+  if (me.role === 'cliente') { location.replace('/portal'); return; } // cliente assinante usa o portal dele
   show($('#login'), false);
   const papel = me.role === 'admin' ? 'Administrador' : 'Colaborador';
   $('#who').textContent = `${me.email} · ${papel.toLowerCase()}`;
@@ -1328,8 +1679,13 @@ async function boot() {
   $('#whoBtn').textContent = (me.nome || me.email || '?').trim().charAt(0).toUpperCase();
   show($('#teamBtn'), me.role === 'admin');
   for (const el of $$('.admin-only')) show(el, me.role === 'admin');
+  // o projeto pedido no cabeçalho só vale para a administração geral; o servidor devolve o projeto que valeu
+  PROJ = ehSuper() && !projetoPrincipal() ? me.projeto.id : '';
+  try { if (PROJ) localStorage.setItem('projeto', PROJ); else localStorage.removeItem('projeto'); } catch {}
+  aplicarProjeto();
   history.replaceState(null, '', location.pathname);
-  await loadCatalogo(); await loadClients(); await loadStatus(); await loadPending().catch(() => {});
+  await loadCatalogo(); await loadClients(); await loadStatus(); if (projetoPrincipal()) await loadPending().catch(() => {});
+  if (ehSuper()) api('/api/assinaturas').then((r) => { $('#bdgAss').textContent = (r.resumo.atrasadas + r.resumo.suspensas) || ''; }).catch(() => {});
   if (liMsg) { openTab('integracoes'); toast(liMsg === 'ok' ? 'LinkedIn conectado.' : 'LinkedIn: ' + liMsg, liMsg === 'ok' ? 'ok' : 'bad'); }
   else if (redditMsg) { openTab('integracoes'); toast(redditMsg === 'ok' ? 'Reddit conectado.' : 'Reddit: ' + redditMsg, redditMsg === 'ok' ? 'ok' : 'bad'); }
   else openTab(store_.get('tab') || 'overview');
@@ -1457,6 +1813,12 @@ $('#ovForm').onsubmit = async (e) => {
   e.preventDefault(); const t = $('#ovInput').value.trim(); if (!t) return;
   $('#ovInput').value = ''; autoGrow($('#ovInput'));
   const box = $('#ovReply'); show(box, true); box.textContent = '';
+  if (!projetoPrincipal()) {
+    addTo(box, 'me', t); $('#ovSend').disabled = true;
+    try { const r = await api('/api/requests', { method: 'POST', body: JSON.stringify({ texto: t, cliente: CUR }) }); addTo(box, 'ai', r.mensagem || 'Pedido enviado ao time. As peças aparecem em Conteúdo para você aprovar.'); }
+    catch (err) { addTo(box, 'ai', 'Não foi possível enviar: ' + err.message); }
+    $('#ovSend').disabled = false; setTimeout(() => loadOverview().catch(() => {}), 1500); return;
+  }
   await enviarAoAgente(t, box, $('#ovSend'), sid, $('#log'));
   const more = btnEl('Continuar a conversa', 'arrow', 'link-btn'); more.dataset.go = 'chat'; more.style.alignSelf = 'flex-start'; box.appendChild(more);
   setTimeout(() => loadOverview().catch(() => {}), 1500);
@@ -1497,7 +1859,7 @@ async function loadOverview() {
   if (!$('#ovStats').children.length) { $('#ovStats').innerHTML = skel(1, 104).repeat(4); for (const id of ['#ovApprove', '#ovNext', '#ovProd', '#ovAlerts', '#ovResults', '#ovActivity']) $(id).innerHTML = skel(2, 48); }
   let c, plan, st, pend;
   try {
-    [c, plan, st, pend] = await Promise.all([api('/api/content?' + qc()), api('/api/plan?n=1&' + qc()).catch(() => ({ semanas: [] })), api('/api/status?' + qc()).catch(() => null), api('/api/pending').catch(() => [])]);
+    [c, plan, st, pend] = await Promise.all([api('/api/content?' + qc()), api('/api/plan?n=1&' + qc()).catch(() => ({ semanas: [] })), api('/api/status?' + qc()).catch(() => null), projetoPrincipal() ? api('/api/pending').catch(() => []) : []]);
   } catch (e) {
     if (cli !== CUR) return;
     $('#ovStats').textContent = ''; for (const id of ['#ovNext', '#ovProd', '#ovAlerts', '#ovResults', '#ovActivity']) $(id).textContent = '—';
@@ -1521,7 +1883,7 @@ async function loadOverview() {
   for (const i of items.filter((x) => x.status === 'aprovado' && x.data_publicacao && Date.parse(x.data_publicacao) < agora)) al.push(['warn', 'Aprovado, mas a data passou', i.titulo, ['Revisar', () => openReview(i)]]);
   for (const i of aguard.filter((x) => x.data_publicacao && Date.parse(x.data_publicacao) < agora)) al.push(['warn', 'Aguardando aprovação com data vencida', i.titulo, ['Revisar', () => openReview(i)]]);
   const semInt = new Set(); for (const i of items.filter((x) => ['aprovado', 'agendado'].includes(x.status))) for (const [k, v] of Object.entries(i.canais_status || {})) if (v.status === 'sem_integracao') semInt.add(CH_NAMES[k] || k);
-  if (semInt.size) al.push(['warn', 'Posts aprovados sem integração', `${[...semInt].join(', ')}: conecte a conta ou publique manualmente.`, ['Integrações', () => openTab('integracoes')]]);
+  if (semInt.size) al.push(['warn', 'Posts aprovados sem integração', `${[...semInt].join(', ')}: ${projetoPrincipal() ? 'conecte a conta ou publique manualmente' : 'publique manualmente (baixe a arte e a legenda na revisão)'}.`, projetoPrincipal() ? ['Integrações', () => openTab('integracoes')] : null]);
   if (pend?.length) al.push(['info', `${pend.length} proposta${pend.length > 1 ? 's' : ''} de tráfego aguardando aprovação`, 'Mudanças em campanhas só acontecem depois da aprovação.', ['Ver propostas', () => openTab('trafego')]]);
 
   const sem = plan.semanas?.[0];
@@ -1562,7 +1924,7 @@ async function loadOverview() {
   res.append(mk);
   if (sem) { const pct = Math.min(100, Math.round((sem.planejados / Math.max(1, sem.meta)) * 100)); const w = mkEl('div'); w.style.marginTop = '12px'; const l = mkEl('div', null, 'ag-row'); l.append(mkEl('span', 'Meta da semana'), mkEl('span', `${sem.planejados} de ${sem.meta} posts`)); const bar = mkEl('div', null, 'progress' + (sem.faltam ? '' : ' full')); const i = document.createElement('i'); i.style.width = pct + '%'; bar.append(i); w.append(l, bar); res.append(w); }
   const trBox = mkEl('div'); trBox.style.marginTop = '16px'; res.append(trBox);
-  loadOvTrafego(trBox, st).catch(() => {});
+  if (projetoPrincipal()) loadOvTrafego(trBox, st).catch(() => {});
 
   // atividade recente (histórico dos conteúdos deste cliente)
   const hist = []; for (const it of items) for (const h of it.historico || []) hist.push({ ...h, it });
@@ -1945,7 +2307,7 @@ async function loadTeam() {
   t.innerHTML = '<tr><th>Pessoa</th><th>Papel</th><th>Último acesso</th><th></th></tr>';
   for (const u of users) {
     const tr = document.createElement('tr');
-    for (const v of [(u.nome ? u.nome + ' · ' : '') + u.email + (u.owner ? ' (principal)' : ''), u.role === 'admin' ? 'Administrador' : 'Colaborador', fmt(u.lastLoginAt)]) tr.appendChild(mkEl('td', v));
+    for (const v of [(u.nome ? u.nome + ' · ' : '') + u.email + (u.owner ? ' (principal)' : ''), u.role === 'admin' ? 'Administrador' : u.role === 'cliente' ? `Cliente · ${CLIENTS.concat(CLIENTS_ARQ).find((c) => c.id === u.cliente_id)?.nome || u.cliente_id || ''}` : 'Colaborador', fmt(u.lastLoginAt)]) tr.appendChild(mkEl('td', v));
     const td = document.createElement('td');
     if (!u.owner && u.email !== me.email) {
       const b = mkEl('button', 'Remover', 'danger'); b.type = 'button';
@@ -1990,8 +2352,35 @@ async function arquivarCli(c, arquivar) {
     if (arquivar && c.id === era) $('#clientSel').onchange(); else renderClientes();
   } catch (e) { toast(e.message, 'bad'); }
 }
+// "Minha assinatura" (projeto assinante): pack, situação, contas e saldo do mês de cada conta
+async function loadMinhaAssinatura() {
+  const out = $('#assinOut'); const r = await api('/api/conta'); const a = r.assinatura;
+  if (!a) return putEl(out, mkEl('div', 'Projeto interno: sem cobrança e sem limite de pack.', 'note'));
+  const dl = mkEl('dl', null, 'facts'); dl.style.margin = '0';
+  const add = (k, v) => { const d = mkEl('dd'); d.append(v); dl.append(mkEl('dt', k), d); };
+  add('Pack', a.pack.nome); add('Situação', sitPill(a.situacao)); add('Mensalidade', money(a.valor_brl));
+  add(a.status === 'teste' ? 'Teste até' : 'Próximo vencimento', dataBR(a.status === 'teste' ? a.fim_teste : a.proximo_vencimento));
+  add('Contas (clientes)', `${a.contas.length} de ${a.limites.contas}`); add('Acessos ao painel', `até ${a.limites.usuarios}`);
+  const cont = a.pack.modulos.includes('conteudo');
+  if (cont) add('Por conta, no mês', `${a.limites.posts_mes} peças, até ${a.limites.videos_mes} em vídeo`);
+  const partes = [dl];
+  if (a.situacao.aviso) partes.push(mkEl('div', a.situacao.aviso, 'note'));
+  if (cont && a.contas.length) {
+    const w = mkEl('div', null, 'tbl'); w.style.marginTop = '12px'; const t = mkEl('table'); const h = t.createTHead().insertRow();
+    for (const x of ['Conta', 'Peças no mês', 'Vídeos no mês']) h.append(mkEl('th', x));
+    const tb = t.createTBody(); for (const c of a.contas) { const tr = tb.insertRow(); tr.insertCell().textContent = c.nome; tr.insertCell().textContent = `${c.uso.pecas} de ${a.limites.posts_mes}`; tr.insertCell().textContent = `${c.uso.videos} de ${a.limites.videos_mes}`; }
+    w.append(t); partes.push(w);
+  }
+  if (a.pagamentos?.length) partes.push(mkEl('div', 'Último pagamento: ' + dataBR(a.pagamentos[0].data) + ' · ' + money(a.pagamentos[0].valor), 'meta'));
+  putEl(out, ...partes);
+}
 function renderClientes() {
   for (const b of $$('#cliTabs button')) b.classList.toggle('on', b.dataset.t === CLI_ABA);
+  // Pack de uma conta só: sem "Novo cliente". Pack de agência: cria até o limite de contas.
+  const lim = CLI_LIM.limite; const nb = $('#newClient');
+  show(nb, lim == null || lim > 1); nb.disabled = !CLI_LIM.pode; nb.title = CLI_LIM.motivo || '';
+  const li = $('#cliLimite'); show(li, lim != null);
+  if (lim != null) li.textContent = `${CLIENTS.length} de ${lim} conta(s) do pack em uso.` + (CLI_LIM.motivo && lim > 1 ? ' ' + CLI_LIM.motivo : '');
   $('#cntCliAt').textContent = CLIENTS.length || ''; $('#cntCliArq').textContent = CLIENTS_ARQ.length || '';
   const box = $('#cliList'); box.textContent = '';
   const lista = CLI_ABA === 'arquivados' ? CLIENTS_ARQ : CLIENTS;
@@ -2011,19 +2400,61 @@ function renderClientes() {
 }
 $('#newClient').onclick = async () => {
   const nome = await ask('Novo cliente', 'Nome do cliente', { multiline: false }); if (!nome) return;
-  const meta = await ask('Novo cliente', 'Quantos posts por semana?', { value: '2', multiline: false }); if (!meta) return;
+  const meta = CLI_LIM.limite != null ? '3' : await ask('Novo cliente', 'Quantos posts por semana?', { value: '2', multiline: false }); if (!meta) return; // no pack, a meta vem do saldo do pack
   try { const c = await api('/api/clients', { method: 'POST', body: JSON.stringify({ nome, meta_semanal: Number(meta) }) }); await loadClients(c.id); CUR = c.id; $('#clientSel').value = CUR; $('#cpAv').textContent = cliNome().charAt(0).toUpperCase(); urlDoCliente(); toast('Cliente criado. Complete a marca para o time começar.', 'ok'); openTab('marca'); }
   catch (e) { toast(e.message, 'bad'); }
 };
 async function loadConfig(sub) {
-  $('#cfgWho').textContent = `${me.email} · ${me.role === 'admin' ? 'administrador' : 'colaborador'}`;
+  $('#cfgWho').textContent = `${me.email} · ${me.role === 'admin' ? 'administrador' : 'colaborador'} · projeto ${me.projeto?.nome || ''}`;
   loadStatus().catch(() => {});
+  if (!projetoPrincipal()) loadMinhaAssinatura().catch((e) => { $('#assinOut').textContent = e.message; });
   if (me.role !== 'admin') return;
   renderClientes();
-  await Promise.all([loadTeam().catch((e) => { $('#invErr').textContent = e.message; }), loadChaves().catch((e) => { $('#chErr').textContent = e.message; })]);
+  const so = projetoPrincipal() ? [loadChaves().catch((e) => { $('#chErr').textContent = e.message; }), loadProntidao().catch((e) => { $('#prResumo').textContent = e.message; }), loadUsoIA().catch(() => {})] : [];
+  await Promise.all([loadTeam().catch((e) => { $('#invErr').textContent = e.message; }), ...so]);
   const alvo = sub === 'chaves' ? '#cfgChaves' : sub === 'equipe' ? '#cfgEquipe' : null;
   if (alvo) $(alvo).scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+// Prontidão: um checklist por etapa (✓ pronto, ✗ bloqueia, ! aviso/passo manual), com o que fazer em cada pendência.
+async function loadUsoIA() {
+  if (me?.role !== 'admin') return;
+  const r = await api('/api/saas/uso');
+  const u = r.uso, usd = (x) => 'US$ ' + Number(x || 0).toFixed(2);
+  const origens = Object.entries(u.por_origem || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}: ${usd(v)}`).join(' · ') || '—';
+  const linhas = [
+    ['Mês', u.mes],
+    ['Gasto com IA', usd(u.custo_usd) + (u.teto_usd ? ` de ${usd(u.teto_usd)} (teto)` : ' (sem teto)')],
+    ['Chamadas', String(u.chamadas)],
+    ['Vindo do cache', Math.round((u.aproveitamento_cache || 0) * 100) + '% da entrada'],
+    ['Por área', origens],
+    ['Economia ligada', [r.ia.cache && 'cache de prompt', r.ia.esforco && `esforço ${r.ia.esforco_chat}`, r.ia.buscaFerramentas && 'ferramentas sob demanda'].filter(Boolean).join(', ') || 'nenhuma'],
+    ['Segundo cérebro', `${r.cerebro.skills} skills · ${r.cerebro.memorias} memórias`],
+    ['Empresa (SaaS)', `${r.empresa.nome} · plano ${r.empresa.plano_detalhes.nome}`],
+  ];
+  const out = $('#usoOut'); out.innerHTML = '';
+  for (const [k, v] of linhas) out.append(mkEl('dt', k), mkEl('dd', v));
+}
+async function loadProntidao(testar) {
+  if (me?.role !== 'admin') return;
+  const cli = CUR; $('#prName').textContent = cliNome(); $('#prResumo').textContent = testar ? 'Testando as chaves…' : '';
+  const r = await api('/api/prontidao?' + qc() + (testar ? '&testar=1' : '')); if (cli !== CUR) return;
+  const out = $('#prOut'); out.innerHTML = '';
+  for (const e of r.etapas) {
+    out.appendChild(mkEl('div', e.titulo, 'lbl2'));
+    const box = mkEl('div', null, 'checklist');
+    for (const i of e.itens) {
+      const linha = mkEl('div'); linha.style.alignItems = 'flex-start';
+      linha.append(mkEl('span', i.ok === true ? '✓' : i.ok === false ? '✗' : '!', i.ok === true ? 'y' : 'n'));
+      const txt = mkEl('div'); txt.style.display = 'block';
+      txt.append(mkEl('b', i.nome), document.createTextNode(i.detalhe ? ' · ' + i.detalhe : ''));
+      if (i.como) { const c = mkEl('div', 'O que fazer: ' + i.como, 'note'); txt.appendChild(c); }
+      linha.appendChild(txt); box.appendChild(linha);
+    }
+    out.appendChild(box);
+  }
+  $('#prResumo').textContent = (r.pronto ? 'Tudo pronto para o fluxo automático.' : `${r.bloqueios.length} bloqueio(s).`) + (r.testado ? ' Chaves testadas agora.' : '');
+}
+$('#prTest').onclick = async () => { const b = $('#prTest'); b.disabled = true; try { await loadProntidao(true); } catch (e) { $('#prResumo').textContent = e.message; } b.disabled = false; };
 const chUrl = () => '/api/clients/' + enc(CUR) + '/chaves';
 async function loadChaves() {
   if (me?.role !== 'admin') return;
@@ -2433,7 +2864,7 @@ const stTag = (s) => mkEl('span', ST_UI[s]?.[0] || STATUS_TXT[s] || s, 'tag ' + 
 const CH_TAG = { agendado: 'ok', publicado: 'ok', na_fila: 'ok', simulado: 'warn', sem_integracao: 'warn', data_passou: 'warn', erro: 'bad' };
 const CH_ST_TXT = { agendado: 'Agendado', publicado: 'Publicado', na_fila: 'Na fila', simulado: 'Simulado', sem_integracao: 'Sem integração: publicar manualmente', data_passou: 'Data passou', erro: 'Erro' };
 const porData = (a, b) => String(a.data_publicacao || '9').localeCompare(String(b.data_publicacao || '9'));
-const etapaTxt = (it) => it.status === 'em_video' ? (it.plano_video ? 'Vítor produzindo o vídeo' : 'Vítor planejando o vídeo') : it.status === 'em_arte' ? 'Luiz criando a arte' : it.status === 'ajustes' ? 'Refazendo com seus ajustes' : (ST_UI[it.status]?.[0] || '');
+const etapaTxt = (it) => it.status === 'em_video' && ['fila', 'renderizando'].includes(it.render?.status) ? 'Gerando o vídeo automaticamente' : it.status === 'em_video' ? (it.plano_video ? 'Vítor produzindo o vídeo' : 'Vítor planejando o vídeo') : it.status === 'em_arte' ? 'Luiz criando a arte' : it.status === 'ajustes' ? 'Refazendo com seus ajustes' : (ST_UI[it.status]?.[0] || '');
 // O que falta para aprovar (o servidor também confere)
 const prontidao = (it) => [['Título', !!String(it.titulo || '').trim()], ['Legenda', !!String(it.legenda || '').trim()], [isVid(it) ? 'Vídeo entregue' : 'Criativo entregue', !!(it.arte_url || it.video_url)], ['Rede social escolhida', (it.canais || []).length > 0]];
 let STATUS_TXT = {};
@@ -2953,6 +3384,7 @@ function renderView(it) {
   inn.append(mkEl('div', isVid(it) ? 'Direção visual e capa' : 'Briefing da arte', 'lbl2'), mkEl('div', it.briefing_arte || '—', 'cap note'));
   if (it.roteiro) inn.append(mkEl('div', 'Roteiro', 'lbl2'), mkEl('div', it.roteiro, 'cap note'));
   if (it.plano_video) inn.append(mkEl('div', 'Plano de edição', 'lbl2'), mkEl('div', it.plano_video, 'cap note'));
+  if (it.plano_render) inn.append(mkEl('div', `Plano de render (${it.plano_render.cenas.length} cenas)`, 'lbl2'), mkEl('div', it.plano_render.cenas.map((c, i) => `${i + 1}. ${c.tipo === 'virada' ? '[virada]' : c.tipo === 'cta' ? '[CTA] ' + c.botao : (c.titulo || '').split(String.fromCharCode(10)).join(' ')} · "${c.fala}"`).join(String.fromCharCode(10)), 'cap note'));
   if (it.slides?.length) inn.append(mkEl('div', `Roteiro do carrossel (${it.slides.length} lâminas)`, 'lbl2'), mkEl('div', it.slides.map((s, i) => `${i + 1}. ${s.titulo || ''}${s.texto ? ' — ' + s.texto : ''}`).join('\n'), 'cap note'));
   if (it.historico?.length) inn.append(mkEl('div', 'Histórico', 'lbl2'), mkEl('div', it.historico.slice(-10).reverse().map((x) => `${fmt(x.at)} · ${quemFez(x.by)} · ${x.text || ''}`).join('\n'), 'hist'));
   det.append(inn); sc.append(det);
@@ -2985,6 +3417,9 @@ function renderView(it) {
   if (podeAjustar) { const pa = btnEl('Pedir ajustes', 'undo', 'ghost'); pa.onclick = () => { show(ajBox, true); ajTa.focus(); ajBox.scrollIntoView({ block: 'nearest' }); }; foot.append(pa); }
   if (emArte) foot.append(act(/carrossel/i.test(it.formato || '') || it.formato_midia === 'ig_carrossel' ? 'Enviar lâminas' : 'Enviar imagem', 'upload', it.status === 'aguardando_aprovacao' ? 'ghost' : '', async () => { const multi = /carrossel/i.test(it.formato || '') || it.formato_midia === 'ig_carrossel'; const files = await pickImages(multi); if (!files.length) return; toast('Enviando…'); await api(`/api/content/${it.id}/upload`, { method: 'POST', body: JSON.stringify({ files }) }); toast(`${files.length > 1 ? files.length + ' lâminas enviadas' : 'Imagem enviada'}: aguardando aprovação.`, 'ok'); }));
   if (emVideo) foot.append(act(it.video_url ? 'Trocar vídeo' : 'Enviar vídeo', 'upload', '', () => enviarVideoPauta(it)));
+  // render automático (docs/RENDER.md): status e botão para gerar o vídeo de novo a partir do plano do Vítor
+  if (emVideo && it.render) { const RS = { fila: 'Render automático: na fila', renderizando: 'Render automático: gerando o vídeo (alguns minutos)', erro: 'Render automático falhou: ' + (it.render.erro || ''), pronto: 'Render automático: entregue' }; const n = mkEl('span', RS[it.render.status] || '', it.render.status === 'erro' ? 'note bad' : 'note'); foot.append(n); }
+  if (emVideo && it.plano_render && !['fila', 'renderizando'].includes(it.render?.status)) foot.append(act(it.render?.status === 'erro' ? 'Tentar render de novo' : 'Renderizar vídeo', 'refresh', 'ghost', async () => { await post('renderizar'); toast('Vídeo na fila de render. Ele volta sozinho para aprovação.', 'ok'); }));
   const vencido = it.data_publicacao && Date.parse(it.data_publicacao) < Date.now();
   if (admin && ['aprovado', 'erro'].includes(it.status) && vencido) {
     foot.append(act('Publicar agora', 'send', '', async () => { if (confirm(`Publicar "${it.titulo}" agora em ${it.canais.map((k) => CH_NAMES[k] || k).join(', ')}?`)) { await post('schedule', { modo: 'agora' }); toast('Enviado para publicação.', 'ok'); } }));

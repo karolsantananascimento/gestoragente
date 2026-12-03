@@ -49,7 +49,7 @@ export const AGENTS = [
     expertise: 'Domina vídeo vertical e horizontal: Reels, TikTok, YouTube Shorts (9:16) e YouTube widescreen (16:9). Ritmo de corte, gancho nos 3 primeiros segundos, legendas na tela, zonas seguras de cada plataforma, trilha e capa.',
     funcao: 'Recebe as pautas de vídeo do Hugo e cria o vídeo a partir do roteiro: monta o plano de edição cena a cena (tempos, falas, texto na tela, prompts de geração, trilha, capa) e entrega o vídeo pronto para aprovação humana.',
     entrega: 'Plano de edição no card e vídeo pronto (link https), que sobe para aprovação humana',
-    ferramentas: 'vitor_salvar_plano, vitor_registrar_video, marca_ver, formatos_ver, conteudo_listar',
+    ferramentas: 'vitor_salvar_plano, vitor_renderizar_video, vitor_registrar_video, marca_ver, formatos_ver, conteudo_listar',
     integracoes: () => [{ nome: 'OpenHiggsfield / OpenScreen (fluxo manual)', ok: null }],
   },
   {

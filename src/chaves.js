@@ -41,6 +41,13 @@ const limpar = (campo, v) => {
   return { v: s };
 };
 
+// Só clientes do projeto principal (Disco) usam as chaves e contas do servidor (Render) quando não têm as próprias.
+// Cliente de projeto assinante nunca herda: sem chave própria, não publica nem anuncia (nada vai para as contas do Disco).
+export function usaChavesDoServidor(clienteRef) {
+  const c = clienteRef && store.cliente(clienteRef);
+  return !c || (c.tenant_id || 'principal') === 'principal';
+}
+
 // Valor em texto puro de uma chave do cliente ('' se não houver ou se ficou ilegível).
 export function chaveDe(clienteRef, campo) {
   const c = clienteRef && store.cliente(clienteRef);

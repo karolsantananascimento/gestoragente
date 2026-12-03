@@ -4,20 +4,20 @@ import { contasDe } from './social.js';
 import fs from 'node:fs';
 import { store } from '../store.js';
 import { videoExiste, videoCaminho, videoTamanho, apagarVideo } from '../videos.js';
-import { chaveDe, clienteAtual, comCliente } from '../chaves.js';
+import { chaveDe, clienteAtual, comCliente, usaChavesDoServidor } from '../chaves.js';
 
 // Só o token é obrigatório. A conta de anúncio pode vir de META_AD_ACCOUNT_ID ou ser informada em cada chamada.
 // Com um cliente em contexto (parâmetro "cliente" das ferramentas), usa as chaves dele (aba Chaves); senão, as do Render.
 function requireMeta() {
-  const cl = clienteAtual();
-  const m = { ...config.meta, token: chaveDe(cl, 'meta_token') || config.meta.token, adAccountId: chaveDe(cl, 'meta_ad_account_id') || config.meta.adAccountId, pixelId: chaveDe(cl, 'meta_pixel_id') || config.meta.pixelId };
+  const cl = clienteAtual(); const srv = usaChavesDoServidor(cl);
+  const m = { ...config.meta, token: chaveDe(cl, 'meta_token') || (srv ? config.meta.token : ''), adAccountId: chaveDe(cl, 'meta_ad_account_id') || (srv ? config.meta.adAccountId : ''), pixelId: chaveDe(cl, 'meta_pixel_id') || (srv ? config.meta.pixelId : '') };
   if (!m.token) throw new NotConfigured('Meta Ads', ['META_ACCESS_TOKEN (ou o token da Meta na aba Chaves do cliente)']);
   return m;
 }
 
 const base = () => `https://graph.facebook.com/${config.meta.version}`;
 const acct = (id) => {
-  const v = String(id || chaveDe(clienteAtual(), 'meta_ad_account_id') || config.meta.adAccountId || '').trim();
+  const v = String(id || chaveDe(clienteAtual(), 'meta_ad_account_id') || (usaChavesDoServidor(clienteAtual()) ? config.meta.adAccountId : '') || '').trim();
   if (!v) throw new NotConfigured('Meta Ads', ['META_AD_ACCOUNT_ID (ou informe ad_account_id; use meta_listar_contas para descobrir)']);
   return v.startsWith('act_') ? v : `act_${v}`;
 };
