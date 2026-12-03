@@ -733,6 +733,15 @@ if (!store.settings().kit_ju_rider_waite_20261202) { // ajuste único pedido em 
   }
   store.setSettings({ kit_ju_rider_waite_20261202: true });
 }
+if (!store.settings().kit_ju_sem_logo_20261203) { // ajuste único pedido em 03/12/2026: posts da Ju assinam só com o nome (sem "Taróloga") e sem o logo NUMA
+  const c = getCliente('ju-almeida-cordeiro');
+  if (c) {
+    const kit = JSON.parse(fs.readFileSync(path.join(here, 'kits', 'ju-almeida-cordeiro.json'), 'utf8'));
+    c.marca = { ...(c.marca || {}), identidade: kit.identidade, estilo_visual: kit.estilo_visual, regras_visuais: kit.regras_visuais, proibido: kit.proibido };
+    store.saveClientes(); store.log({ type: 'brand_updated', id: c.id, by: 'sistema' }); console.log(`[clientes] assinatura sem profissão e sem logo: ${c.nome}`);
+  }
+  store.setSettings({ kit_ju_sem_logo_20261203: true });
+}
 if (!store.settings().clientes_arquivados_20261201) { // ajuste único pedido em 01/12/2026: arquiva Operizy, Senhorita Moça e ContraFluxo Pratas
   const feitos = [];
   for (const id of ['operizy', 'senhorita-moca', 'contrafluxo-pratas']) { const c = getCliente(id); if (c && !c.arquivado && !arquivarCliente(c, true, 'sistema').error) feitos.push(c.nome); }
