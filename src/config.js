@@ -49,7 +49,7 @@ export const config = {
   // Opcional: Postgres para os dados não se perderem em reinícios (Render, Supabase, Neon...).
   databaseUrl: process.env.DATABASE_URL || '',
   openaiKey: process.env.OPENAI_API_KEY || '',
-  openaiImageModel: process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1',
+  openaiImageModel: process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2', // gpt-image-1 foi desligado pela OpenAI em 23/10/2026
   openaiImageQuality: process.env.OPENAI_IMAGE_QUALITY || 'medium',
   openaiImageQualityFinal: process.env.OPENAI_IMAGE_QUALITY_FINAL || 'high',
   openaiImageSizes: { retrato: process.env.OPENAI_SIZE_RETRATO || '', quadrado: '', paisagem: '' },
