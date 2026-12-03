@@ -2486,7 +2486,7 @@ const stTag = (s) => mkEl('span', ST_UI[s]?.[0] || STATUS_TXT[s] || s, 'tag ' + 
 const CH_TAG = { agendado: 'ok', publicado: 'ok', na_fila: 'ok', simulado: 'warn', sem_integracao: 'warn', data_passou: 'warn', erro: 'bad' };
 const CH_ST_TXT = { agendado: 'Agendado', publicado: 'Publicado', na_fila: 'Na fila', simulado: 'Simulado', sem_integracao: 'Sem integração: publicar manualmente', data_passou: 'Data passou', erro: 'Erro' };
 const porData = (a, b) => String(a.data_publicacao || '9').localeCompare(String(b.data_publicacao || '9'));
-const etapaTxt = (it) => it.status === 'em_video' ? (it.plano_video ? 'Vítor produzindo o vídeo' : 'Vítor planejando o vídeo') : it.status === 'em_arte' ? 'Luiz criando a arte' : it.status === 'ajustes' ? 'Refazendo com seus ajustes' : (ST_UI[it.status]?.[0] || '');
+const etapaTxt = (it) => it.status === 'em_video' && ['fila', 'renderizando'].includes(it.render?.status) ? 'Gerando o vídeo automaticamente' : it.status === 'em_video' ? (it.plano_video ? 'Vítor produzindo o vídeo' : 'Vítor planejando o vídeo') : it.status === 'em_arte' ? 'Luiz criando a arte' : it.status === 'ajustes' ? 'Refazendo com seus ajustes' : (ST_UI[it.status]?.[0] || '');
 // O que falta para aprovar (o servidor também confere)
 const prontidao = (it) => [['Título', !!String(it.titulo || '').trim()], ['Legenda', !!String(it.legenda || '').trim()], [isVid(it) ? 'Vídeo entregue' : 'Criativo entregue', !!(it.arte_url || it.video_url)], ['Rede social escolhida', (it.canais || []).length > 0]];
 let STATUS_TXT = {};
@@ -3006,6 +3006,7 @@ function renderView(it) {
   inn.append(mkEl('div', isVid(it) ? 'Direção visual e capa' : 'Briefing da arte', 'lbl2'), mkEl('div', it.briefing_arte || '—', 'cap note'));
   if (it.roteiro) inn.append(mkEl('div', 'Roteiro', 'lbl2'), mkEl('div', it.roteiro, 'cap note'));
   if (it.plano_video) inn.append(mkEl('div', 'Plano de edição', 'lbl2'), mkEl('div', it.plano_video, 'cap note'));
+  if (it.plano_render) inn.append(mkEl('div', `Plano de render (${it.plano_render.cenas.length} cenas)`, 'lbl2'), mkEl('div', it.plano_render.cenas.map((c, i) => `${i + 1}. ${c.tipo === 'virada' ? '[virada]' : c.tipo === 'cta' ? '[CTA] ' + c.botao : (c.titulo || '').split(String.fromCharCode(10)).join(' ')} · "${c.fala}"`).join(String.fromCharCode(10)), 'cap note'));
   if (it.slides?.length) inn.append(mkEl('div', `Roteiro do carrossel (${it.slides.length} lâminas)`, 'lbl2'), mkEl('div', it.slides.map((s, i) => `${i + 1}. ${s.titulo || ''}${s.texto ? ' — ' + s.texto : ''}`).join('\n'), 'cap note'));
   if (it.historico?.length) inn.append(mkEl('div', 'Histórico', 'lbl2'), mkEl('div', it.historico.slice(-10).reverse().map((x) => `${fmt(x.at)} · ${quemFez(x.by)} · ${x.text || ''}`).join('\n'), 'hist'));
   det.append(inn); sc.append(det);
@@ -3038,6 +3039,9 @@ function renderView(it) {
   if (podeAjustar) { const pa = btnEl('Pedir ajustes', 'undo', 'ghost'); pa.onclick = () => { show(ajBox, true); ajTa.focus(); ajBox.scrollIntoView({ block: 'nearest' }); }; foot.append(pa); }
   if (emArte) foot.append(act(/carrossel/i.test(it.formato || '') || it.formato_midia === 'ig_carrossel' ? 'Enviar lâminas' : 'Enviar imagem', 'upload', it.status === 'aguardando_aprovacao' ? 'ghost' : '', async () => { const multi = /carrossel/i.test(it.formato || '') || it.formato_midia === 'ig_carrossel'; const files = await pickImages(multi); if (!files.length) return; toast('Enviando…'); await api(`/api/content/${it.id}/upload`, { method: 'POST', body: JSON.stringify({ files }) }); toast(`${files.length > 1 ? files.length + ' lâminas enviadas' : 'Imagem enviada'}: aguardando aprovação.`, 'ok'); }));
   if (emVideo) foot.append(act(it.video_url ? 'Trocar vídeo' : 'Enviar vídeo', 'upload', '', () => enviarVideoPauta(it)));
+  // render automático (docs/RENDER.md): status e botão para gerar o vídeo de novo a partir do plano do Vítor
+  if (emVideo && it.render) { const RS = { fila: 'Render automático: na fila', renderizando: 'Render automático: gerando o vídeo (alguns minutos)', erro: 'Render automático falhou: ' + (it.render.erro || ''), pronto: 'Render automático: entregue' }; const n = mkEl('span', RS[it.render.status] || '', it.render.status === 'erro' ? 'note bad' : 'note'); foot.append(n); }
+  if (emVideo && it.plano_render && !['fila', 'renderizando'].includes(it.render?.status)) foot.append(act(it.render?.status === 'erro' ? 'Tentar render de novo' : 'Renderizar vídeo', 'refresh', 'ghost', async () => { await post('renderizar'); toast('Vídeo na fila de render. Ele volta sozinho para aprovação.', 'ok'); }));
   const vencido = it.data_publicacao && Date.parse(it.data_publicacao) < Date.now();
   if (admin && ['aprovado', 'erro'].includes(it.status) && vencido) {
     foot.append(act('Publicar agora', 'send', '', async () => { if (confirm(`Publicar "${it.titulo}" agora em ${it.canais.map((k) => CH_NAMES[k] || k).join(', ')}?`)) { await post('schedule', { modo: 'agora' }); toast('Enviado para publicação.', 'ok'); } }));

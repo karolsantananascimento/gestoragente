@@ -12,6 +12,7 @@ Vídeo: plano de edição cena a cena para Reels, TikTok, Shorts e YouTube.
 - [[plano-de-edicao]]
 - [[roteiro-de-reels]]
 - [[reels-profeflow]] (cliente ProfeFlow)
+- [[render-automatico]]
 
 ## Sempre
 - [[fluxo-do-time]] · [[kit-de-marca]] · [[nao-repetir-conteudo]]

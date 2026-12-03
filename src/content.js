@@ -311,7 +311,7 @@ export function submitVideo(id, { video_url, video_arquivo, capa_url, observacoe
   const proprio = config.publicUrl && url.startsWith(`${config.publicUrl}/video/`); // vídeo guardado aqui mesmo (envio do arquivo)
   if (url && !proprio && !/^https:\/\/\S+$/i.test(url)) return { error: 'O link do vídeo precisa começar com https://.' };
   const capa = String(capa_url || '').trim();
-  if (capa && !/^https:\/\/\S+$/i.test(capa)) return { error: 'O link da capa precisa começar com https://.' };
+  if (capa && !/^https:\/\/\S+$/i.test(capa) && !(config.publicUrl && capa.startsWith(`${config.publicUrl}/media/`))) return { error: 'O link da capa precisa começar com https://.' };
   it.video_url = url; it.video_arquivo = arquivo;
   if (capa) it.arte_url = capa;
   it.arte_nota = String(observacoes || '').slice(0, 500) || it.arte_nota || '';

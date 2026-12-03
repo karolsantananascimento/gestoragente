@@ -1,0 +1,65 @@
+# Render automático de vídeo do Gestor Agent (gratuito no GitHub Actions).
+# O servidor dispara este workflow (RENDER_GITHUB_REPO + RENDER_GITHUB_TOKEN) com o id do card;
+# o job pega o plano, gera o Reels com voz Piper (código aberto) e devolve o MP4 para aprovação.
+# Segredos do repositório: GESTOR_URL e RENDER_WORKER_TOKEN (o mesmo valor configurado no Render). Veja docs/RENDER.md.
+name: Render de vídeo
+
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: 'ID do card de vídeo'
+        required: true
+
+concurrency:
+  group: render-${{ github.event.inputs.id }}
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PIPER_VERSAO: '2023.11.14-2'
+      PIPER_VOZ: 'pt_BR-faber-medium'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: ffmpeg e fontes (Inter)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-inter fonts-comic-neue > /dev/null
+
+      - name: Cache da voz Piper
+        id: cache-piper
+        uses: actions/cache@v4
+        with:
+          path: ~/piper
+          key: piper-${{ env.PIPER_VERSAO }}-${{ env.PIPER_VOZ }}
+
+      - name: Baixar Piper e a voz pt-BR
+        if: steps.cache-piper.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/piper && cd ~/piper
+          curl -sSL -o piper.tar.gz "https://github.com/rhasspy/piper/releases/download/${PIPER_VERSAO}/piper_linux_x86_64.tar.gz"
+          tar -xzf piper.tar.gz && rm piper.tar.gz
+          base="https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/pt/pt_BR/faber/medium"
+          curl -sSL -o "${PIPER_VOZ}.onnx" "${base}/${PIPER_VOZ}.onnx"
+          curl -sSL -o "${PIPER_VOZ}.onnx.json" "${base}/${PIPER_VOZ}.onnx.json"
+
+      - name: Dependências
+        run: npm ci --omit=dev --no-audit --no-fund
+
+      - name: Renderizar e entregar
+        env:
+          GESTOR_URL: ${{ secrets.GESTOR_URL }}
+          RENDER_WORKER_TOKEN: ${{ secrets.RENDER_WORKER_TOKEN }}
+          TTS_MOTOR: piper
+          PIPER_BIN: /home/runner/piper/piper/piper
+          PIPER_MODEL: /home/runner/piper/${{ env.PIPER_VOZ }}.onnx
+        run: node render/worker.js --id "${{ github.event.inputs.id }}"

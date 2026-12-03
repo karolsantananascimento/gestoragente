@@ -26,6 +26,7 @@ import { runCommand } from './commands.js';
 import { criarRascunhoDoPedido } from './rascunho.js';
 import { verifyGoogleIdToken } from './googleAuth.js';
 import { allTools, callTool } from './tools.js';
+import { pedirRender, pegarTrabalho, marcarErro, marcarPronto, statusRender } from './renderFila.js';
 import { salvarVideo, limparVideos, MAX_VIDEO, TIPOS_VIDEO, MAX_VIDEO_PAUTA, guardarVideoPauta, arquivoDoVideo, apagarVideo, apagarCacheVideo, extDoTipo, VIDEO_URL_RE } from './videos.js';
 import { sugerirPublico } from './segmentacao.js';
 import { teamInfo } from './team.js';
@@ -50,6 +51,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.set('trust proxy', 1); // Render termina o HTTPS num proxy
 app.use('/api/media/upload', express.json({ limit: '12mb' }));
+app.use('/api/render/:id/capa', express.json({ limit: '12mb' }));
 app.use('/api/content/:id/upload', express.json({ limit: '40mb' })); // imagens dos slides em base64
 app.use(express.json({ limit: '1mb', verify: (req, _res, buf) => { if (req.originalUrl.startsWith('/hooks/')) req.rawBody = buf; } }));
 app.use(salvarAntesDeResponder(store)); // "salvo" na resposta = gravado no banco
@@ -429,7 +431,7 @@ app.post('/api/content/:id/upload', requireUser, async (req, res) => out(res, aw
 app.post('/api/content/:id/art', requireUser, async (req, res) => out(res, await submitArt(req.params.id, req.body || {}, req.user.email)));
 app.post('/api/content/:id/video', requireUser, (req, res) => out(res, submitVideo(req.params.id, req.body || {}, req.user.email)));
 // Vídeo da pauta enviado como arquivo (MP4/MOV): o corpo é o próprio arquivo. Fica guardado e ganha link público /video/<id>.mp4.
-app.post('/api/content/:id/video-upload', requireUser, async (req, res) => {
+async function receberVideoPauta(req, res, by, depois) {
   const it = store.getContent(req.params.id);
   if (!it) return res.status(404).json({ error: 'Conteúdo não encontrado.' });
   if (!['em_video', 'em_arte', 'ajustes'].includes(it.status)) return res.status(400).json({ error: `Este conteúdo está "${STATUS[it.status]}"; só recebe vídeo quando está em vídeo, em arte ou com ajustes.` });
@@ -444,12 +446,28 @@ app.post('/api/content/:id/video-upload', requireUser, async (req, res) => {
     const antigo = VIDEO_URL_RE.exec(it.video_url || '')?.[1];
     let nome = ''; try { nome = decodeURIComponent(String(req.headers['x-file-name'] || '')); } catch {}
     const capa = String(req.headers['x-capa-url'] || '').trim();
-    const r = submitVideo(it.id, { video_url: `${config.publicUrl}/video/${vid}.${extDoTipo(tipo)}`, video_arquivo: nome || `video.${extDoTipo(tipo)}`, capa_url: /^https:\/\//.test(capa) ? capa : '', observacoes: req.headers['x-observacoes'] ? decodeURIComponent(String(req.headers['x-observacoes'])) : '' }, req.user.email);
+    const r = submitVideo(it.id, { video_url: `${config.publicUrl}/video/${vid}.${extDoTipo(tipo)}`, video_arquivo: nome || `video.${extDoTipo(tipo)}`, capa_url: capa.startsWith('https://') || capa.startsWith(`${config.publicUrl}/media/`) ? capa : '', observacoes: req.headers['x-observacoes'] ? decodeURIComponent(String(req.headers['x-observacoes'])) : '' }, by);
     if (r.error) { await store.blobDel(vid); apagarCacheVideo(vid); return res.status(400).json(r); }
     if (antigo && antigo !== vid) { store.blobDel(antigo).catch(() => {}); apagarCacheVideo(antigo); }
+    if (depois) depois(it.id);
     res.json({ ...r, mb: Math.round(tmp.bytes / 1048576 * 10) / 10 });
   } catch (e) { if (tmp) apagarVideo(tmp.id); if (!res.headersSent) res.status(400).json({ error: e.message }); }
-});
+}
+app.post('/api/content/:id/video-upload', requireUser, (req, res) => receberVideoPauta(req, res, req.user.email));
+// --- Render automático de vídeo (docs/RENDER.md) ---
+// O painel/Vítor pede; o worker (GitHub Actions, PC ou servidor) usa RENDER_WORKER_TOKEN para pegar o trabalho e devolver o MP4.
+const requireWorker = (req, res, next) => {
+  if (!config.renderWorkerToken) return res.status(503).json({ error: 'RENDER_WORKER_TOKEN não configurado no servidor.' });
+  const bearer = (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!safeEq(bearer, config.renderWorkerToken)) return res.status(401).json({ error: 'Token do worker inválido.' });
+  next();
+};
+app.post('/api/content/:id/renderizar', requireUser, async (req, res) => out(res, await pedirRender(req.params.id, req.body?.plano, req.user.email)));
+app.get('/api/render/status', requireUser, (_req, res) => res.json(statusRender()));
+app.post('/api/render/pegar', requireWorker, (req, res) => { const t = pegarTrabalho(req.body?.id ? String(req.body.id) : ''); return t ? res.json(t) : res.status(204).end(); });
+app.post('/api/render/:id/capa', requireWorker, async (req, res) => out(res, await guardarImagem(req.body?.file)));
+app.post('/api/render/:id/erro', requireWorker, (req, res) => out(res, marcarErro(req.params.id, req.body?.erro)));
+app.post('/api/render/:id/video', requireWorker, (req, res) => receberVideoPauta(req, res, 'vitor (render automático)', marcarPronto));
 // Botão de aprovação humana: só administradores. Aprovar dispara o agendamento da Mariana.
 app.post('/api/content/:id/approve', requireUser, requireAdmin, async (req, res) => out(res, await approveItem(req.params.id, req.user.email, { canais: req.body?.canais, modo: req.body?.modo })));
 app.post('/api/content/:id/changes', requireUser, (req, res) => out(res, requestChanges(req.params.id, req.body?.nota, req.user.email)));

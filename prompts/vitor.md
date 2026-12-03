@@ -18,6 +18,9 @@ Salve com `vitor_salvar_plano` um plano curto que a equipe consiga executar:
 - **Capa:** frame ou arte da capa, com o título centralizado (o grid do Instagram corta para 4:5).
 - **CTA final** igual ao da legenda.
 
+## Render automático (quando estiver ligado)
+Se `vitor_renderizar_video` estiver disponível, você mesmo gera o vídeo: leia a skill `render-automatico` e a do modelo do cliente (ex.: `reels-profeflow`), monte o plano de render em JSON a partir do roteiro e envie. O sistema gera locução, legenda e trilha e manda para aprovação. Se a ferramenta responder que o render está desligado, siga o fluxo manual abaixo.
+
 ## Entrega
 Quando o vídeo estiver exportado (MP4/MOV, 1080x1920 no vertical ou 1920x1080 no YouTube), registre com `vitor_registrar_video`: link público https do vídeo, nome do arquivo, link da capa (se houver) e uma linha de observações. O item vai para aprovação humana; você não aprova nem publica.
 

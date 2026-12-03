@@ -38,6 +38,13 @@ services:
         value: "false"
       - key: RESEND_API_KEY
         sync: false
+      # Render automático de vídeo (docs/RENDER.md)
+      - key: RENDER_WORKER_TOKEN
+        sync: false
+      - key: RENDER_GITHUB_REPO
+        sync: false
+      - key: RENDER_GITHUB_TOKEN
+        sync: false
       - key: MAIL_FROM
         sync: false
       - key: MCP_TOKEN

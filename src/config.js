@@ -34,6 +34,14 @@ export const config = {
   // Quando o Google estiver funcionando, defina DISABLE_PASSWORD_LOGIN=true para aceitar só Google.
   disablePasswordLogin: process.env.DISABLE_PASSWORD_LOGIN === 'true',
   mcpToken: process.env.MCP_TOKEN || '',
+  // Render automático de vídeo (docs/RENDER.md). O worker se identifica com RENDER_WORKER_TOKEN.
+  // Com repo + token do GitHub, cada pedido dispara o workflow render-video.yml; sem eles, um worker local busca a fila.
+  renderWorkerToken: process.env.RENDER_WORKER_TOKEN || '',
+  renderGithubRepo: (process.env.RENDER_GITHUB_REPO || '').trim(),
+  renderGithubToken: process.env.RENDER_GITHUB_TOKEN || '',
+  renderGithubRef: process.env.RENDER_GITHUB_REF || 'main',
+  renderGithubWorkflow: process.env.RENDER_GITHUB_WORKFLOW || 'render-video.yml',
+  renderGithubApi: (process.env.RENDER_GITHUB_API || 'https://api.github.com').replace(/\/$/, ''),
   approvalPin: process.env.APPROVAL_PIN || '',
   anthropicKey: process.env.ANTHROPIC_API_KEY || '',
   model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5',

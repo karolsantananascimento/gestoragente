@@ -1,4 +1,6 @@
 import { store } from './store.js';
+import { pedirRender, workerConfigurado } from './renderFila.js';
+import { GUIA_PLANO } from '../render/plano.js';
 import { catalogo, especificacao, formatosGuia, formatoPorId, FORMATOS } from './formatos.js';
 import { sourcesForTeam, listSources } from './sources.js';
 import { gerarImagem } from './images.js';
@@ -12,7 +14,7 @@ const nomeDe = (id) => store.cliente(id)?.nome || id;
 const view = (c) => ({
   id: c.id, cliente: c.marca, cliente_id: c.cliente_id, titulo: c.titulo, status: c.status, status_texto: STATUS[c.status], canais: c.canais,
   data_publicacao: c.data_publicacao, formato: c.formato, formato_midia: c.formato_midia || undefined, especificacao: c.formato_midia ? especificacao(c.formato_midia, c.tamanhos) : undefined, objetivo: c.objetivo,
-  legenda: c.legenda, briefing_arte: c.briefing_arte, roteiro: c.roteiro || undefined, plano_video: c.plano_video || undefined, video_url: c.video_url || undefined, destino: ehVideo(c) ? 'vitor (editor de vídeo)' : 'luiz (designer)', slides: c.slides?.length ? c.slides : undefined, lâminas_registradas: c.arte_urls?.length || undefined, arte_url: c.arte_url || null, canva_url: c.canva_url || undefined, arte_aviso: c.arte_aviso || undefined,
+  legenda: c.legenda, briefing_arte: c.briefing_arte, roteiro: c.roteiro || undefined, plano_video: c.plano_video || undefined, render: c.render || undefined, video_url: c.video_url || undefined, destino: ehVideo(c) ? 'vitor (editor de vídeo)' : 'luiz (designer)', slides: c.slides?.length ? c.slides : undefined, lâminas_registradas: c.arte_urls?.length || undefined, arte_url: c.arte_url || null, canva_url: c.canva_url || undefined, arte_aviso: c.arte_aviso || undefined,
   rascunho_automatico: c.rascunho_auto || undefined, ajustes_pedidos: c.status === 'ajustes' ? c.feedback : undefined, canais_status: c.canais_status,
 });
 const wrap = (r) => (r.error ? { status: 'erro', erro: r.error } : { status: 'ok', conteudo: view(r.item), ...(r.aviso ? { aviso_repeticao: r.aviso } : {}) });
@@ -63,7 +65,7 @@ export const teamTools = [
           ...(listItems(null, cl.id).some((c) => c.rascunho_auto) ? { rascunhos_automaticos: { tarefa: 'O sistema criou rascunhos automáticos para estes pedidos. Reescreva cada um no nível final com hugo_atualizar_pauta (legenda no tom do cliente, briefing de arte detalhado).', itens: listItems(null, cl.id).filter((c) => c.rascunho_auto).map((c) => ({ id: c.id, titulo: c.titulo })) } } : {}),
           hugo: { tarefa: `Criar as pautas que faltam para ${cl.nome} com hugo_criar_pauta (cliente="${cl.nome}"), legenda + briefing da arte, nas datas sugeridas. Use marca_ver e conteudo_listar (deste cliente) para não repetir temas.`, semanas: plano.filter((w) => w.faltam > 0) },
           luiz: { tarefa: `Criar a arte de cada item de IMAGEM de ${cl.nome} no padrão visual DELE e registrar com luiz_registrar_arte.`, pendentes: [...por('em_arte'), ...por('ajustes')].filter((c) => !ehVideo(c)) },
-          vitor: { tarefa: `Criar o vídeo de cada pauta de VÍDEO de ${cl.nome} a partir do roteiro: salvar o plano de edição com vitor_salvar_plano e, com o vídeo exportado, registrar com vitor_registrar_video.`, pendentes: [...por('em_video'), ...por('ajustes')].filter((c) => ehVideo(c)) },
+          vitor: { tarefa: workerConfigurado() ? `Criar o vídeo de cada pauta de VÍDEO de ${cl.nome}: montar o plano de render no modelo aprovado do cliente e enviar com vitor_renderizar_video (o sistema gera o Reels e manda para aprovação).` : `Criar o vídeo de cada pauta de VÍDEO de ${cl.nome} a partir do roteiro: salvar o plano de edição com vitor_salvar_plano e, com o vídeo exportado, registrar com vitor_registrar_video.`, pendentes: [...por('em_video'), ...por('ajustes')].filter((c) => ehVideo(c)) },
           mariana: { tarefa: 'Reagendar com mariana_agendar os itens abaixo (aprovados que não foram agendados ou deram erro).', pendentes: [...por('aprovado'), ...por('erro')] },
         };
       });
@@ -191,6 +193,15 @@ export const teamTools = [
       plano: { type: 'string', desc: 'Plano de edição completo, cena a cena', required: true },
     },
     handler: async ({ id, plano }) => { const it = listItems().find((c) => c.id === id); if (!it) return { status: 'erro', erro: 'Conteúdo não encontrado.' }; if (!ehVideo(it)) return { status: 'erro', erro: 'Este item não é de vídeo: é do Luiz.' }; if (String(plano || '').trim().length < 40) return { status: 'erro', erro: 'Plano muito curto: detalhe cena a cena.' }; return wrap(editItem(id, { plano_video: plano }, 'vitor')); },
+  },
+  {
+    name: 'vitor_renderizar_video', risk: 'internal', agent: 'vitor',
+    description: 'VÍTOR monta o vídeo AUTOMATICAMENTE: envia o plano de render (JSON, no modelo aprovado do cliente) e o sistema gera o Reels com locução, legenda palavra por palavra e trilha, e entrega para aprovação humana. Use quando o render automático estiver ligado; antes leia a skill do modelo do cliente (ex.: reels-profeflow) e a nao-repetir-conteudo. ' + GUIA_PLANO,
+    params: {
+      id: { type: 'string', desc: 'ID do conteúdo de vídeo', required: true },
+      plano: { type: 'string', desc: 'Plano de render em JSON: {"cenas":[...]} (veja a descrição)', required: true },
+    },
+    handler: async ({ id, plano }) => { const r = await pedirRender(id, plano, 'vitor'); return r.error ? { status: 'erro', erro: r.error } : { status: 'ok', mensagem: `Vídeo na fila de render (${r.motor === 'github' ? 'GitHub Actions' : 'worker'}). Ele volta sozinho para "Aguardando aprovação".`, conteudo: view(r.item) }; },
   },
   {
     name: 'vitor_registrar_video', risk: 'internal', agent: 'vitor',
