@@ -25,6 +25,7 @@ import { recursosIA, chat, resetSession, atenderPedidos, criarCriativos, autoDis
 import { runCommand } from './commands.js';
 import { criarRascunhoDoPedido } from './rascunho.js';
 import { verifyGoogleIdToken } from './googleAuth.js';
+import { cadastroAutoatendimento, cadastroAberto, diasDeTeste, packDoTeste, planosPublicos } from './saas/cadastro.js';
 import { allTools, callTool } from './tools.js';
 import { pedirRender, pegarTrabalho, marcarErro, marcarPronto, statusRender } from './renderFila.js';
 import { salvarVideo, limparVideos, MAX_VIDEO, TIPOS_VIDEO, MAX_VIDEO_PAUTA, guardarVideoPauta, arquivoDoVideo, apagarVideo, apagarCacheVideo, extDoTipo, VIDEO_URL_RE } from './videos.js';
@@ -322,7 +323,7 @@ app.post('/api/login/google', async (req, res) => {
     if (!user) {
       fail(key);
       store.log({ type: 'login_denied', email: g.email, via: 'google' });
-      return res.status(403).json({ error: `${g.email} não tem acesso. Peça um convite para a administradora.` });
+      return res.status(403).json({ error: `${g.email} ainda não tem conta. Crie a sua em /vendas (teste grátis) ou peça um convite à administradora.` });
     }
     attempts.delete(key);
     store.log({ type: 'login', email: user.email, via: 'google' });
@@ -331,6 +332,22 @@ app.post('/api/login/google', async (req, res) => {
     fail(key);
     res.status(401).json({ error: e.message });
   }
+});
+
+// Página de vendas: planos à venda e cadastro com Google (cria projeto em teste grátis, ou só entra se já tiver conta).
+app.get('/api/planos', (_req, res) => res.json({ planos: planosPublicos(), cadastro: { aberto: cadastroAberto(), dias_teste: diasDeTeste(), pack: pack(packDoTeste())?.nome || packDoTeste() }, google: !!config.googleLoginClientId }));
+app.post('/api/cadastro/google', async (req, res) => {
+  const key = `${req.ip}|cadastro`;
+  if (limited(key)) return res.status(429).json({ error: 'Muitas tentativas. Aguarde 15 minutos.' });
+  try {
+    const g = await verifyGoogleIdToken(req.body?.credential);
+    const r = cadastroAutoatendimento({ email: g.email, nome: g.name, empresa: req.body?.empresa });
+    if (r.error) { if (!r.pedir_empresa) fail(key); return res.status(r.pedir_empresa ? 400 : 403).json(r); }
+    const user = loginByVerifiedEmail(r.email);
+    if (!user) return res.status(403).json({ error: 'Seu acesso está desativado. Fale com a gente pelo WhatsApp.' });
+    store.log({ type: 'login', email: user.email, via: r.novo ? 'cadastro_google' : 'google' });
+    res.json({ token: signSession(user, true), novo: r.novo, projeto: r.projeto || null });
+  } catch (e) { fail(key); res.status(401).json({ error: e.message }); }
 });
 
 app.post('/api/accept-invite-google', async (req, res) => {
@@ -962,6 +979,8 @@ app.use(express.static(path.join(here, '..', 'public'), { setHeaders: (res, f) =
 
 // Portal do cliente assinante (login com papel "cliente"): pedidos, aprovações, marca e assinatura.
 app.get('/portal', (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(here, '..', 'public', 'portal.html')); });
+// Página de vendas (pública): apresentação, planos e cadastro com Google.
+app.get(['/vendas', '/comecar'], (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(here, '..', 'public', 'vendas.html')); });
 
 // Link direto por cliente: /disco, /operizy, /senhorita-moca… abrem o painel já na área daquele cliente.
 app.get('/:cliente', (req, res, next) => {
