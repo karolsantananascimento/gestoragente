@@ -678,6 +678,33 @@ export const listRequests = (status, cliente) => {
   const id = cliente ? getCliente(cliente)?.id : null;
   return store.pedidos().filter((r) => (!status || r.status === status) && (!id || r.cliente_id === id));
 };
+// Um pedido pode pedir várias peças ("3 posts por semana", "5 posts"). Lê o número citado (1 a 12); sem número, 1.
+export function pautasNoPedido(texto) {
+  const s = String(texto || '').toLowerCase();
+  const nums = { um: 1, uma: 1, dois: 2, duas: 2, 'três': 3, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10 };
+  // "uma pauta de 3 posts": vale o maior número citado
+  const ms = [...s.matchAll(/(\d{1,2}|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|nove|dez)\s+(posts?|pautas?|peças?|pecas?|publicaç(?:ão|ões)|carross[eé]is|carrossel|artes?|stories|reels?|vídeos?|videos?)/g)];
+  const n = Math.max(1, ...ms.map((m) => (/^\d+$/.test(m[1]) ? Number(m[1]) : nums[m[1]]) || 1));
+  return Math.min(12, n);
+}
+// Formato que o pedido exige: o marcado no pedido ou o que o texto cita ("reels", "carrossel"…). Sem citação, nenhum.
+export const formatoExigido = (p) => (p.formato_inferido ? detectarFormato(p.texto) : p.formato_midia) || '';
+// Conferência (double check) de um pedido: as peças criadas seguem o que foi pedido? quantidade, formato e data.
+export function conferirPedido(id) {
+  const p = store.pedidos().find((x) => x.id === id);
+  if (!p) return null;
+  const ids = [...new Set([...(p.itens || []), ...(p.item_id ? [p.item_id] : [])])];
+  const itens = listItems().filter((i) => ids.includes(i.id));
+  const pedidas = pautasNoPedido(p.texto);
+  const fmt = formatoExigido(p); const dia = String(p.data_publicacao || '').slice(0, 10);
+  const formato_ok = !fmt || pedidas > 1 || itens.every((i) => i.formato_midia === fmt);
+  const data_ok = !dia || pedidas > 1 || itens.every((i) => String(i.data_publicacao || '').slice(0, 10) === dia);
+  const problemas = [];
+  if (itens.length < pedidas) problemas.push(`${itens.length} de ${pedidas} peça(s) criadas`);
+  if (!formato_ok) problemas.push('formato diferente do pedido');
+  if (!data_ok) problemas.push('data diferente da pedida');
+  return { ok: !problemas.length, pecas_pedidas: pedidas, pecas_criadas: itens.length, formato_ok, data_ok, problemas, em: now() };
+}
 export function closeRequest(id, itemId, by) {
   const r = store.pedidos().find((x) => x.id === id);
   if (!r) return { error: 'Pedido não encontrado.' };

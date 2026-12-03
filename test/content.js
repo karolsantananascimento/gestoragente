@@ -121,6 +121,30 @@ try {
   ok(tasks.pedidos_da_usuaria?.pedidos?.some((p) => p.pedido_id === rq.id), 'pedido aparece nas tarefas do time');
   const np = await callTool('hugo_criar_pauta', { formato_midia: 'ig_feed', cliente: 'Disco', titulo: 'Site lento', legenda: 'l', briefing_arte: 'b', canais: ['instagram'], data_publicacao: '2030-01-01', pedido_id: rq.id }, 'mcp');
   ok(np.status === 'ok' && c.listRequests('aberto').length === 0 && c.listRequests('atendido')[0]?.item_id === np.conteudo.id, 'criar pauta com pedido_id fecha o pedido');
+  // Double check: a pauta segue o pedido (quantidade, formato e data) e o pedido só fecha quando está completo
+  {
+    const base = { cliente: 'Disco', legenda: 'l', briefing_arte: 'b', canais: ['instagram'] };
+    const multi = c.createRequest({ cliente: 'Disco', texto: 'Crie 3 posts sobre atendimento para a próxima semana' }, 'u@x.com').pedido;
+    const m1 = await callTool('hugo_criar_pauta', { ...base, formato_midia: 'ig_feed', titulo: 'Atend 1', data_publicacao: '2030-02-01', pedido_id: multi.id }, 'mcp');
+    ok(m1.status === 'ok' && m1.pedido_incompleto && c.listRequests('aberto').some((p) => p.id === multi.id), 'pedido de 3 posts não fecha na primeira peça');
+    await callTool('hugo_criar_pauta', { ...base, formato_midia: 'ig_feed', titulo: 'Atend 2', data_publicacao: '2030-02-02', pedido_id: multi.id }, 'mcp');
+    await callTool('hugo_criar_pauta', { ...base, formato_midia: 'ig_feed', titulo: 'Atend 3', data_publicacao: '2030-02-03', pedido_id: multi.id }, 'mcp');
+    ok(!c.listRequests('aberto').some((p) => p.id === multi.id), 'pedido de 3 posts fecha na terceira peça');
+    const cf = c.conferirPedido(multi.id);
+    ok(cf.ok && cf.pecas_criadas === 3 && cf.pecas_pedidas === 3, 'conferência confirma as 3 peças');
+
+    const rl = c.createRequest({ cliente: 'Disco', texto: 'Um reels sobre os bastidores do evento', data_publicacao: '2030-03-10' }, 'u@x.com').pedido;
+    const r1 = await callTool('hugo_criar_pauta', { ...base, formato_midia: 'ig_feed', titulo: 'Bastidores', data_publicacao: '2030-03-12T18:00', roteiro: 'Cena 1 (0-3 s): gancho nos bastidores; cena 2: equipe montando; CTA final.', pedido_id: rl.id }, 'mcp');
+    ok(r1.status === 'ok' && r1.conteudo.formato_midia === 'reels', 'pedido de reels vira reels mesmo se a IA escolher outro formato');
+    ok(String(r1.conteudo.data_publicacao).startsWith('2030-03-10'), 'a data pedida vale sobre a da IA');
+    ok(c.conferirPedido(rl.id).ok, 'conferência do reels sem problemas');
+
+    const fr = c.createRequest({ cliente: 'Disco', texto: 'Crie 2 posts sobre preços' }, 'u@x.com').pedido;
+    await callTool('hugo_criar_pauta', { ...base, formato_midia: 'ig_feed', titulo: 'Preço 1', data_publicacao: '2030-04-01', pedido_id: fr.id }, 'mcp');
+    const cfr = c.conferirPedido(fr.id);
+    ok(!cfr.ok && cfr.problemas[0].includes('1 de 2'), 'conferência aponta peça faltando');
+    c.cancelRequest(fr.id, 'u@x.com');
+  }
   const rq2 = c.createRequest({ texto: 'Outro post para cancelar depois' }, 'u@x.com').pedido;
   ok(c.cancelRequest(rq2.id, 'u@x.com').pedido.status === 'cancelado', 'pedido pode ser cancelado');
   // ajuste de criativo antes da aprovação
@@ -199,6 +223,7 @@ try {
   const f0 = globalThis.fetch;
   globalThis.fetch = async (url, opts = {}) => {
     if (!String(url).includes('api.anthropic.com')) return f0(url, opts);
+    if (globalThis.__iaMock) return globalThis.__iaMock(url, opts); // o SDK guarda o fetch da 1ª chamada: testes seguintes trocam só este gancho
     passo++;
     const j = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
     const base = { id: 'm', type: 'message', role: 'assistant', model: 'x', usage: { input_tokens: 1, output_tokens: 1 } };
@@ -209,6 +234,26 @@ try {
   const ar = await atenderPedidos('disco');
   globalThis.fetch = f0;
   ok(ar.status === 'ok' && ar.criadas === 1 && c.listRequests('atendido', 'Disco').some((x) => x.id === pedidoAuto.id), 'automação: o Hugo cria a pauta e fecha o pedido sozinho');
+  ok(store.pedidos().find((x) => x.id === pedidoAuto.id).conferencia?.ok, 'automação: a rodada registra a conferência do pedido');
+  // Conferência: a IA esquece uma das 2 peças; o sistema percebe e manda o Hugo completar na mesma rodada
+  {
+    const pd2 = c.createRequest({ cliente: 'Disco', texto: 'Crie 2 posts sobre a volta às aulas' }, 'u').pedido;
+    let p2 = 0, viuConferencia = false;
+    globalThis.__iaMock = async (url, opts = {}) => {
+      p2++;
+      const j = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
+      const base = { id: 'm', type: 'message', role: 'assistant', model: 'x', usage: { input_tokens: 1, output_tokens: 1 } };
+      const pauta = (n) => ({ type: 'tool_use', id: 'v' + n, name: 'hugo_criar_pauta', input: { formato_midia: 'ig_feed', cliente: 'Disco', pedido_id: pd2.id, titulo: 'Volta às aulas ' + n, legenda: 'Legenda', briefing_arte: 'Briefing', canais: ['instagram'], data_publicacao: '2030-05-0' + n + 'T11:00' } });
+      if (p2 === 1) return j({ ...base, stop_reason: 'tool_use', content: [pauta(1)] });
+      if (p2 === 3) { viuConferencia = String(opts.body).includes('CONFER'); return j({ ...base, stop_reason: 'tool_use', content: [pauta(2)] }); }
+      return j({ ...base, stop_reason: 'end_turn', content: [{ type: 'text', text: 'Pronto.' }] });
+    };
+    const ar2 = await atenderPedidos('disco');
+    globalThis.__iaMock = null;
+    const fim = store.pedidos().find((x) => x.id === pd2.id);
+    ok(viuConferencia && ar2.criadas === 2 && fim.status === 'atendido', 'conferência: o sistema percebe a peça que faltou e o Hugo completa na mesma rodada');
+    ok(fim.conferencia?.ok && fim.conferencia.pecas_criadas === 2, 'conferência final: 2 de 2 peças, conforme o pedido');
+  }
   // Rascunho automático (sem IA): o pedido vira pauta na hora, marcada para refino
   const { criarRascunhoDoPedido, montarRascunho } = await import('../src/rascunho.js');
   const pr = c.createRequest({ cliente: 'Operizy', texto: 'Crie um post de carrossel sobre 3 erros comuns ao montar uma loja virtual para o Operizy na quinta no instagram', canais: ['instagram'] }, 'u').pedido;

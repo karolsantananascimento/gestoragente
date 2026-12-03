@@ -8,7 +8,8 @@ import { toJsonSchema } from './schema.js';
 import { pendingActions } from './guardrails.js';
 import { store } from './store.js';
 import { formatosGuia } from './formatos.js';
-import { listItems, kitCompleto, listRequests, planoSemanas, submitArt, ehVideo } from './content.js';
+import { listItems, kitCompleto, listRequests, planoSemanas, submitArt, ehVideo, pautasNoPedido, conferirPedido } from './content.js';
+export { pautasNoPedido };
 import { gerarImagem } from './images.js';
 import { indiceSkills, memoriasDoCliente } from './cerebro.js';
 import { registrarUso, limiteIA } from './saas/uso.js';
@@ -151,15 +152,6 @@ export function estimarRodada(clienteId, { completarMeta = false } = {}) {
   const base = tx.n || im.n ? `média real (${tx.n} rodada(s) de texto, ${im.n} imagem(ns))` : 'estimativa inicial';
   return { pedidos, meta, pautas, minutos: Math.max(1, Math.ceil(totalSeg / 60)), pronto_em: new Date(Date.now() + totalSeg * 1000).toISOString(), base };
 }
-// Um pedido pode pedir várias peças ("3 posts por semana", "5 posts"). Lê o número citado (1 a 12); sem número, 1.
-export function pautasNoPedido(texto) {
-  const s = String(texto || '').toLowerCase();
-  const nums = { um: 1, uma: 1, dois: 2, duas: 2, 'três': 3, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10 };
-  // "uma pauta de 3 posts": vale o maior número citado
-  const ms = [...s.matchAll(/(\d{1,2}|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|nove|dez)\s+(posts?|pautas?|peças?|pecas?|publicaç(?:ão|ões)|carross[eé]is|carrossel|artes?|stories|reels?|vídeos?|videos?)/g)];
-  const n = Math.max(1, ...ms.map((m) => (/^\d+$/.test(m[1]) ? Number(m[1]) : nums[m[1]]) || 1));
-  return Math.min(12, n);
-}
 export const execucaoDe = (id) => execucoes.get(id) || null;
 // Previsão só do criativo (rascunho sem IA de texto): média real das últimas imagens geradas; sem histórico, estimativa inicial.
 export function previsaoCriativo() {
@@ -193,25 +185,41 @@ export async function atenderPedidos(clienteId, { completarMeta = false } = {}) 
   { const e = estimarRodada(clienteId, { completarMeta }); execucoes.set(clienteId, { inicio: new Date(t0).toISOString(), pautas: e.pautas, pronto_em: e.pronto_em, minutos: e.minutos, base: e.base }); }
   const antes = listItems(null, clienteId).length;
   const idsAntes = new Set(listItems(null, clienteId).map((i) => i.id));
+  const pedidosDaRodada = listRequests('aberto', clienteId).map((p) => p.id);
   try {
     const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Recife', dateStyle: 'full' });
     const sys = `${prompt('hugo')}\n\n---\n${prompt('marketing')}\n\n---\n${prompt('squad')}\n\nVocê é o Hugo rodando automaticamente dentro do sistema. FORMATOS QUE VOCÊ DOMINA: respeite o formato_midia marcado em cada pedido (passe formato_midia e tamanhos em hugo_criar_pauta e escreva texto e briefing nas medidas e regras do formato; consulte formatos_ver):\n${formatosGuia()}\n Use só as ferramentas disponíveis. Nunca aprove nem publique nada.\n\n---\n${indiceSkills('hugo')}`;
     const mems = memoriasDoCliente(cl.id, 12);
     const aprendizados = mems.length ? `\n\nAPRENDIZADOS DESTE CLIENTE (segundo cérebro: ajustes que ele já pediu e preferências; respeite em todas as pautas):\n${mems.map((m) => `- ${m.texto}`).join('\n')}` : '';
     const history = [{ role: 'user', content: `Atenda agora TODOS os pedidos abertos do cliente "${cl.nome}": chame pedidos_listar (cliente) e marca_ver; se houver fontes_de_pauta chame fontes_listar; para cada pedido crie a pauta com hugo_criar_pauta (cliente, pedido_id, canais, data_publicacao no formato AAAA-MM-DDTHH:MM em horário de Recife, formato, legenda completa com CTA e hashtags no tom do cliente, briefing_arte detalhado e, nas peças de imagem, texto_arte com o texto exato que vai escrito na arte). Se o pedido não trouxer data, use as datas sugeridas de time_proximas_tarefas.${completarMeta ? ' Depois, chame time_proximas_tarefas (cliente) e crie também as pautas que faltam para bater a meta semanal, nas datas sugeridas, sem repetir temas já existentes (conteudo_listar).' : ''} Ao final responda com uma linha por pauta criada.${aprendizados}` }];
-    for (let turn = 0; turn < 14; turn++) {
-      const res = await chamarIA({ model: MODEL_AUTO, max_tokens: 8000, system: [sys, `Hoje é ${hoje}.`], tools: autoDefs, messages: history, effort: EFFORT_AUTO }, { origem: 'auto_hugo', cliente: clienteId });
-      history.push({ role: 'assistant', content: res.content });
-      if (res.stop_reason === 'pause_turn') continue;
-      const uses = res.content.filter((b) => b.type === 'tool_use');
-      if (res.stop_reason !== 'tool_use' || !uses.length) break;
-      const results = [];
-      for (const u of uses) {
-        const out = TEAM_AUTO.includes(u.name) ? await callTool(u.name, u.input, 'auto:hugo') : { status: 'erro', erro: 'Ferramenta não permitida na automação.' };
-        results.push({ type: 'tool_result', tool_use_id: u.id, content: resultado(out) });
+    const rodar = async (voltas) => {
+      for (let turn = 0; turn < voltas; turn++) {
+        const res = await chamarIA({ model: MODEL_AUTO, max_tokens: 8000, system: [sys, `Hoje é ${hoje}.`], tools: autoDefs, messages: history, effort: EFFORT_AUTO }, { origem: 'auto_hugo', cliente: clienteId });
+        history.push({ role: 'assistant', content: res.content });
+        if (res.stop_reason === 'pause_turn') continue;
+        const uses = res.content.filter((b) => b.type === 'tool_use');
+        if (res.stop_reason !== 'tool_use' || !uses.length) break;
+        const results = [];
+        for (const u of uses) {
+          const out = TEAM_AUTO.includes(u.name) ? await callTool(u.name, u.input, 'auto:hugo') : { status: 'erro', erro: 'Ferramenta não permitida na automação.' };
+          results.push({ type: 'tool_result', tool_use_id: u.id, content: resultado(out) });
+        }
+        history.push({ role: 'user', content: results });
       }
-      history.push({ role: 'user', content: results });
+    };
+    await rodar(14);
+    // CONFERÊNCIA (double check): algum pedido desta rodada ficou sem atender ou com peças faltando? O Hugo completa agora,
+    // sem esperar a rotina do dia seguinte e sem ninguém precisar pedir de novo.
+    const faltando = listRequests('aberto', clienteId).filter((p) => pedidosDaRodada.includes(p.id));
+    if (faltando.length) {
+      const txt = `CONFERÊNCIA DO SISTEMA: estes pedidos ainda não foram atendidos por completo. Crie AGORA as pautas que faltam com hugo_criar_pauta, passando o pedido_id de cada um e seguindo exatamente o que foi pedido (formato, quantidade, tema e data):\n${faltando.map((p) => `- pedido_id ${p.id}: faltam ${Math.max(1, pautasNoPedido(p.texto) - (p.itens || []).length)} peça(s). Pedido: "${String(p.texto).slice(0, 600)}"`).join('\n')}`;
+      const ult = history[history.length - 1];
+      if (ult.role === 'user') ult.content = [...(Array.isArray(ult.content) ? ult.content : [{ type: 'text', text: ult.content }]), { type: 'text', text: txt }];
+      else history.push({ role: 'user', content: txt });
+      store.log({ type: 'auto_conferencia', cliente: clienteId, faltando: faltando.map((p) => p.id) });
+      await rodar(8);
     }
+    for (const id of pedidosDaRodada) { const c = conferirPedido(id); if (c) store.updatePedido(id, { conferencia: c }); }
     const criadas = listItems(null, clienteId).length - antes;
     const msTexto = Date.now() - t0;
     marcarIA(null);
