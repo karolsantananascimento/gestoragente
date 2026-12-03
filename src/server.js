@@ -721,6 +721,15 @@ if (!store.settings().kit_ju_almeida_cordeiro_20261202) { // ajuste único pedid
   }
   store.setSettings({ kit_ju_almeida_cordeiro_20261202: true });
 }
+if (!store.settings().kit_ju_rider_waite_20261202) { // ajuste único pedido em 02/12/2026: a Ju lê pelo Rider-Waite-Smith (XI = A Justiça); atualiza identidade e tom de voz no painel
+  const c = getCliente('ju-almeida-cordeiro');
+  if (c) {
+    const kit = JSON.parse(fs.readFileSync(path.join(here, 'kits', 'ju-almeida-cordeiro.json'), 'utf8'));
+    c.marca = { ...(c.marca || {}), identidade: kit.identidade, tom_de_voz: kit.tom_de_voz };
+    store.saveClientes(); store.log({ type: 'brand_updated', id: c.id, by: 'sistema' }); console.log(`[clientes] baralho Rider-Waite-Smith registrado: ${c.nome}`);
+  }
+  store.setSettings({ kit_ju_rider_waite_20261202: true });
+}
 if (!store.settings().clientes_arquivados_20261201) { // ajuste único pedido em 01/12/2026: arquiva Operizy, Senhorita Moça e ContraFluxo Pratas
   const feitos = [];
   for (const id of ['operizy', 'senhorita-moca', 'contrafluxo-pratas']) { const c = getCliente(id); if (c && !c.arquivado && !arquivarCliente(c, true, 'sistema').error) feitos.push(c.nome); }
