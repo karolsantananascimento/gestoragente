@@ -15,4 +15,4 @@ Planejamento e redação: transforma pedidos em pautas com legenda, briefing de 
 - [[roteiro-de-reels]]
 
 ## Sempre
-- [[fluxo-do-time]] · [[kit-de-marca]]
+- [[fluxo-do-time]] · [[kit-de-marca]] · [[nao-repetir-conteudo]]

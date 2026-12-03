@@ -148,9 +148,29 @@ export function createItem(p, by) {
     createdBy: by, createdAt: now(), updatedAt: now(),
   };
   hist(item, by, video ? 'Pauta de vídeo criada (legenda + roteiro). Encaminhada ao editor de vídeo.' : 'Pauta criada (legenda + briefing). Encaminhada ao designer.');
+  const repetidos = conteudosParecidos(cliente.id, `${titulo} ${legenda}`, { ignorar: item.id });
   store.addContent(item);
   store.log({ type: 'content_created', id: item.id, by });
-  return { item };
+  if (!repetidos.length) return { item };
+  return { item, aviso: `Atenção: parece repetir peça(s) já feitas para ${cliente.nome}: ${repetidos.map((r) => `"${r.titulo}" (${Math.round(r.semelhanca * 100)}%)`).join('; ')}. Troque o ângulo, o gancho ou o recurso mostrado (veja a skill nao-repetir-conteudo).`, repetidos };
+}
+
+// Palavras de ligação não contam na comparação.
+const VAZIAS = new Set('a o as os um uma uns umas de da do das dos e em no na nos nas por para pra pro com sem que se sua seu suas seus sua voce você nao não mais menos como ja já ou ao aos é ser ter tem isso esse essa este esta the and'.split(' '));
+const palavras = (t) => new Set(String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/#[\w]+/g, ' ').match(/[a-z0-9]{3,}/g)?.filter((w) => !VAZIAS.has(w)) || []);
+
+// Peças do mesmo cliente (não canceladas) cujo título + legenda se parecem com o texto dado (Jaccard nas palavras).
+export function conteudosParecidos(clienteId, texto, { limite = 0.45, ignorar } = {}) {
+  const alvo = palavras(texto); if (alvo.size < 4) return [];
+  const out = [];
+  for (const c of store.content()) {
+    if (c.cliente_id !== clienteId || c.id === ignorar || c.status === 'cancelado') continue;
+    const p = palavras(`${c.titulo} ${c.legenda}`); if (!p.size) continue;
+    let inter = 0; for (const w of alvo) if (p.has(w)) inter++;
+    const sem = inter / (alvo.size + p.size - inter);
+    if (sem >= limite) out.push({ id: c.id, titulo: c.titulo, status: c.status, semelhanca: Number(sem.toFixed(2)) });
+  }
+  return out.sort((a, b) => b.semelhanca - a.semelhanca).slice(0, 3);
 }
 
 export const listItems = (status, cliente) => {

@@ -15,7 +15,7 @@ const view = (c) => ({
   legenda: c.legenda, briefing_arte: c.briefing_arte, roteiro: c.roteiro || undefined, plano_video: c.plano_video || undefined, video_url: c.video_url || undefined, destino: ehVideo(c) ? 'vitor (editor de vídeo)' : 'luiz (designer)', slides: c.slides?.length ? c.slides : undefined, lâminas_registradas: c.arte_urls?.length || undefined, arte_url: c.arte_url || null, canva_url: c.canva_url || undefined, arte_aviso: c.arte_aviso || undefined,
   rascunho_automatico: c.rascunho_auto || undefined, ajustes_pedidos: c.status === 'ajustes' ? c.feedback : undefined, canais_status: c.canais_status,
 });
-const wrap = (r) => (r.error ? { status: 'erro', erro: r.error } : { status: 'ok', conteudo: view(r.item) });
+const wrap = (r) => (r.error ? { status: 'erro', erro: r.error } : { status: 'ok', conteudo: view(r.item), ...(r.aviso ? { aviso_repeticao: r.aviso } : {}) });
 
 // risk 'internal': age só dentro do sistema (nada é gasto nem publicado sem aprovação humana).
 export const teamTools = [
@@ -117,7 +117,7 @@ export const teamTools = [
   },
   {
     name: 'hugo_criar_pauta', risk: 'internal', agent: 'hugo',
-    description: 'HUGO cria um item da pauta JÁ COM O FORMATO DEFINIDO (formato_midia). Imagem (ig_feed, ig_carrossel, ig_story, google_display) nasce em "Em arte" para o Luiz, com o briefing da arte. Vídeo (reels, tiktok, yt_shorts, yt_widescreen) nasce em "Em vídeo" para o Vítor e EXIGE roteiro cena a cena. Nada é publicado.',
+    description: 'HUGO cria um item da pauta JÁ COM O FORMATO DEFINIDO (formato_midia). Imagem (ig_feed, ig_carrossel, ig_story, google_display) nasce em "Em arte" para o Luiz, com o briefing da arte. Vídeo (reels, tiktok, yt_shorts, yt_widescreen) nasce em "Em vídeo" para o Vítor e EXIGE roteiro cena a cena. Nada é publicado. Antes, confira conteudo_listar do cliente e não repita tema, gancho ou recurso já usado (skill nao-repetir-conteudo); se vier aviso_repeticao, reescreva a pauta com outro ângulo.',
     params: {
       titulo: { type: 'string', desc: 'Título interno da pauta', required: true },
       legenda: { type: 'string', desc: 'Legenda completa do post, com hashtags e chamada para ação', required: true },

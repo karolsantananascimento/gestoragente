@@ -421,7 +421,7 @@ app.get('/api/team/:id/atividade', requireUser, (req, res) => { if (!/^[a-z]+$/.
 app.get('/api/content', requireUser, (req, res) => { const arq = req.query.arquivados === '1'; res.json({ status: STATUS, items: listItems(req.query.status, req.query.cliente).filter((i) => !!i.arquivado === arq).map((i) => ({ ...i, revisao: revisar(i) })) }); });
 app.post('/api/content/:id/arquivar', requireUser, requireAdmin, async (req, res) => { const r = await arquivarItem(req.params.id, req.user.email); if (r.error) return res.status(400).json({ error: r.error }); res.json({ item: r.item, avisos: r.avisos || [] }); });
 app.post('/api/content/:id/restaurar', requireUser, requireAdmin, (req, res) => out(res, restaurarItem(req.params.id, req.user.email)));
-const out = (res, r, code = 400) => (r.error ? res.status(code).json({ error: r.error }) : res.json(r.item ? { item: r.item } : r));
+const out = (res, r, code = 400) => (r.error ? res.status(code).json({ error: r.error }) : res.json(r.item ? { item: r.item, ...(r.aviso ? { aviso: r.aviso, repetidos: r.repetidos } : {}) } : r));
 app.post('/api/content', requireUser, (req, res) => out(res, createItem(req.body || {}, req.user.email)));
 app.patch('/api/content/:id', requireUser, (req, res) => out(res, editItem(req.params.id, req.body || {}, req.user.email)));
 app.post('/api/media/upload', requireUser, async (req, res) => out(res, await guardarImagem(req.body?.file, { temp: req.body?.efemera === true })));

@@ -81,6 +81,16 @@ try {
   r = await call('/api/cerebro/exportar', { token: admin });
   ok(r.data.arquivos?.some((a) => a.caminho.startsWith('memoria/cliente-cerebro/') && /\[\[cliente-cerebro\]\]/.test(a.conteudo)), 'exporta a memória como nota do Obsidian');
   ok((await call('/api/cerebro/exportar')).status === 401, 'exportar exige login');
+
+  // 4) Pauta parecida com outra do mesmo cliente volta com aviso de repetição
+  const base = { cliente: cl.id, briefing_arte: 'Briefing', canais: ['instagram'], formato_midia: 'ig_feed' };
+  const criar = async (titulo, legenda) => (await call('/api/content', { method: 'POST', token: admin, body: { ...base, titulo, legenda } })).data;
+  const c1 = await criar('Aluno sumindo da academia', 'Seu aluno começou a faltar e ninguém percebeu. O alerta de aluno em risco avisa antes da desistência.');
+  ok(c1.item && !c1.aviso, 'primeira pauta sem aviso');
+  const c2 = await criar('Aluno sumindo sem ninguém ver', 'Seu aluno começou a faltar e ninguém percebeu? O alerta de aluno em risco avisa antes da desistência.');
+  ok(c2.item && /repetir/.test(c2.aviso || '') && c2.repetidos?.[0]?.id === c1.item.id, 'pauta repetida é criada com aviso apontando a original');
+  const c3 = await criar('Loja da academia', 'Kimono e faixa vendidos pelo sistema, com estoque por tamanho e pedido que vira cobrança.');
+  ok(c3.item && !c3.aviso, 'pauta de tema novo passa sem aviso');
 } catch (e) { console.error(e); fails++; }
 
 console.log(fails ? `\n${fails} falha(s).` : '\nTudo certo.');

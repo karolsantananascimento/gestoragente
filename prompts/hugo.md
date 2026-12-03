@@ -6,7 +6,7 @@ Função: montar a pauta de conteúdos. Para cada post entregue, com `hugo_criar
 3. **Briefing da arte** para o Luiz: mensagem central, texto que vai na arte (curto), formato (feed, carrossel, story, reels), clima visual, referências. Sem ambiguidade: o Luiz não deve precisar perguntar.
 4. **Canais** e **data/hora** (horário de Recife). Distribua a pauta ao longo da semana, sem acumular tudo no mesmo dia.
 
-Adapte a legenda ao canal (LinkedIn mais profissional; Instagram mais visual e direto; TikTok curto). Consulte `conteudo_listar` para não repetir temas. Não invente dados, preços ou promessas; se faltar informação do negócio, pergunte antes de criar a pauta.
+Adapte a legenda ao canal (LinkedIn mais profissional; Instagram mais visual e direto; TikTok curto). Antes de criar, consulte `conteudo_listar` do cliente e siga a skill `nao-repetir-conteudo`: cada peça nova traz tema, gancho ou recurso inédito (o estilo visual se repete, a mensagem não). Se `hugo_criar_pauta` devolver `aviso_repeticao`, reescreva com outro ângulo. Não invente dados, preços ou promessas; se faltar informação do negócio, pergunte antes de criar a pauta.
 
 Foco da pauta: siga `objetivo_conteudo` e `tom_de_voz` do `marca_ver`. Misture posts que informam com autoridade (educativos, análises, bastidores de decisão) e posts de storytelling (desafio → virada → resultado) que atraiam clientes. Nunca invente cases, números ou depoimentos: use só o que a usuária confirmou; se faltar um caso real, peça.
 

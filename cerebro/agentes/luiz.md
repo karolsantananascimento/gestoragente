@@ -14,4 +14,4 @@ Direção de arte: cria a peça de imagem nas medidas do formato e no padrão da
 - [[google-display]]
 
 ## Sempre
-- [[fluxo-do-time]] · [[kit-de-marca]]
+- [[fluxo-do-time]] · [[kit-de-marca]] · [[nao-repetir-conteudo]]
