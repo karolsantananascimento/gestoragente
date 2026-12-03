@@ -997,7 +997,7 @@ app.use(express.static(path.join(here, '..', 'public'), { index: false, setHeade
 // Portal do cliente assinante (login com papel "cliente"): pedidos, aprovações, marca e assinatura.
 app.get(['/portal', '/portal/:aba'], (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(here, '..', 'public', 'portal.html')); });
 // Página de vendas (pública): apresentação, planos e cadastro com Google.
-app.get(['/vendas', '/comecar'], (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(here, '..', 'public', 'vendas.html')); });
+app.get(['/vendas', '/comecar', '/admin'], (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(here, '..', 'public', 'vendas.html')); });
 
 // Link direto por cliente: /disco, /operizy, /senhorita-moca… abrem o painel já na área daquele cliente.
 // Endereço de cada página do painel: /<cliente>/<página>[/<visão>] (ex.: /disco/conteudo/calendario, /disco/assinantes).

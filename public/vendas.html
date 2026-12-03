@@ -197,7 +197,10 @@ footer a { color:var(--on-dark-2); }
 
 .btn-link-d { color:var(--on-dark-2); background:transparent; padding-left:8px; padding-right:8px; }
 .btn-link-d:hover { color:#fff; }
-@media (max-width:640px) { .admin-lk { display:none; } }
+/* /admin: só a janela de acesso da administração, sem a página de vendas por trás */
+body.pg-admin { background:#0B0B1E; }
+body.pg-admin main, body.pg-admin footer, body.pg-admin .nav, body.pg-admin .acts, body.pg-admin #mAbas, body.pg-admin #mFechar { display:none !important; }
+body.pg-admin .modal { position:fixed; top:64px; background:transparent; backdrop-filter:none; }
 /* janela de acesso */
 .seg { display:flex; gap:4px; background:var(--bg); border-radius:999px; padding:4px; margin:0 40px 18px 0; }
 .seg button { flex:1; border:0; background:transparent; border-radius:999px; padding:8px 6px; font-size:13px; font-weight:600; color:var(--text-3); }
@@ -233,7 +236,6 @@ footer a { color:var(--on-dark-2); }
       <a href="#time">O time</a><a href="#como">Como funciona</a><a href="#seguranca">Segurança</a><a href="#planos">Planos</a>
     </nav>
     <div class="acts">
-      <button class="btn btn-link-d btn-sm admin-lk" type="button" data-abrir="admin">Administrador</button>
       <button class="btn btn-ghost-d btn-sm" type="button" data-abrir="entrar">Entrar</button>
       <button class="btn btn-grad btn-sm" type="button" data-abrir="cadastro">Criar conta</button>
     </div>
@@ -495,7 +497,7 @@ footer a { color:var(--on-dark-2); }
 </main>
 
 <footer>
-  <div class="wrap"><span>Gestor Agent é um produto <a href="https://odisco.com.br" target="_blank" rel="noopener">odisco.com.br</a></span><span><a href="#entrar" data-abrir="entrar">Entrar</a> · <a href="#admin" data-abrir="admin">Área do administrador</a></span></div>
+  <div class="wrap"><span>Gestor Agent é um produto <a href="https://odisco.com.br" target="_blank" rel="noopener">odisco.com.br</a></span><span><a href="#entrar" data-abrir="entrar">Entrar</a></span></div>
 </footer>
 
 <!-- ===== ACESSO: ENTRAR, CRIAR CONTA E ÁREA DO ADMINISTRADOR ===== -->
@@ -506,7 +508,6 @@ footer a { color:var(--on-dark-2); }
       <div class="seg" id="mAbas" role="tablist" aria-label="Acesso">
         <button type="button" role="tab" data-m="entrar">Entrar</button>
         <button type="button" role="tab" data-m="cadastro">Criar conta</button>
-        <button type="button" role="tab" data-m="admin">Administrador</button>
       </div>
       <h3 id="mTitulo">Entrar</h3>
       <p class="s2" id="mSub"></p>
@@ -589,6 +590,9 @@ fetch('/api/planos').then((r) => r.json()).then((j) => {
 // ---------- acesso: entrar, criar conta (teste grátis) e área do administrador ----------
 // E-mail e senha sempre; "Continuar com o Google" aparece quando o login Google estiver configurado no servidor.
 let MODO = 'entrar', CRED = '', gPronto = false, gIniciado = false, G_ID = '';
+// A administração geral entra só pelo endereço /admin (não aparece na página de vendas).
+const PG_ADMIN = location.pathname.replace(/\/+$/, '') === '/admin';
+if (PG_ADMIN) { document.body.classList.add('pg-admin'); document.title = 'Administração · Gestor Agent'; $('.brand').href = '/'; }
 const TXT = {
   entrar: ['Entrar', 'Acesse o painel do seu projeto.', 'Entrar'],
   cadastro: ['Comece o seu teste grátis', '', 'Criar conta e começar'],
@@ -612,7 +616,7 @@ function abrir(modo) {
   show($('#modal'), true); iniciarGoogle();
   setTimeout(() => (cad ? $('#mNome') : $('#mEmail')).focus(), 50);
 }
-function fechar() { show($('#modal'), false); }
+function fechar() { if (!PG_ADMIN) show($('#modal'), false); }
 for (const b of $$('[data-abrir]')) b.onclick = () => abrir(b.dataset.abrir);
 for (const b of $$('#mAbas button')) b.onclick = () => abrir(b.dataset.m);
 $('#mFechar').onclick = fechar;
@@ -631,7 +635,7 @@ async function entrarCom(token, novo) {
   const r = await fetch('/api/me', { headers: { authorization: 'Bearer ' + token } });
   const me = await r.json().catch(() => ({}));
   if (!r.ok) return volta(me.error || 'Não foi possível entrar.');
-  if (MODO === 'admin' && !me.super) return volta('Esta conta não é da administração geral. Use a aba "Entrar".');
+  if (MODO === 'admin' && !me.super) return volta('Esta conta não é da administração geral. Entre pela página inicial.');
   try {
     localStorage.setItem('tk', token); sessionStorage.removeItem('tk'); localStorage.removeItem('projeto');
     if (novo) localStorage.setItem('tab', 'marca'); else if (MODO === 'admin') localStorage.setItem('tab', 'assinantes');
@@ -683,6 +687,7 @@ async function googleOk(credential) {
   try {
     const r = await post('/api/cadastro/google', { credential: CRED, empresa });
     if (!r.ok) {
+      if (r.j.pedir_empresa && PG_ADMIN) return volta('Esta conta não é da administração geral.');
       if (r.j.pedir_empresa) { const c = CRED; abrir('cadastro'); CRED = c; return volta('Você ainda não tem conta. Informe o nome do seu negócio e clique no Google de novo.'); }
       return volta(r.j.error || 'Não foi possível entrar com o Google.');
     }
@@ -698,12 +703,14 @@ async function googleOk(credential) {
   if (!r?.ok) { try { localStorage.removeItem('tk'); sessionStorage.removeItem('tk'); } catch {} return; }
   const me = await r.json();
   const destino = me.role === 'cliente' ? '/portal' : '/painel';
+  if (PG_ADMIN) { if (me.super) { try { localStorage.setItem('tab', 'assinantes'); } catch {} location.replace('/painel'); } return; }
   if (location.pathname === '/') { location.replace(destino); return; }
   for (const b of $$('[data-abrir="entrar"]')) { b.textContent = 'Abrir painel'; b.onclick = () => { location.href = destino; }; }
 })();
 if (location.hash === '#comecar' || location.pathname === '/comecar') abrir('cadastro');
 if (location.hash === '#entrar') abrir('entrar');
-if (location.hash === '#admin') abrir('admin');
+if (PG_ADMIN) abrir('admin');
+else if (location.hash === '#admin') location.replace('/admin');
 </script>
 </body>
 </html>

@@ -164,6 +164,8 @@ try {
   // Página inicial = página de vendas; o painel fica em /painel; convites antigos (/?invite=) ainda abrem o painel
   const html = async (p) => (await fetch(BASE + p)).text();
   ok((await html('/')).includes('Seu marketing rodando'), 'endereço principal abre a página de vendas');
+  ok(!(await html('/')).includes('data-m="admin"') && !(await html('/')).includes('Área do administrador</a>'), 'página de vendas não mostra o acesso da administração');
+  ok((await html('/admin')).includes('PG_ADMIN'), '/admin abre o acesso da administração');
   ok((await html('/painel')).includes('id="loginForm"'), '/painel abre o painel');
   ok((await html('/?invite=abc')).includes('id="loginForm"'), 'link de convite antigo (/?invite=) continua abrindo o painel');
   // Cada página tem endereço próprio: /<cliente>/<página>[/<visão>] e /portal/<aba>
