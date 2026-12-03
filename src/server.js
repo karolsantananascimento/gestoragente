@@ -35,6 +35,7 @@ import { cerebroResumo, exportarMemorias, memoriasDoCliente, buscar as buscarCer
 import { garantirTenantPadrao, tenantDe } from './saas/tenants.js';
 import { usoDoMes } from './saas/uso.js';
 import { plano } from './saas/planos.js';
+import { packs, pack, salvarPack, assinaturas, assinaturaDoCliente, criarAssinatura, editarAssinatura, registrarPagamento, viewAssinatura, resumoAssinaturas, situacao, podePedir, moduloLiberado, usuariosDoCliente, convitesDoCliente, MODULOS, STATUS_ASSINATURA } from './saas/assinaturas.js';
 import { verChaves, salvarChaves, validarChavesMeta } from './chaves.js';
 import { addSource, refreshSource, removeSource, listSources } from './sources.js';
 import { redesDe } from './platforms/social.js';
@@ -69,10 +70,45 @@ const requireUser = (req, res, next) => {
   if (!user) return res.status(401).json({ error: 'Sessão inválida ou expirada. Entre novamente.' });
   req.user = user;
   req.tenant = tenantDe(user); // empresa do usuário (SaaS): hoje sempre a principal
+  if (user.role === 'cliente') { const e = escopoCliente(req); if (e) return res.status(e.code || 403).json({ error: e.msg }); }
   next();
 };
+// Funções de administradora. O login de cliente passa só nas poucas que a trava abaixo libera (aprovar a própria peça, editar a própria marca).
 const requireAdmin = (req, res, next) =>
-  req.user.role === 'admin' ? next() : res.status(403).json({ error: 'Somente administradores podem fazer isso.' });
+  req.user.role === 'admin' || req.clientePode ? next() : res.status(403).json({ error: 'Somente administradores podem fazer isso.' });
+
+// Login de cliente (assinante de um pack): só as rotas desta lista, sempre presas ao próprio cliente.
+// Tudo o que não está aqui (outros clientes, chat do time, campanhas, chaves, equipe, auditoria) é recusado.
+const ROTAS_CLIENTE = [
+  { m: 'GET', p: /^\/api\/(me|conta|status|formatos|content|requests|plan|brand|clients)$/ },
+  { m: 'GET', p: /^\/api\/clients\/([^/]+)$/, cliente: true },
+  { m: 'POST', p: /^\/api\/password$/ },
+  { m: 'POST', p: /^\/api\/media\/upload$/ },
+  { m: 'POST', p: /^\/api\/requests$/, modulo: 'conteudo' },
+  { m: 'POST', p: /^\/api\/requests\/([^/]+)\/cancel$/, pedido: true },
+  { m: 'POST', p: /^\/api\/content\/([^/]+)\/changes$/, item: true, modulo: 'conteudo' },
+  { m: 'POST', p: /^\/api\/content\/([^/]+)\/approve$/, item: true, modulo: 'conteudo', admin: true },
+  { m: 'PUT', p: /^\/api\/brand$/, admin: true },
+  { m: 'GET', p: /^\/api\/vendas(\/leads)?$/, modulo: 'vendas' },
+];
+function escopoCliente(req) {
+  const cid = req.user.cliente_id;
+  const r = ROTAS_CLIENTE.find((x) => x.m === req.method && x.p.test(req.path));
+  if (!r) return { msg: 'Esta função fica com a agência. Pelo seu acesso você envia pedidos, aprova as peças e cuida da sua marca e da sua assinatura.' };
+  let id = ''; try { id = decodeURIComponent(r.p.exec(req.path)[1] || ''); } catch { return { code: 400, msg: 'Endereço inválido.' }; }
+  if (r.cliente && id !== cid) return { code: 404, msg: 'Cliente não encontrado.' };
+  if (r.item && store.getContent(id)?.cliente_id !== cid) return { code: 404, msg: 'Conteúdo não encontrado.' };
+  if (r.pedido && store.pedidos().find((p) => p.id === id)?.cliente_id !== cid) return { code: 404, msg: 'Pedido não encontrado.' };
+  if (r.modulo && !moduloLiberado(cid, r.modulo)) {
+    const s = situacao(assinaturaDoCliente(cid));
+    return { msg: s.bloqueia ? s.aviso : `O seu pack não inclui ${MODULOS[r.modulo].toLowerCase()}. Fale com a agência para mudar de pack.` };
+  }
+  // Qualquer cliente informado na requisição é trocado pelo do próprio login.
+  req.query.cliente = cid;
+  if (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) { req.body.cliente = cid; delete req.body.cliente_id; }
+  req.clientePode = !!r.admin;
+  return null;
+}
 
 // Aceita a chave no cabeçalho Authorization: Bearer ... (Claude Code, API) ou no próprio endereço
 // /mcp/<chave> (conector personalizado do claude.ai, que não permite cabeçalhos).
@@ -277,7 +313,7 @@ app.post('/api/accept-invite', (req, res) => {
   res.json({ token: signSession(r.user, !!req.body?.remember), user: { email: r.user.email, role: r.user.role } });
 });
 
-app.get('/api/me', requireUser, (req, res) => res.json({ email: req.user.email, role: req.user.role }));
+app.get('/api/me', requireUser, (req, res) => res.json({ email: req.user.email, role: req.user.role, nome: req.user.nome || '', ...(req.user.role === 'cliente' ? { cliente_id: req.user.cliente_id, cliente: getCliente(req.user.cliente_id)?.nome || '' } : {}) }));
 
 app.post('/api/password', requireUser, (req, res) => {
   const r = changePassword(req.user.email, req.body?.current, req.body?.next);
@@ -314,6 +350,67 @@ app.delete('/api/users/:email', requireUser, requireAdmin, (req, res) => {
   const r = removeUser(req.params.email, req.user.email);
   if (r.error) return res.status(400).json({ error: r.error });
   res.json(r);
+});
+
+// --- Assinaturas dos clientes (packs). A administradora gerencia; o cliente vê a dele em /api/conta. ---
+const baseUrl = (req) => config.publicUrl || `${req.protocol}://${req.get('host')}`;
+async function convidarCliente(req, clienteId, email) {
+  const a = assinaturaDoCliente(clienteId); const p = a && pack(a.pack);
+  const ocupados = usuariosDoCliente(clienteId).length + convitesDoCliente(clienteId).filter((i) => i.email !== String(email || '').trim().toLowerCase()).length;
+  if (p && ocupados >= p.usuarios) return { error: `O pack ${p.nome} permite ${p.usuarios} acesso(s) e todos já estão em uso. Remova um acesso ou mude o pack.` };
+  const r = createInvite({ email, role: 'cliente', cliente_id: clienteId, by: req.user.email });
+  if (r.error) return r;
+  const link = `${baseUrl(req)}/?invite=${r.token}`;
+  const mail = await sendInviteEmail({ to: r.invite.email, link, by: req.user.email, role: 'cliente' });
+  return { convite: { id: r.invite.id, email: r.invite.email, expira: r.invite.expiresAt, link, email_enviado: mail.sent, email_nota: mail.reason || null } };
+}
+const aOut = (res, r) => (r.error ? res.status(400).json({ error: r.error }) : res.json({ ...r, ...(r.assinatura ? { assinatura: viewAssinatura(r.assinatura) } : {}) }));
+app.get('/api/assinaturas', requireUser, requireAdmin, (_req, res) => {
+  const com = new Set(assinaturas().filter((a) => a.status !== 'cancelada').map((a) => a.cliente_id));
+  res.json({ resumo: resumoAssinaturas(), assinaturas: assinaturas().map((a) => viewAssinatura(a)), packs: Object.values(packs()), modulos: MODULOS, status: STATUS_ASSINATURA,
+    clientes_sem_assinatura: store.clientes().filter((c) => !c.arquivado && !com.has(c.id)).map((c) => ({ id: c.id, nome: c.nome })) });
+});
+app.post('/api/assinaturas', requireUser, requireAdmin, async (req, res) => {
+  const b = req.body || {}; let cid = String(b.cliente_id || '');
+  const email = String(b.email || '').trim();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'E-mail do cliente inválido.' });
+  if (!pack(b.pack)) return res.status(400).json({ error: 'Escolha um pack válido.' });
+  let novo = null;
+  if (!cid) {
+    const nome = String(b.novo_cliente || '').trim().slice(0, 80);
+    if (!nome) return res.status(400).json({ error: 'Escolha um cliente ou informe o nome do novo cliente.' });
+    if (getCliente(nome) || store.clientes().some((c) => c.id === slug(nome))) return res.status(400).json({ error: 'Já existe um cliente com esse nome.' });
+    novo = store.addCliente({ id: slug(nome), nome, meta_semanal: 3, padrao: false, contas: {}, marca: { nome }, criado_em: new Date().toISOString() });
+    store.log({ type: 'cliente_criado', id: novo.id, by: req.user.email, via: 'assinatura' }); cid = novo.id;
+  }
+  const r = criarAssinatura({ ...b, cliente_id: cid }, req.user.email);
+  if (r.error) { if (novo) { const l = store.clientes(); l.splice(l.indexOf(novo), 1); store.saveClientes(); } return res.status(400).json({ error: r.error }); }
+  const c = email ? await convidarCliente(req, cid, email) : null;
+  res.json({ assinatura: viewAssinatura(r.assinatura), ...(c?.convite ? { convite: c.convite } : {}), ...(c?.error ? { aviso: `Assinatura criada, mas o convite não saiu: ${c.error}` } : {}) });
+});
+app.patch('/api/assinaturas/:id', requireUser, requireAdmin, (req, res) => aOut(res, editarAssinatura(req.params.id, req.body || {}, req.user.email)));
+app.post('/api/assinaturas/:id/pagamentos', requireUser, requireAdmin, (req, res) => aOut(res, registrarPagamento(req.params.id, req.body || {}, req.user.email)));
+app.post('/api/assinaturas/:id/convites', requireUser, requireAdmin, async (req, res) => {
+  const a = assinaturas().find((x) => x.id === req.params.id); if (!a) return res.status(404).json({ error: 'Assinatura não encontrada.' });
+  const r = await convidarCliente(req, a.cliente_id, req.body?.email);
+  return r.error ? res.status(400).json(r) : res.json({ ...r, assinatura: viewAssinatura(a) });
+});
+app.delete('/api/assinaturas/:id/usuarios/:email', requireUser, requireAdmin, (req, res) => {
+  const a = assinaturas().find((x) => x.id === req.params.id); if (!a) return res.status(404).json({ error: 'Assinatura não encontrada.' });
+  const e = String(req.params.email).toLowerCase();
+  const inv = store.invites().find((i) => i.status === 'pending' && i.cliente_id === a.cliente_id && i.email === e);
+  if (inv) { revokeInvite(inv.id, req.user.email); return res.json({ assinatura: viewAssinatura(a) }); }
+  if (!usuariosDoCliente(a.cliente_id).some((u) => u.email === e)) return res.status(404).json({ error: 'Acesso não encontrado neste cliente.' });
+  const r = removeUser(e, req.user.email);
+  return r.error ? res.status(400).json(r) : res.json({ assinatura: viewAssinatura(a) });
+});
+app.put('/api/packs/:id', requireUser, requireAdmin, (req, res) => { const r = salvarPack(req.params.id, req.body || {}, req.user.email); return r.error ? res.status(400).json(r) : res.json({ ...r, packs: Object.values(packs()) }); });
+// Minha conta (cliente): assinatura, pack, saldo do mês e pagamentos. A administradora consulta qualquer cliente com ?cliente=.
+app.get('/api/conta', requireUser, (req, res) => {
+  const c = getCliente(req.user.role === 'cliente' ? req.user.cliente_id : req.query.cliente);
+  if (!c) return res.status(404).json({ error: 'Cliente não encontrado.' });
+  const a = assinaturaDoCliente(c.id);
+  res.json({ cliente: { id: c.id, nome: c.nome, kit_completo: kitCompleto(c.marca) }, assinatura: a ? viewAssinatura(a, { admin: false }) : null, situacao: situacao(a), modulos: MODULOS });
 });
 
 // --- Agente e fila de aprovação ---
@@ -534,6 +631,7 @@ function dispararPedido(pedido) {
 // Pedidos ao time: comandos escritos no painel (criar pauta). O time os executa quando roda.
 app.get('/api/requests', requireUser, (req, res) => res.json({ pedidos: listRequests(req.query.status, req.query.cliente) }));
 app.post('/api/requests', requireUser, (req, res) => {
+  if (req.user.role === 'cliente') { const l = podePedir(req.user.cliente_id, req.body?.formato_midia); if (l.error) return res.status(403).json(l); }
   const r = createRequest(req.body || {}, req.user.email);
   if (r.error) return out(res, r);
   const d = dispararPedido(r.pedido);
@@ -581,7 +679,7 @@ function arquivarCliente(c, arquivar, by) {
   store.saveClientes(); store.log({ type: arquivar ? 'cliente_arquivado' : 'cliente_restaurado', id: c.id, by });
   return { cliente: clientView(c) };
 }
-app.get('/api/clients', requireUser, (_req, res) => res.json({ clientes: store.clientes().map(clientView) }));
+app.get('/api/clients', requireUser, (req, res) => res.json({ clientes: store.clientes().filter((c) => req.user.role !== 'cliente' || c.id === req.user.cliente_id).map(clientView) }));
 app.get('/api/clients/:id', requireUser, (req, res) => {
   const c = getCliente(req.params.id);
   return c ? res.json({ ...clientView(c), marca: c.marca }) : res.status(404).json({ error: 'Cliente não encontrado.' });
@@ -725,6 +823,9 @@ app.post('/api/media/video', requireUser, async (req, res) => {
 });
 
 app.use(express.static(path.join(here, '..', 'public'), { setHeaders: (res, f) => { if (/\.html$/.test(f)) res.setHeader('Cache-Control', 'no-cache'); } })); // o painel sempre carrega a versão mais nova
+
+// Portal do cliente assinante (login com papel "cliente"): pedidos, aprovações, marca e assinatura.
+app.get('/portal', (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(here, '..', 'public', 'portal.html')); });
 
 // Link direto por cliente: /disco, /operizy, /senhorita-moca… abrem o painel já na área daquele cliente.
 app.get('/:cliente', (req, res, next) => {

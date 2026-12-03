@@ -497,6 +497,7 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
       <button data-tab="time" title="Time de IA"><i data-i="bot"></i><span class="sb-label">Time de IA</span></button>
       <button data-tab="marca" title="Marca"><i data-i="palette"></i><span class="sb-label">Marca</span></button>
       <button data-tab="integracoes" title="Integrações"><i data-i="plug"></i><span class="sb-label">Integrações</span></button>
+      <button data-tab="assinantes" class="admin-only" title="Assinantes"><i data-i="card"></i><span class="sb-label">Assinantes</span><span class="badge" id="bdgAss" aria-label="assinaturas atrasadas"></span></button>
       <button data-tab="config" title="Configurações"><i data-i="settings"></i><span class="sb-label">Configurações</span></button>
     </nav>
     <div class="sb-foot" id="sbFoot"></div>
@@ -908,6 +909,40 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
   </div>
 </section>
 
+<!-- ============ ASSINANTES ============ -->
+<section class="view hidden" id="v-assinantes">
+  <div class="page-head"><div><h1 class="ptitle">Assinantes</h1><p class="psub">Clientes que assinam um pack: cobrança, saldo do mês e acesso ao portal do cliente.</p></div>
+    <button type="button" id="asNovoBtn"><i data-i="plus"></i> Novo assinante</button></div>
+  <div class="kpis" id="asKpis"></div>
+  <section class="panel hidden" id="asNovo">
+    <div class="panel-h"><h2>Novo assinante</h2></div>
+    <form class="form" id="asNovoForm" autocomplete="off">
+      <div class="grid2">
+        <label class="fld">Cliente<select id="asNCli"></select></label>
+        <label class="fld" id="asNNomeL">Nome do novo cliente<input id="asNNome" maxlength="80" placeholder="Ex.: Academia Força Total"></label>
+        <label class="fld">Pack<select id="asNPack"></select></label>
+        <label class="fld">Mensalidade (R$)<input id="asNValor" type="number" min="0" step="0.01"></label>
+        <label class="fld">Dias de teste grátis<input id="asNTeste" type="number" min="0" max="60" value="0"></label>
+        <label class="fld">1º vencimento <small>(vazio: hoje, ou o fim do teste)</small><input id="asNVenc" type="date"></label>
+        <label class="fld">E-mail do cliente <small>(recebe o convite do portal)</small><input id="asNEmail" type="email" placeholder="dono@empresa.com"></label>
+        <label class="fld">Observação <small>(só a agência vê)</small><input id="asNObs" maxlength="500"></label>
+      </div>
+      <div class="row"><button>Criar assinatura</button><button type="button" class="ghost" id="asNCancel">Cancelar</button><span class="err" id="asNErr"></span></div>
+    </form>
+    <div id="asNOut"></div>
+  </section>
+  <section class="panel">
+    <div class="panel-h"><h2>Assinaturas</h2>
+      <div class="seg" id="asFiltro" role="tablist" aria-label="Filtro"><button type="button" role="tab" data-f="vigentes" class="on">Vigentes</button><button type="button" role="tab" data-f="pendencias">Com pendência</button><button type="button" role="tab" data-f="todas">Todas</button></div></div>
+    <div id="asLista"></div>
+  </section>
+  <section class="panel">
+    <div class="panel-h"><h2>Packs</h2></div>
+    <div class="sub">Preço e limites de cada pack. Mudar aqui vale para novas assinaturas e para o limite das atuais (o valor das atuais não muda).</div>
+    <div id="asPacks"></div>
+  </section>
+</section>
+
     </main>
   </div>
 </div>
@@ -1112,6 +1147,11 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
   </form>
 </div>
 
+<!-- Gerenciar assinatura -->
+<div class="overlay dim hidden" id="asModal" role="dialog" aria-modal="true" aria-labelledby="asMT">
+  <div class="box modal" style="max-width:760px;width:100%;max-height:90vh;overflow:auto"><div id="asMBody"></div></div>
+</div>
+
 <div id="toasts" aria-live="polite"></div>
 
 <script>
@@ -1157,6 +1197,7 @@ const ICONS = {
   trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
   logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
   key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
+  card: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   sparkles: '<path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>',
   facebook: '<path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/>',
@@ -1252,7 +1293,7 @@ const N = (v) => Number(v) || 0;
 /* =========================================================
    Navegação: sidebar recolhível + abas
    ========================================================= */
-const TABS = ['overview', 'conteudo', 'trafego', 'vendas', 'chat', 'time', 'marca', 'integracoes', 'config'];
+const TABS = ['overview', 'conteudo', 'trafego', 'vendas', 'chat', 'time', 'marca', 'integracoes', 'assinantes', 'config'];
 const TAB_ALIAS = { chaves: 'config' };
 try { if (localStorage.getItem('sbMin') === '1') $('#app').classList.add('collapsed'); } catch {}
 $('#sbToggle').onclick = () => { const on = $('#app').classList.toggle('collapsed'); $('#sbToggle').setAttribute('aria-label', on ? 'Expandir menu' : 'Recolher menu'); try { localStorage.setItem('sbMin', on ? '1' : '0'); } catch {} };
@@ -1269,6 +1310,7 @@ document.addEventListener('click', (e) => { for (const d of $$('details.menu[ope
 function openTab(t, sub) {
   t = TAB_ALIAS[t] || t; if (!TABS.includes(t)) t = 'overview';
   if (t === 'config' && sub === 'chaves' && me?.role !== 'admin') sub = '';
+  if (t === 'assinantes' && me?.role !== 'admin') t = 'overview';
   for (const x of TABS) show($('#v-' + x), x === t);
   for (const b of $$('#tabs button[data-tab]')) { const on = b.dataset.tab === t; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
   store_.set('tab', t, true); $('#app').classList.remove('sb-open'); $('#content').scrollTop = 0;
@@ -1281,6 +1323,7 @@ function openTab(t, sub) {
   if (t === 'marca') loadBrand().catch((e) => toast(e.message, 'bad'));
   if (t === 'integracoes') loadIntegracoes().catch((e) => toast(e.message, 'bad'));
   if (t === 'config') loadConfig(sub).catch((e) => toast(e.message, 'bad'));
+  if (t === 'assinantes') loadAssinantes().catch((e) => putEl($('#asLista'), errorState(e.message, () => loadAssinantes())));
 }
 const tabAtual = () => $$('#tabs button[data-tab]').find((b) => b.classList.contains('on'))?.dataset.tab;
 
@@ -1294,7 +1337,7 @@ $('#teamBtn').onclick = () => openTab('config', 'equipe');
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (!$('#askModal').classList.contains('hidden')) return $('#askCancel').click();
-  for (const id of ['apprModal', 'pwModal', 'agModal', 'vModal', 'vImpModal', 'vDispModal', 'vCfgModal']) if (!$('#' + id).classList.contains('hidden')) return show($('#' + id), false);
+  for (const id of ['apprModal', 'pwModal', 'agModal', 'vModal', 'vImpModal', 'vDispModal', 'vCfgModal', 'asModal']) if (!$('#' + id).classList.contains('hidden')) return show($('#' + id), false);
   if (!$('#viewModal').classList.contains('hidden')) return fecharRevisao();
   $('#app').classList.remove('sb-open');
 });
@@ -1332,8 +1375,200 @@ $('#clientSel').onchange = () => {
   ITEMS_ATUAIS = []; CAL = null; OV_TR = { key: '', at: 0, data: null };
   openTab(tabAtual() || 'overview');
 };
+/* =========================================================
+   Assinantes (só administradora): packs, assinaturas, pagamentos e acessos ao portal
+   ========================================================= */
+let AS = null; let AS_FILTRO = 'vigentes';
+const dataBR = (d) => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—';
+const hojeISO = () => dKey(Date.now());
+const SIT_TOM = { em_dia: 'real', teste: '', atrasada: 'sim', suspensa: 'bad', teste_vencido: 'bad', pausada: '', cancelada: '', sem_assinatura: '' };
+const sitPill = (s) => { const p = mkEl('span', s.rotulo, 'pill ' + (SIT_TOM[s.codigo] || '')); if (SIT_TOM[s.codigo] === 'bad') { p.style.background = 'var(--danger-soft)'; p.style.color = 'var(--danger-text)'; } return p; };
+const FORMAS = ['Pix', 'Boleto', 'Cartão', 'Transferência', 'Dinheiro'];
+const opt = (v, t, sel) => { const o = mkEl('option', t); o.value = v; if (sel) o.selected = true; return o; };
+
+async function loadAssinantes() {
+  if (!AS) $('#asLista').innerHTML = skel(3);
+  AS = await api('/api/assinaturas');
+  const r = AS.resumo;
+  $('#bdgAss').textContent = (r.atrasadas + r.suspensas) || '';
+  const k = (t, v, n) => { const d = mkEl('div', null, 'kpi'); d.append(mkEl('small', t), mkEl('b', v)); if (n) d.append(mkEl('small', n)); return d; };
+  putEl($('#asKpis'), k('Receita mensal (MRR)', money(r.mrr), `${r.ativas} ativa(s)`), k('A receber em 7 dias', money(r.a_receber_7d)), k('Em teste', nf(r.em_teste)),
+    k('Atrasadas', nf(r.atrasadas), 'até 7 dias: ainda liberadas'), k('Suspensas', nf(r.suspensas), 'bloqueadas por falta de pagamento'));
+  renderAsLista(); renderPacks(); prepNovo();
+}
+for (const b of $$('#asFiltro button')) b.onclick = () => { AS_FILTRO = b.dataset.f; for (const x of $$('#asFiltro button')) x.classList.toggle('on', x === b); renderAsLista(); };
+
+function renderAsLista() {
+  const box = $('#asLista');
+  let l = AS.assinaturas;
+  if (AS_FILTRO === 'vigentes') l = l.filter((a) => a.status !== 'cancelada');
+  if (AS_FILTRO === 'pendencias') l = l.filter((a) => ['atrasada', 'suspensa', 'teste_vencido'].includes(a.situacao.codigo));
+  l = l.slice().sort((x, y) => String(x.proximo_vencimento).localeCompare(String(y.proximo_vencimento)));
+  if (!l.length) return putEl(box, emptyState('card', AS.assinaturas.length ? 'Nada neste filtro' : 'Nenhum assinante ainda', AS.assinaturas.length ? '' : 'Crie a primeira assinatura em "Novo assinante". O cliente recebe um convite e passa a pedir, aprovar e acompanhar tudo pelo portal dele.'));
+  const t = mkEl('table'); const h = t.createTHead().insertRow();
+  for (const x of ['Cliente', 'Pack', 'Situação', 'Mensalidade', 'Vencimento', 'Uso do mês', 'Acessos', '']) h.append(mkEl('th', x));
+  const tb = t.createTBody();
+  for (const a of l) {
+    const tr = tb.insertRow();
+    const c1 = tr.insertCell(); c1.append(mkEl('b', a.cliente)); if (!a.kit_completo) c1.append(mkEl('div', 'marca incompleta', 'meta'));
+    tr.insertCell().textContent = a.pack.nome;
+    tr.insertCell().append(sitPill(a.situacao));
+    tr.insertCell().textContent = money(a.valor_brl);
+    tr.insertCell().textContent = a.status === 'teste' ? `teste até ${dataBR(a.fim_teste)}` : dataBR(a.proximo_vencimento);
+    tr.insertCell().textContent = a.pack.modulos.includes('conteudo') ? `${a.uso.pecas}/${a.limites.posts_mes} peças · ${a.uso.videos}/${a.limites.videos_mes} vídeos` : '—';
+    tr.insertCell().textContent = `${a.usuarios.length}/${a.limites.usuarios}` + (a.convites.length ? ` (+${a.convites.length} convite)` : '');
+    const ac = tr.insertCell(); const g = btnEl('Gerenciar', null, 'ghost sm'); g.onclick = () => abrirAss(a.id); ac.append(g);
+  }
+  const w = mkEl('div', null, 'tbl'); w.append(t); putEl(box, w);
+}
+
+function prepNovo() {
+  const sel = $('#asNCli'); const cur = sel.value; sel.textContent = '';
+  sel.append(opt('', '+ Cadastrar novo cliente'));
+  for (const c of AS.clientes_sem_assinatura) sel.append(opt(c.id, c.nome, c.id === cur));
+  show($('#asNNomeL'), !sel.value);
+  const ps = $('#asNPack'); const pc = ps.value; ps.textContent = '';
+  for (const p of AS.packs.filter((p) => p.ativo !== false)) ps.append(opt(p.id, `${p.nome} · ${money(p.preco_brl)}`, p.id === pc));
+  if (!$('#asNValor').value) $('#asNValor').value = AS.packs.find((p) => p.id === ps.value)?.preco_brl ?? '';
+}
+$('#asNCli').onchange = () => show($('#asNNomeL'), !$('#asNCli').value);
+$('#asNPack').onchange = () => { $('#asNValor').value = AS.packs.find((p) => p.id === $('#asNPack').value)?.preco_brl ?? ''; };
+$('#asNovoBtn').onclick = () => { show($('#asNovo'), true); $('#asNOut').textContent = ''; $('#asNErr').textContent = ''; $('#asNCli').focus(); };
+$('#asNCancel').onclick = () => show($('#asNovo'), false);
+$('#asNovoForm').onsubmit = async (e) => {
+  e.preventDefault(); const b = e.submitter; if (b) b.disabled = true; $('#asNErr').textContent = '';
+  const body = { cliente_id: $('#asNCli').value, novo_cliente: $('#asNNome').value.trim(), pack: $('#asNPack').value, valor_brl: $('#asNValor').value,
+    dias_teste: Number($('#asNTeste').value) || 0, vencimento: $('#asNVenc').value || undefined, email: $('#asNEmail').value.trim(), obs: $('#asNObs').value.trim() };
+  try {
+    const r = await api('/api/assinaturas', { method: 'POST', body: JSON.stringify(body) });
+    $('#asNovoForm').reset(); $('#asNValor').value = '';
+    putEl($('#asNOut'), conviteBox(r.convite, r.aviso, `Assinatura de ${r.assinatura.cliente} criada.`));
+    toast('Assinatura criada.', 'ok');
+    if (!body.cliente_id) await loadClients(CUR).catch(() => {});
+    await loadAssinantes();
+  } catch (err) { $('#asNErr').textContent = err.message; }
+  if (b) b.disabled = false;
+};
+// Mostra o link do convite (o e-mail pode não sair se o envio não estiver configurado)
+function conviteBox(cv, aviso, titulo) {
+  const d = mkEl('div', null, 'card'); d.style.marginTop = '12px';
+  if (titulo) d.append(mkEl('b', titulo));
+  if (aviso) d.append(mkEl('div', aviso, 'err'));
+  if (cv) {
+    d.append(mkEl('div', cv.email_enviado ? `Convite enviado para ${cv.email}. Se não chegar, mande o link abaixo:` : `O e-mail não saiu${cv.email_nota ? ' (' + cv.email_nota + ')' : ''}. Mande este link para ${cv.email} pelo WhatsApp:`, 'note'));
+    const row = mkEl('div', null, 'row'); const l = mkEl('div', cv.link, 'link grow'); const c = btnEl('Copiar', null, 'ghost sm');
+    c.onclick = () => navigator.clipboard?.writeText(cv.link).then(() => toast('Link copiado.', 'ok'), () => {}); row.append(l, c); d.append(row);
+    d.append(mkEl('div', `O link vale até ${fmt(cv.expira)}. O cliente cria a senha e cai direto no portal dele.`, 'meta'));
+  }
+  return d;
+}
+
+function abrirAss(id) {
+  const a = AS.assinaturas.find((x) => x.id === id); if (!a) return;
+  const box = $('#asMBody'); box.textContent = '';
+  const head = mkEl('div', null, 'panel-h'); const ht = mkEl('h2', `${a.cliente} · ${a.pack.nome}`); ht.id = 'asMT';
+  const fx = btnEl('Fechar', null, 'ghost sm'); fx.onclick = () => show($('#asModal'), false); head.append(ht, fx); box.append(head);
+  const resumo = mkEl('div', null, 'row'); resumo.append(sitPill(a.situacao), mkEl('span', `${money(a.valor_brl)}/mês · ${a.status === 'teste' ? 'teste até ' + dataBR(a.fim_teste) : 'vence ' + dataBR(a.proximo_vencimento)} · cliente desde ${dataBR(a.inicio)}`, 'note'));
+  box.append(resumo);
+  if (a.situacao.aviso) box.append(mkEl('div', a.situacao.aviso, 'note'));
+  const salvar = async (path, method, body, ok) => {
+    try { const r = await api(path, { method, body: JSON.stringify(body) }); toast(ok, 'ok'); await loadAssinantes(); abrirAss(id); return r; }
+    catch (err) { toast(err.message, 'bad'); return null; }
+  };
+
+  // 1) Pagamento
+  if (a.status !== 'cancelada') {
+    box.append(mkEl('div', 'Registrar pagamento recebido', 'lbl2'));
+    const f = mkEl('form', null, 'row'); f.style.flexWrap = 'wrap';
+    const v = mkEl('input'); v.type = 'number'; v.step = '0.01'; v.min = '0'; v.value = a.valor_brl; v.setAttribute('aria-label', 'Valor pago'); v.style.maxWidth = '130px';
+    const d = mkEl('input'); d.type = 'date'; d.value = hojeISO(); d.setAttribute('aria-label', 'Data do pagamento'); d.style.maxWidth = '170px';
+    const fm = mkEl('select'); fm.setAttribute('aria-label', 'Forma'); for (const x of FORMAS) fm.append(opt(x, x)); fm.style.maxWidth = '160px';
+    const bt = mkEl('button', 'Registrar'); f.append(v, d, fm, bt);
+    f.onsubmit = (e) => { e.preventDefault(); bt.disabled = true; salvar(`/api/assinaturas/${enc(id)}/pagamentos`, 'POST', { valor: v.value, data: d.value, forma: fm.value }, 'Pagamento registrado. Vencimento avançou um mês.').finally(() => { bt.disabled = false; }); };
+    box.append(f, mkEl('div', `Referente ao vencimento de ${dataBR(a.proximo_vencimento)}. Ao registrar, o próximo vencimento avança um mês${a.status === 'teste' ? ' (contado do fim do teste) e o teste vira assinatura ativa' : ''}.`, 'meta'));
+  }
+
+  // 2) Plano, valor, status, vencimento e limites
+  box.append(mkEl('div', 'Plano e cobrança', 'lbl2'));
+  const fe = mkEl('form', null, 'form');
+  const g = mkEl('div', null, 'grid2');
+  const fld = (rot, inp) => { const l = mkEl('label', rot, 'fld'); l.append(inp); g.append(l); return inp; };
+  const sp = mkEl('select'); for (const p of AS.packs) sp.append(opt(p.id, `${p.nome} · ${money(p.preco_brl)}`, p.id === a.pack.id)); fld('Pack', sp);
+  const vv = mkEl('input'); vv.type = 'number'; vv.step = '0.01'; vv.min = '0'; vv.value = a.valor_brl; fld('Mensalidade (R$)', vv);
+  sp.onchange = () => { vv.value = AS.packs.find((p) => p.id === sp.value)?.preco_brl ?? vv.value; };
+  const ss = mkEl('select'); for (const [k2, rot] of Object.entries(AS.status)) if (k2 !== 'teste' || a.fim_teste) ss.append(opt(k2, rot, k2 === a.status)); fld('Status', ss);
+  const vd = mkEl('input'); vd.type = 'date'; vd.value = a.proximo_vencimento || ''; fld('Próximo vencimento', vd);
+  const lp = mkEl('input'); lp.type = 'number'; lp.min = '0'; lp.placeholder = 'do pack'; if (a.limites.proprios) lp.value = a.limites.posts_mes; fld('Peças por mês (vazio: o do pack)', lp);
+  const lv = mkEl('input'); lv.type = 'number'; lv.min = '0'; lv.placeholder = 'do pack'; if (a.limites.proprios) lv.value = a.limites.videos_mes; fld('Vídeos por mês (vazio: o do pack)', lv);
+  const ob = mkEl('textarea'); ob.rows = 2; ob.maxLength = 500; ob.value = a.obs || ''; const lo = mkEl('label', 'Observação (só a agência vê)', 'fld'); lo.append(ob);
+  const bs = mkEl('button', 'Salvar alterações'); const r2 = mkEl('div', null, 'row'); r2.append(bs);
+  fe.append(g, lo, r2);
+  fe.onsubmit = (e) => {
+    e.preventDefault();
+    if (ss.value === 'cancelada' && a.status !== 'cancelada' && !confirm(`Cancelar a assinatura de ${a.cliente}? O portal fica bloqueado para pedidos.`)) return;
+    const body = { pack: sp.value, valor_brl: vv.value, status: ss.value, proximo_vencimento: vd.value || undefined, obs: ob.value };
+    const limAntes = a.limites.proprios ? [String(a.limites.posts_mes), String(a.limites.videos_mes)] : ['', ''];
+    if (lp.value !== limAntes[0] || lv.value !== limAntes[1]) body.limites = { posts_mes: lp.value, videos_mes: lv.value };
+    bs.disabled = true; salvar(`/api/assinaturas/${enc(id)}`, 'PATCH', body, 'Assinatura atualizada.').finally(() => { bs.disabled = false; });
+  };
+  box.append(fe);
+
+  // 3) Acessos ao portal
+  box.append(mkEl('div', `Acessos ao portal (${a.usuarios.length + a.convites.length} de ${a.limites.usuarios})`, 'lbl2'));
+  const ul = mkEl('div', null, 'tbl'); const tu = mkEl('table'); const tbu = tu.createTBody();
+  const linhaAc = (email, info, rot) => { const tr = tbu.insertRow(); tr.insertCell().textContent = email; tr.insertCell().textContent = info; const c = tr.insertCell(); const b = btnEl(rot, null, 'ghost sm');
+    b.onclick = () => { if (confirm(`${rot} o acesso de ${email}?`)) salvar(`/api/assinaturas/${enc(id)}/usuarios/${enc(email)}`, 'DELETE', {}, 'Acesso removido.'); }; c.append(b); };
+  for (const u of a.usuarios) linhaAc(u.email, u.ultimo_acesso ? 'último acesso ' + relativo(u.ultimo_acesso) : 'ainda não entrou', 'Remover');
+  for (const i of a.convites) linhaAc(i.email, 'convite pendente até ' + fmt(i.expira), 'Revogar');
+  if (a.usuarios.length + a.convites.length) { ul.append(tu); box.append(ul); } else box.append(mkEl('div', 'Ninguém tem acesso ainda.', 'note'));
+  const fi = mkEl('form', null, 'row'); fi.style.marginTop = '8px';
+  const ie = mkEl('input', null, 'grow'); ie.type = 'email'; ie.required = true; ie.placeholder = 'E-mail de quem vai acessar o portal'; ie.setAttribute('aria-label', 'E-mail para convite');
+  const ib = mkEl('button', 'Convidar'); fi.append(ie, ib); const iout = mkEl('div');
+  fi.onsubmit = async (e) => { e.preventDefault(); ib.disabled = true;
+    try { const r = await api(`/api/assinaturas/${enc(id)}/convites`, { method: 'POST', body: JSON.stringify({ email: ie.value.trim() }) }); await loadAssinantes(); abrirAss(id); $('#asMBody').append(conviteBox(r.convite)); }
+    catch (err) { putEl(iout, mkEl('div', err.message, 'err')); ib.disabled = false; } };
+  box.append(fi, iout);
+
+  // 4) Pagamentos e histórico
+  box.append(mkEl('div', 'Pagamentos', 'lbl2'));
+  if (!a.pagamentos.length) box.append(mkEl('div', 'Nenhum pagamento registrado.', 'note'));
+  else { const w = mkEl('div', null, 'tbl'); const tp = mkEl('table'); const hh = tp.createTHead().insertRow(); for (const x of ['Data', 'Vencimento', 'Valor', 'Forma', 'Por']) hh.append(mkEl('th', x));
+    const tb = tp.createTBody(); for (const p of a.pagamentos) { const tr = tb.insertRow(); for (const x of [dataBR(p.data), dataBR(p.referente), money(p.valor), p.forma || '—', p.registrado_por || '']) tr.insertCell().textContent = x; } w.append(tp); box.append(w); }
+  if (a.historico?.length) {
+    const dt = mkEl('details', null, 'disc'); dt.append(mkEl('summary', 'Histórico'));
+    const inn = mkEl('div', null, 'in'); for (const h of a.historico) inn.append(mkEl('div', `${quando(h.at)} · ${h.by || ''} · ${h.texto}`, 'meta'));
+    dt.append(inn); box.append(dt);
+  }
+  show($('#asModal'), true);
+}
+$('#asModal').addEventListener('click', (e) => { if (e.target.id === 'asModal') show($('#asModal'), false); });
+
+function renderPacks() {
+  const box = $('#asPacks'); const w = mkEl('div', null, 'tbl'); const t = mkEl('table'); const h = t.createTHead().insertRow();
+  for (const x of ['Pack', 'Inclui', 'Preço (R$)', 'Peças/mês', 'Vídeos/mês', 'Acessos', 'À venda', '']) h.append(mkEl('th', x));
+  const tb = t.createTBody();
+  for (const p of AS.packs) {
+    const tr = tb.insertRow(); const num = (v, dis) => { const i = mkEl('input'); i.type = 'number'; i.min = '0'; i.step = 'any'; i.value = v; i.style.width = '90px'; i.disabled = !!dis; return i; };
+    const nm = mkEl('input'); nm.value = p.nome; nm.maxLength = 60; nm.style.minWidth = '140px'; tr.insertCell().append(nm);
+    tr.insertCell().textContent = p.modulos.map((m) => AS.modulos[m]).join(', ');
+    const pr = num(p.preco_brl); tr.insertCell().append(pr);
+    const sc = !p.modulos.includes('conteudo');
+    const pm = num(p.posts_mes, sc); tr.insertCell().append(pm);
+    const vm = num(p.videos_mes, sc); tr.insertCell().append(vm);
+    const us = num(p.usuarios); tr.insertCell().append(us);
+    const at = mkEl('input'); at.type = 'checkbox'; at.checked = p.ativo !== false; at.setAttribute('aria-label', 'À venda'); tr.insertCell().append(at);
+    const b = btnEl('Salvar', null, 'ghost sm');
+    b.onclick = async () => { b.disabled = true;
+      try { await api('/api/packs/' + enc(p.id), { method: 'PUT', body: JSON.stringify({ nome: nm.value, preco_brl: pr.value, posts_mes: pm.value, videos_mes: vm.value, usuarios: us.value, ativo: at.checked }) }); toast(`Pack ${nm.value} salvo.`, 'ok'); await loadAssinantes(); }
+      catch (err) { toast(err.message, 'bad'); } b.disabled = false; };
+    tr.insertCell().append(b);
+  }
+  w.append(t); putEl(box, w);
+}
+
 async function boot() {
   me = await api('/api/me');
+  if (me.role === 'cliente') { location.replace('/portal'); return; } // cliente assinante usa o portal dele
   show($('#login'), false);
   const papel = me.role === 'admin' ? 'Administrador' : 'Colaborador';
   $('#who').textContent = `${me.email} · ${papel.toLowerCase()}`;
@@ -1343,6 +1578,7 @@ async function boot() {
   for (const el of $$('.admin-only')) show(el, me.role === 'admin');
   history.replaceState(null, '', location.pathname);
   await loadCatalogo(); await loadClients(); await loadStatus(); await loadPending().catch(() => {});
+  if (me.role === 'admin') api('/api/assinaturas').then((r) => { $('#bdgAss').textContent = (r.resumo.atrasadas + r.resumo.suspensas) || ''; }).catch(() => {});
   if (liMsg) { openTab('integracoes'); toast(liMsg === 'ok' ? 'LinkedIn conectado.' : 'LinkedIn: ' + liMsg, liMsg === 'ok' ? 'ok' : 'bad'); }
   else if (redditMsg) { openTab('integracoes'); toast(redditMsg === 'ok' ? 'Reddit conectado.' : 'Reddit: ' + redditMsg, redditMsg === 'ok' ? 'ok' : 'bad'); }
   else openTab(store_.get('tab') || 'overview');
@@ -1958,7 +2194,7 @@ async function loadTeam() {
   t.innerHTML = '<tr><th>Pessoa</th><th>Papel</th><th>Último acesso</th><th></th></tr>';
   for (const u of users) {
     const tr = document.createElement('tr');
-    for (const v of [(u.nome ? u.nome + ' · ' : '') + u.email + (u.owner ? ' (principal)' : ''), u.role === 'admin' ? 'Administrador' : 'Colaborador', fmt(u.lastLoginAt)]) tr.appendChild(mkEl('td', v));
+    for (const v of [(u.nome ? u.nome + ' · ' : '') + u.email + (u.owner ? ' (principal)' : ''), u.role === 'admin' ? 'Administrador' : u.role === 'cliente' ? `Cliente · ${CLIENTS.concat(CLIENTS_ARQ).find((c) => c.id === u.cliente_id)?.nome || u.cliente_id || ''}` : 'Colaborador', fmt(u.lastLoginAt)]) tr.appendChild(mkEl('td', v));
     const td = document.createElement('td');
     if (!u.owner && u.email !== me.email) {
       const b = mkEl('button', 'Remover', 'danger'); b.type = 'button';

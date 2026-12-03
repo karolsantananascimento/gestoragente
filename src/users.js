@@ -3,7 +3,9 @@ import { config } from './config.js';
 import { store } from './store.js';
 import { httpJson } from './http.js';
 
-export const ROLES = ['admin', 'member'];
+// cliente: login do próprio cliente (assinante de um pack). Só enxerga a área dele (cliente_id) e o portal /portal.
+export const ROLES = ['admin', 'member', 'cliente'];
+const clienteExiste = (id) => !!id && store.clientes().some((c) => c.id === id);
 export const norm = (e) => String(e || '').trim().toLowerCase();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const INVITE_TTL_MS = 7 * 24 * 3600 * 1000;
@@ -36,7 +38,12 @@ export function getUser(email) {
   const e = norm(email);
   const stored = store.users().find((u) => u.email === e);
   if (stored?.status === 'pendente') return null; // cadastro ainda não liberado: sem acesso
-  if (stored) return { email: e, nome: stored.nome, role: e === config.adminEmail ? 'admin' : stored.role, createdAt: stored.createdAt, lastLoginAt: stored.lastLoginAt };
+  if (stored) {
+    const role = e === config.adminEmail ? 'admin' : stored.role;
+    // Usuário-cliente sem cliente válido (ex.: cliente apagado) fica sem acesso, nunca vira acesso geral.
+    if (role === 'cliente' && !clienteExiste(stored.cliente_id)) return null;
+    return { email: e, nome: stored.nome, role, ...(role === 'cliente' ? { cliente_id: stored.cliente_id } : {}), createdAt: stored.createdAt, lastLoginAt: stored.lastLoginAt };
+  }
   if (e === config.adminEmail) return { email: e, role: 'admin', virtual: true };
   return null;
 }
@@ -66,6 +73,7 @@ export function listUsers() {
   const list = store.users().filter((u) => u.status !== 'pendente').map((u) => ({
     email: u.email, nome: u.nome || '',
     role: u.email === config.adminEmail ? 'admin' : u.role,
+    ...(u.role === 'cliente' ? { cliente_id: u.cliente_id } : {}),
     createdAt: u.createdAt,
     lastLoginAt: u.lastLoginAt || null,
     owner: u.email === config.adminEmail,
@@ -133,7 +141,7 @@ export function signup({ email, nome, password }) {
 export const pendingSignups = () => store.users().filter((u) => u.status === 'pendente').map((u) => ({ email: u.email, nome: u.nome || '', createdAt: u.createdAt }));
 export function approveSignup(email, role = 'member', by) {
   const e = norm(email);
-  if (!ROLES.includes(role)) return { error: 'Papel inválido.' };
+  if (!ROLES.includes(role) || role === 'cliente') return { error: 'Papel inválido.' }; // acesso de cliente só nasce de convite da assinatura
   const u = store.users().find((x) => x.email === e && x.status === 'pendente');
   if (!u) return { error: 'Cadastro pendente não encontrado.' };
   store.updateUser(e, { status: 'ativo', role, approvedBy: norm(by), approvedAt: new Date().toISOString() });
@@ -142,10 +150,11 @@ export function approveSignup(email, role = 'member', by) {
 }
 
 // --- convites ---
-export function createInvite({ email, role = 'member', by }) {
+export function createInvite({ email, role = 'member', by, cliente_id }) {
   const e = norm(email);
   if (!EMAIL_RE.test(e)) return { error: 'E-mail inválido.' };
   if (!ROLES.includes(role)) return { error: 'Papel inválido.' };
+  if (role === 'cliente' && !clienteExiste(cliente_id)) return { error: 'Informe o cliente deste acesso.' };
   if (store.users().some((u) => u.email === e && u.status === 'pendente')) return { error: 'Este e-mail já fez cadastro: libere-o em "Cadastros aguardando liberação".' };
   if (getUser(e) && !getUser(e).virtual) return { error: 'Este e-mail já tem acesso.' };
   if (e === config.adminEmail) return { error: 'Este e-mail já é o administrador principal.' };
@@ -154,6 +163,7 @@ export function createInvite({ email, role = 'member', by }) {
   const invite = store.addInvite({
     id: crypto.randomUUID().slice(0, 8),
     email: e, role, by: norm(by),
+    ...(role === 'cliente' ? { cliente_id } : {}),
     tokenHash: sha256(token),
     status: 'pending',
     createdAt: new Date().toISOString(),
@@ -172,7 +182,7 @@ const findInvite = (token) => {
 
 export function inviteInfo(token) {
   const i = findInvite(token);
-  return i ? { email: i.email, role: i.role, by: i.by } : null;
+  return i ? { email: i.email, role: i.role, by: i.by, ...(i.role === 'cliente' ? { cliente: store.clientes().find((c) => c.id === i.cliente_id)?.nome || '' } : {}) } : null;
 }
 
 export function acceptInvite(token, password, verifiedEmail) {
@@ -187,6 +197,7 @@ export function acceptInvite(token, password, verifiedEmail) {
   if (store.users().some((u) => u.email === i.email)) return { error: 'Este e-mail já tem acesso.' };
   store.addUser({
     email: i.email, role: i.role,
+    ...(i.role === 'cliente' ? { cliente_id: i.cliente_id } : {}),
     ...(verifiedEmail ? { auth: 'google' } : { passwordHash: hashPassword(password) }),
     createdAt: new Date().toISOString(), invitedBy: i.by,
   });
@@ -219,8 +230,10 @@ export async function sendInviteEmail({ to, link, by, role }) {
       body: {
         from: config.mailFrom,
         to: [to],
-        subject: 'Convite para o Agente de Tráfego',
-        html: `<p>${esc(by)} convidou você para o Agente de Tráfego como <b>${role === 'admin' ? 'administrador' : 'colaborador'}</b>.</p><p><a href="${esc(link)}">Criar minha senha e entrar</a></p><p>O convite vale por 7 dias.</p>`,
+        subject: role === 'cliente' ? 'Seu acesso ao Gestor Agent' : 'Convite para o Agente de Tráfego',
+        html: role === 'cliente'
+          ? `<p>Sua conta no Gestor Agent está pronta. Por ela você envia pedidos ao time, aprova as peças e acompanha a sua assinatura.</p><p><a href="${esc(link)}">Criar minha senha e entrar</a></p><p>O convite vale por 7 dias.</p>`
+          : `<p>${esc(by)} convidou você para o Agente de Tráfego como <b>${role === 'admin' ? 'administrador' : 'colaborador'}</b>.</p><p><a href="${esc(link)}">Criar minha senha e entrar</a></p><p>O convite vale por 7 dias.</p>`,
       },
     });
     return { sent: true };

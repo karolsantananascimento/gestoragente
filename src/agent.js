@@ -12,6 +12,7 @@ import { listItems, kitCompleto, listRequests, planoSemanas, submitArt, ehVideo 
 import { gerarImagem } from './images.js';
 import { indiceSkills, memoriasDoCliente } from './cerebro.js';
 import { registrarUso, limiteIA } from './saas/uso.js';
+import { rotinaLiberada } from './saas/assinaturas.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const prompt = (n) => fs.readFileSync(path.join(here, '..', 'prompts', `${n}.md`), 'utf8');
@@ -148,7 +149,11 @@ export function previsaoCriativo() {
 // Roda todos os clientes com kit completo (uso: início do servidor e rotina diária).
 export async function rodarTodos(opts) {
   const out = [];
-  for (const c of store.clientes()) { if (c.arquivado) continue; out.push({ cliente: c.nome, ...(await atenderPedidos(c.id, opts)) }); } // cliente arquivado fica fora das rodadas automáticas
+  for (const c of store.clientes()) {
+    if (c.arquivado) continue; // cliente arquivado fica fora das rodadas automáticas
+    if (opts?.completarMeta && !rotinaLiberada(c.id)) { out.push({ cliente: c.nome, status: 'fora_da_assinatura' }); continue; } // assinatura bloqueada ou sem saldo no mês
+    out.push({ cliente: c.nome, ...(await atenderPedidos(c.id, opts)) });
+  }
   return out;
 }
 

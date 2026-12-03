@@ -38,6 +38,7 @@ const normalize = (s) => {
   s.integracoes ||= {};
   s.cerebro ||= { memorias: [] }; s.cerebro.memorias ||= [];
   s.tenants ||= []; s.uso ||= {};
+  s.assinaturas ||= []; s.packs ||= {}; // assinaturas dos clientes e ajustes dos packs (src/saas/assinaturas.js)
   for (const u of s.users) u.tenant_id ||= 'principal';
   s.vendas ||= { leads: [], config: {}, disparos: [] };
   s.vendas.leads ||= []; s.vendas.config ||= {}; s.vendas.disparos ||= [];
