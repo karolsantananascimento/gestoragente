@@ -80,12 +80,16 @@ export function runCommand({ texto, cliente: clienteRef, by }) {
   if (!cliente) return { handled: false };
 
   const querCriar = /\b(cri\w+|faz\w*|prepar\w+|mont\w+|ger\w+|escrev\w+|quero|preciso|bora|sugir\w+|plane\w+)\b/.test(t) && /\b(pauta|post|posts|conteudo|carrossel|reels|story|stories|legenda|video|videos|banner|banners|laminas?|slides)\b/.test(t);
-  if (/\b(aprov\w+|publiqu\w+|agend\w+)\b/.test(t) && !querCriar) {
+  // mudança numa peça existente: verbo de ajuste + algo da peça. Pedido claro de peça NOVA ("crie", "3 posts") é pauta.
+  const querAjustar = /\b(ajust\w+|corrij\w+|corrig\w+|troc\w+|mud\w+|refa\w+|refaz\w*|alter\w+|melhor\w+|deix\w+|coloqu\w+|tir\w+|remov\w+|inclu\w+|adicion\w+|aument\w+|diminu\w+|substitu\w+|revis\w+|encurt\w+)\b/.test(t) && /\b(arte|criativo|capa|imagem|foto|post|pauta|slide|laminas?|titulo|cor|legenda|texto|fundo|fonte|logo|carrossel|video|reels|roteiro|story)\b/.test(t);
+  const criaNova = /\b(crie|criem|criar|cria|produz[ae]?|produzir|gere|gerar|faca mais|mais um|mais uma)\b/.test(t) || /\b\d+\s+(posts?|carross\w+|reels|stor\w+|pautas?|videos?)\b/.test(t);
+  // só recusa quando a mensagem é mesmo para aprovar/publicar ("ajuste o post agendado" é ajuste, não aprovação)
+  if (/\b(aprov[ae]\w*|publiqu\w+|publicar|agende|agendar)\b/.test(t) && !querCriar && !querAjustar) {
     return { handled: true, reply: 'Aprovar e publicar só acontece no botão "Aprovar…" da aba Conteúdo, por uma administradora. Posso pedir ajustes ou criar novas pautas por aqui.' };
   }
 
   // ajustar criativo
-  if (/\b(ajust\w+|corrij\w+|troc\w+|mud\w+|refa\w+|altere|alterar|melhor\w+)\b/.test(t) && /\b(arte|criativo|capa|imagem|foto|post|pauta|slide|titulo|cor)\b/.test(t)) {
+  if (querAjustar && !criaNova) {
     const nota = raw.includes(':') ? raw.slice(raw.indexOf(':') + 1).trim() : raw;
     const f = findItem(raw, cliente);
     if (!f.item) {

@@ -2,7 +2,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 import * as vendas from './vendas.js';
 import { atividadeDe } from './atividade.js';
-import { catalogo } from './formatos.js';
+import { catalogo, FORMATOS } from './formatos.js';
+import { triar } from './triagem.js';
 import { receberMensagem, receberLeadsMeta, receberLeadGenerico } from './vendas.js';
 import * as wa from './platforms/whatsapp.js';
 import * as metaDm from './platforms/metaDm.js';
@@ -611,8 +612,13 @@ app.post('/api/chat', requireUser, async (req, res) => {
   const { sessionId = 'default', message, cliente, pedir } = req.body || {};
   if (!message || typeof message !== 'string') return res.status(400).json({ error: 'Mensagem vazia.' });
   try {
+    // 0) Triagem pela IA: o prompt livre vira pedidos de pauta e ajustes nas peças certas, e o time age sozinho
+    //    (sem depender de palavras exatas nem de citar o título da peça). Sem IA, valem as regras fixas abaixo.
+    const tri = await triar({ texto: message, cliente }).catch(() => null);
+    if (tri && (tri.pedidos.length || tri.ajustes.length || (tri.duvida && !tri.conversa))) return res.json(executarTriagem(tri, req.user));
+    const conversa = !!tri?.conversa; // a IA leu e é conversa/pergunta: não força virar pedido
     // 1) comandos de conteúdo (criar pauta, ajustar criativo, listar) funcionam mesmo sem IA
-    const cmd = runCommand({ texto: message, cliente, by: req.user.email });
+    const cmd = conversa ? { handled: false } : runCommand({ texto: message, cliente, by: req.user.email });
     if (cmd.handled) {
       let reply = cmd.reply;
       const bloqueados = []; let iniciou = false;
@@ -633,7 +639,7 @@ app.post('/api/chat', requireUser, async (req, res) => {
     if (tr.handled) return res.json({ reply: tr.reply, acao: tr.acao, pending: pendingActions(), comando: true });
     // 3) caixa "Peça algo ao seu time" (visão geral): o que não é comando fixo vira PEDIDO registrado e entra em produção,
     //    em vez de virar só conversa com a IA (que podia responder sem registrar nada).
-    if (pedir || pareceProducao(message)) {
+    if (pedir || (!conversa && pareceProducao(message))) {
       const cl = getCliente(cliente);
       if (!cl) return res.status(400).json({ error: 'Escolha o cliente no topo do painel para o time saber para quem produzir.' });
       if (!ehSuperAdmin(req.user)) { const l = podePedir(cl?.id); if (l.error) return res.status(403).json(l); }
@@ -763,6 +769,35 @@ const textoCriativo = (pedido) => ehVideo(pedido)
 const rascunhoSemIA = () => process.env.RASCUNHO_SEM_IA === 'true';
 const textoEmail = () => (emailConfigurado() ? ' A solicitação foi enviada por e-mail para a administração.' : ' (O envio por e-mail não está configurado no servidor: faltam RESEND_API_KEY e MAIL_FROM.)');
 // Ajuste pedido numa peça volta para o time: o Hugo ajusta o texto e o Luiz refaz a arte; a peça volta para Aprovação.
+// Executa o que a triagem encontrou: cada pedido entra na fila do Hugo (e o Luiz faz a arte em seguida) e cada ajuste
+// entra na fila do time, que aplica e devolve a peça para Aprovação. Nada é aprovado nem publicado aqui.
+const dataBR = (d) => String(d).slice(0, 10).split('-').reverse().join('/');
+function executarTriagem(tri, user) {
+  const by = user.email; const partes = []; const comRodada = new Set(); const feitos = { pedidos: [], ajustes: [] };
+  for (const p of tri.pedidos) {
+    const cl = getCliente(p.cliente_id);
+    if (!ehSuperAdmin(user)) { const l = podePedir(cl.id, p.formato_midia); if (l.error) { partes.push(`${cl.nome}: ${l.error}`); continue; } }
+    const r = createRequest({ cliente: cl.id, texto: p.texto, canais: p.canais, formato_midia: p.formato_midia, data_publicacao: p.data_publicacao }, by);
+    if (r.error) { partes.push(`${cl.nome}: ${r.error}`); continue; }
+    const d = dispararPedido(r.pedido);
+    feitos.pedidos.push(r.pedido.id);
+    const desc = `${p.quantidade} × ${FORMATOS[p.formato_midia]?.nome || p.formato_midia} para ${cl.nome}${p.data_publicacao ? ` (data ${dataBR(p.data_publicacao)})` : ''}`;
+    // vários pedidos do mesmo cliente: a rodada que começou já pega todos, então o aviso não se repete
+    partes.push(`Pedido: ${desc}.${comRodada.has(cl.id) && d.modo !== 'bloqueado' ? '' : ' ' + (d.texto || '')}`.trim());
+    if (d.modo !== 'bloqueado') comRodada.add(cl.id);
+  }
+  for (const a of tri.ajustes) {
+    const r = requestChanges(a.item_id, a.instrucao, by);
+    if (r.error) { partes.push(`"${a.titulo}": ${r.error}`); continue; }
+    const d = dispararAjuste(a.item_id, by);
+    feitos.ajustes.push(a.item_id);
+    partes.push(`Ajuste em "${a.titulo}": ${a.instrucao}. ${d.texto}`);
+  }
+  partes.push(...tri.avisos);
+  if (tri.duvida) partes.push(tri.duvida);
+  store.log({ type: 'triagem', by, pedidos: feitos.pedidos.length, ajustes: feitos.ajustes.length, avisos: tri.avisos.length });
+  return { reply: partes.join('\n\n') || 'Não encontrei nada para o time produzir ou ajustar nessa mensagem.', pending: pendingActions(), comando: true, triagem: feitos };
+}
 function dispararAjuste(id, por) {
   const it = store.getContent(id);
   const { tarefa } = pedirAjustes(id, { por: por || 'painel' });
