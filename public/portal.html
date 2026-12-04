@@ -333,7 +333,7 @@ function abrirAjuste(it) { AJ = it; $('#ajTitulo').textContent = it.titulo || ''
 $('#ajCancel').onclick = () => show($('#ajModal'), false);
 $('#ajForm').onsubmit = async (e) => {
   e.preventDefault();
-  try { await api(`/api/content/${encodeURIComponent(AJ.id)}/changes`, { method: 'POST', body: JSON.stringify({ nota: $('#ajNota').value.trim() }) }); show($('#ajModal'), false); toast('Ajuste enviado ao time.'); carregarAprovar(); }
+  try { const r = await api(`/api/content/${encodeURIComponent(AJ.id)}/changes`, { method: 'POST', body: JSON.stringify({ nota: $('#ajNota').value.trim() }) }); show($('#ajModal'), false); toast(r.automatico === 'ia' ? 'Ajuste enviado: o time já está aplicando e a peça volta para sua aprovação.' : 'Ajuste enviado ao time.'); carregarAprovar(); }
   catch (err) { $('#ajErr').textContent = err.message; }
 };
 

@@ -94,7 +94,7 @@ export function runCommand({ texto, cliente: clienteRef, by }) {
     }
     const r = requestChanges(f.item.id, nota, by);
     if (r.error) return { handled: true, reply: r.error };
-    return { handled: true, ajuste: f.item.id, cliente_id: cliente.id, reply: `Ajuste registrado em ${titleOf(f.item)}: "${nota}". O Luiz refaz a arte na próxima rodada da squad e ela volta para aprovação.` };
+    return { handled: true, ajuste: f.item.id, cliente_id: cliente.id, reply: `Ajuste registrado em ${titleOf(f.item)}: "${nota}".` };
   }
 
   // listar / status
@@ -124,3 +124,10 @@ export function runCommand({ texto, cliente: clienteRef, by }) {
   }
   return { handled: false };
 }
+
+// Chat livre: "crie 3 posts…", "faça um carrossel…", "preciso de um reels…" é PEDIDO de produção, não conversa.
+// Assim o time entra em produção na hora (fila do Hugo), em vez de a IA só responder sem registrar nada.
+// Fica de fora o que é tráfego pago (campanha, anúncio, orçamento, público) e pergunta ("como…", "o que…").
+const RE_PRODUCAO = /\b(cri[ae]r?|cria|fa[çc]a|fazer|faz|ger[ae]r?|gera|produz[ae]?|produzir|mont[ae]r?|prepar[ae]r?|escrev[ae]r?|quero|preciso)\b[\s\S]{0,80}?\b(posts?|carross(?:el|[eé]is)|reels?|stor(?:y|ies)|pautas?|artes?|v[ií]deos?|legendas?|conte[uú]dos?|banners?|criativos?|publica[çc](?:ão|ões))\b/i;
+const RE_NAO_PRODUCAO = /\b(campanhas?|an[uú]ncios?|or[çc]amentos?|p[uú]blicos?|lances?|cpc|cpm|roas)\b|^\s*(como|o que|qual|quais|por que|porque|quando|quanto|onde)\b/i;
+export const pareceProducao = (t) => RE_PRODUCAO.test(String(t || '')) && !RE_NAO_PRODUCAO.test(String(t || ''));

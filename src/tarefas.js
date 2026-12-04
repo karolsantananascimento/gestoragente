@@ -2,7 +2,7 @@
 // nada é descartado; a tarefa espera no estado certo e volta sozinha quando a dependência volta.
 import { registrar, enfileirar, AguardarIA, AguardarIntegracao, Adiar } from './fila.js';
 import * as gerente from './ia/gerente.js';
-import { atenderPedidos, recriarCriativo, criarCriativos, carrosseisErrados } from './agent.js';
+import { atenderPedidos, recriarCriativo, criarCriativos, carrosseisErrados, aplicarAjustes } from './agent.js';
 import { listRequests } from './content.js';
 import { criarRascunhoDoPedido } from './rascunho.js';
 import { rotinaLiberada } from './saas/assinaturas.js';
@@ -45,6 +45,17 @@ registrar('criativo.recriar', async ({ id, by }) => {
   return r;
 }, { agente: 'luiz', idempotente: true, timeoutMs: 20 * 60e3, maxTentativas: 3, concorrencia: 1 });
 
+// O time aplica os ajustes pedidos numa peça (texto pelo Hugo, arte pelo Luiz) e devolve para Aprovação.
+// Idempotente: só age em peça com status "ajustes"; a decisão do texto fica guardada entre tentativas.
+registrar('ajustes.aplicar', async ({ id, by }) => {
+  if (!gerente.algumConfigurado()) throw new AguardarIA('Nenhum provedor de IA configurado (ANTHROPIC_API_KEY, OPENAI_API_KEY ou GEMINI_API_KEY).', Date.now() + 30 * 60e3);
+  const r = await aplicarAjustes(id, by || 'auto:time');
+  if (r.status === 'aguardando_integracao') throw new AguardarIntegracao(r.erro, Date.now() + 30 * 60e3);
+  if (r.status === 'aguardando_ia') throw new AguardarIA(r.erro, gerente.proximaDisponibilidade());
+  if (r.status === 'erro') { if (r.definitivo) return r; throw new Error(r.erro); }
+  return r;
+}, { agente: 'luiz', idempotente: true, timeoutMs: 20 * 60e3, maxTentativas: 3, concorrencia: 2 });
+
 /* ------------------------------------------------------------------ atalhos para o resto do sistema */
 // Uma tarefa aberta por cliente basta (ela atende TODOS os pedidos abertos). Se a que existe já está em execução, ela
 // leu a lista no início e não vê o pedido novo: aí entra uma segunda, que roda logo depois (nunca duas ao mesmo tempo).
@@ -56,6 +67,14 @@ export function pedirAtendimento(cliente, { completarMeta = false, por = 'sistem
 export function pedirRecriacao(id, { por = 'sistema' } = {}) {
   const it = store.getContent(id);
   return enfileirar('criativo.recriar', { id, by: por }, { chave: `recriar:${id}`, cliente: it?.cliente_id, tenant: it ? projetoDoCliente(it.cliente_id) : null, prioridade: 4, por });
+}
+// Ajuste pedido numa peça: entra na fila do time. Se já houver uma aplicação rodando para a mesma peça, entra outra logo
+// depois (ela vê o ajuste novo somado ao anterior).
+export function pedirAjustes(id, { por = 'sistema' } = {}) {
+  const it = store.getContent(id);
+  const base = `ajustes:${id}`;
+  const atual = store.bag('fila').find((t) => t.chave === base && t.estado === 'em_execucao');
+  return enfileirar('ajustes.aplicar', { id, by: por }, { chave: atual ? `${base}:seguinte` : base, cliente: it?.cliente_id, tenant: it ? projetoDoCliente(it.cliente_id) : null, prioridade: 2, por });
 }
 // Uma vez por versão: coloca na fila a recriação dos carrosséis que saíram como uma imagem só (antes da correção de 03/12/2026).
 export function recriarCarrosseisErrados(por = 'sistema') {

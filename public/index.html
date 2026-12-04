@@ -3579,7 +3579,7 @@ function renderView(it) {
   const ajBox = mkEl('div', null, 'hidden'); ajBox.style.marginTop = '16px';
   const ajTa = document.createElement('textarea'); ajTa.rows = 3; ajTa.style.width = '100%'; ajTa.placeholder = 'O que o time deve ajustar? Ex.: trocar a foto, título menor, cor do destaque'; ajTa.setAttribute('aria-label', 'Ajustes');
   const ajRow = mkEl('div', null, 'row'); const ajOk = btnEl('Enviar ajustes ao time', 'send', 'sm'); const ajNo = btnEl('Cancelar', null, 'ghost sm');
-  ajOk.onclick = async () => { const n = ajTa.value.trim(); if (!n) return ajTa.focus(); ajOk.disabled = true; try { await post('changes', { nota: n }); toast('Ajustes enviados ao time.', 'ok'); await loadItems(); } catch (e) { toast(e.message, 'bad'); ajOk.disabled = false; } };
+  ajOk.onclick = async () => { const n = ajTa.value.trim(); if (!n) return ajTa.focus(); ajOk.disabled = true; try { const r = await post('changes', { nota: n }); toast(r.mensagem || 'Ajustes enviados ao time.', 'ok'); await loadItems(); } catch (e) { toast(e.message, 'bad'); ajOk.disabled = false; } };
   ajNo.onclick = () => show(ajBox, false);
   ajRow.append(ajOk, ajNo); ajBox.append(mkEl('div', 'Pedir ajustes', 'lbl2'), ajTa, ajRow); sc.append(ajBox);
 

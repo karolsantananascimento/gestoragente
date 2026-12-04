@@ -7,7 +7,7 @@ import { toJsonSchema } from './schema.js';
 import { pendingActions } from './guardrails.js';
 import { store } from './store.js';
 import { formatosGuia } from './formatos.js';
-import { listItems, kitCompleto, listRequests, planoSemanas, submitArt, ehVideo, pautasNoPedido, conferirPedido } from './content.js';
+import { listItems, kitCompleto, listRequests, planoSemanas, submitArt, editItem, ehVideo, pautasNoPedido, conferirPedido } from './content.js';
 export { pautasNoPedido };
 import { gerarImagem } from './images.js';
 import { indiceSkills, memoriasDoCliente } from './cerebro.js';
@@ -337,7 +337,7 @@ async function laminasPorIA(it) {
   const lista = (Array.isArray(arr) ? arr : []).map((x) => { const [t, ...r] = String(x).split('|'); return { titulo: t.trim().slice(0, 120), texto: r.join('|').trim().slice(0, 600) }; }).filter((x) => x.titulo);
   return lista.length >= 2 ? lista.slice(0, 10) : null;
 }
-export async function recriarCriativo(id, by = 'auto:luiz') {
+export async function recriarCriativo(id, by = 'auto:luiz', opts = {}) {
   const it = store.getContent(id);
   if (!it) return { status: 'erro', definitivo: true, erro: 'Conteúdo não encontrado.' };
   if (it.arquivado || ['publicado', 'agendado', 'cancelado', 'aprovado'].includes(it.status)) return { status: 'ignorado', motivo: `A peça está "${it.status}${it.arquivado ? ', arquivada' : ''}": não recrio arte de peça já aprovada, agendada ou publicada.` };
@@ -358,24 +358,100 @@ export async function recriarCriativo(id, by = 'auto:luiz') {
   }
   const t0 = Date.now();
   let nova;
-  if (ehCarrosselItem(it) && it.slides.length >= 2) {
+  const parcial = ehCarrosselItem(it) && it.slides?.length >= 2 && Array.isArray(opts.laminas) && opts.laminas.length && it.arte_urls?.length === it.slides.length
+    ? [...new Set(opts.laminas.map((n) => Number(n) - 1))].filter((i) => i >= 0 && i < it.slides.length) : [];
+  if (parcial.length && parcial.length < it.slides.length) {
+    // só as lâminas afetadas pelo ajuste são geradas de novo; as outras ficam como estão
+    const n = it.slides.length; const urls = [...it.arte_urls];
+    for (const i of parcial) {
+      const g = await gerarImagem({ prompt: promptLamina(it, i, n), formato: 'retrato', modo: 'arte_completa', texto: [it.slides[i].titulo, it.slides[i].texto].filter(Boolean).join('\n').slice(0, 300), cliente: it.cliente_id }).catch((e) => ({ error: String(e.message || e) }));
+      if (g?.status !== 'ok') return { status: 'erro', erro: `Lâmina ${i + 1}: ${g?.error || g?.aviso || 'falha na geração'}` };
+      urls[i] = g.imagem_url;
+    }
+    nova = { arte_urls: urls, observacoes: opts.observacoes || `Lâmina(s) ${parcial.map((i) => i + 1).join(', ')} refeita(s). Confira antes de aprovar.` };
+  } else if (ehCarrosselItem(it) && it.slides.length >= 2) {
     const c = await criarCarrossel(it);
     if (c.status !== 'ok') return { status: 'erro', erro: c.erro };
-    nova = { arte_urls: c.urls, observacoes: `Carrossel recriado: ${c.urls.length} lâminas, uma imagem por lâmina (a versão anterior saiu errada). Confira o texto de cada uma antes de aprovar.` };
+    nova = { arte_urls: c.urls, observacoes: opts.observacoes || `Carrossel recriado: ${c.urls.length} lâminas, uma imagem por lâmina (a versão anterior saiu errada). Confira o texto de cada uma antes de aprovar.` };
   } else {
     const g = await gerarImagem({ prompt: it.briefing_arte || it.titulo, formato: FORMATO_IMG[it.formato_midia] || 'retrato', modo: 'arte_completa', texto: textoArte(it), cliente: it.cliente_id });
     if (g?.status !== 'ok') return { status: 'erro', erro: g?.error || g?.aviso || 'falha na geração' };
-    nova = { arte_url: g.imagem_url, observacoes: 'Criativo recriado automaticamente. Confira o texto da arte antes de aprovar.' };
+    nova = { arte_url: g.imagem_url, observacoes: opts.observacoes || 'Criativo recriado automaticamente. Confira o texto da arte antes de aprovar.' };
   }
   // só agora a arte antiga sai: a peça volta para "em arte" por um instante e recebe a nova arte (vai para aprovação)
-  const antiga = { arte_url: it.arte_url || null, arte_urls: it.arte_urls || [] };
+  const antiga = { arte_url: it.arte_url || null, arte_urls: it.arte_urls || [] }; const statusAntes = it.status;
   Object.assign(it, { status: 'em_arte', arte_url: null, arte_urls: [], arte_aviso: '', arte_anterior: antiga });
-  (it.historico ||= []).push({ at: new Date().toISOString(), by, text: 'Arte anterior descartada (saiu errada); gerando a nova.' });
+  (it.historico ||= []).push({ at: new Date().toISOString(), by, text: opts.motivo || 'Arte anterior descartada (saiu errada); gerando a nova.' });
   const r = await submitArt(id, nova, by);
-  if (r.error) { Object.assign(it, { status: 'aguardando_aprovacao', ...antiga }); store.saveContent(); return { status: 'erro', erro: r.error }; }
+  if (r.error) { Object.assign(it, { status: opts.statusSeFalhar || (statusAntes === 'ajustes' ? 'ajustes' : 'aguardando_aprovacao'), ...antiga }); store.saveContent(); return { status: 'erro', erro: r.error }; }
   store.log({ type: 'criativo_recriado', id, by, laminas: nova.arte_urls?.length || 1, roteiro: roteiro_origem, ms: Date.now() - t0 });
   return { status: 'ok', laminas: nova.arte_urls?.length || 1, roteiro: roteiro_origem, ms: Date.now() - t0 };
 }
+/* ------------------------------------------------------------------ ajustes pedidos voltam para o time */
+// Quando alguém pede ajustes numa peça (botão "Pedir ajustes", chat ou comando "ajustar criativo"), o time aplica sozinho:
+// o Hugo reescreve só o que o ajuste pede (legenda, texto da arte, roteiro do carrossel, briefing) e o Luiz refaz a arte
+// (no carrossel, só as lâminas afetadas). A peça volta para Aprovação. Vídeo: o texto/roteiro é ajustado e o vídeo fica com o Vítor.
+const FERRAMENTA_AJUSTES = { name: 'aplicar_ajustes', description: 'Aplica na peça o ajuste pedido pelo cliente. Envie só os campos que mudam.', input_schema: { type: 'object', properties: {
+  titulo: { type: 'string', description: 'Título novo (só se o ajuste pedir)' },
+  legenda: { type: 'string', description: 'Legenda completa nova (só se o ajuste mexer na legenda)' },
+  texto_arte: { type: 'string', description: 'Peça de imagem única: texto exato novo que vai escrito na arte' },
+  briefing_arte: { type: 'string', description: 'Briefing visual novo, já incorporando o ajuste (foto, cores, composição, elementos)' },
+  slides: { type: 'array', items: { type: 'string' }, description: 'Carrossel: roteiro novo COMPLETO, "Título | texto" por lâmina, na ordem (inclua também as lâminas que não mudam)' },
+  laminas_refazer: { type: 'array', items: { type: 'integer' }, description: 'Carrossel: números das lâminas (1 = capa) cuja imagem precisa ser refeita. Vazio = todas.' },
+  roteiro: { type: 'string', description: 'Vídeo: roteiro novo, cena a cena' },
+  refazer_arte: { type: 'boolean', description: 'true se a imagem precisa ser gerada de novo (texto da arte, visual, foto, cores, layout, lâmina). false se o ajuste é só na legenda ou no título.' },
+  resumo: { type: 'string', description: 'Uma frase dizendo o que foi ajustado' },
+}, required: ['refazer_arte', 'resumo'] } };
+
+export async function aplicarAjustes(id, by = 'auto:time') {
+  const it = store.getContent(id);
+  if (!it) return { status: 'erro', definitivo: true, erro: 'Conteúdo não encontrado.' };
+  if (it.arquivado || it.status !== 'ajustes') return { status: 'ignorado', motivo: `A peça está "${it.status}${it.arquivado ? ', arquivada' : ''}": não há ajuste pendente.` };
+  const pedido = String(it.feedback || '').trim();
+  if (!pedido) return { status: 'ignorado', motivo: 'O ajuste não tem descrição.' };
+  const video = ehVideo(it);
+  const temArte = !!(it.arte_url || it.arte_urls?.length);
+  // A decisão do texto fica guardada: se a arte precisar esperar (OpenAI, simulação), a nova tentativa não chama a IA de novo.
+  let d = it.ajuste_em_andamento?.pedido === pedido ? it.ajuste_em_andamento.decisao : null;
+  if (!d) {
+    if (!gerente.algumDisponivel()) return { status: 'aguardando_ia', erro: gerente.motivoIndisponivel() };
+    const marca = store.cliente(it.cliente_id)?.marca || {};
+    const peca = { titulo: it.titulo, formato: it.formato_midia || it.formato, legenda: it.legenda, texto_arte: it.texto_arte, briefing_arte: it.briefing_arte,
+      slides: (it.slides || []).map((s, i) => `${i + 1}. ${s.titulo} | ${s.texto || ''}`), ...(video ? { roteiro: it.roteiro } : {}), tem_arte: temArte };
+    const res = await chamarIA({ complexidade: 'medio', max_tokens: 4000,
+      system: ['Você é o Hugo (texto) com o Luiz (arte) aplicando o ajuste que o cliente pediu numa peça de rede social, em português do Brasil e no tom da marca. Mude SOMENTE o que o ajuste pede e mantenha todo o resto igual. Nunca aprove nem publique. Responda só chamando a ferramenta aplicar_ajustes.',
+        `Marca: ${marca.nome || ''}. Tom de voz: ${String(marca.tom_de_voz || '').slice(0, 600)}`],
+      tools: [FERRAMENTA_AJUSTES], messages: [{ role: 'user', content: `AJUSTE PEDIDO PELO CLIENTE:\n${pedido}\n\nPEÇA ATUAL:\n${JSON.stringify(peca).slice(0, 9000)}\n\nChame aplicar_ajustes.` }] },
+      { origem: 'auto_ajustes', cliente: it.cliente_id });
+    d = res.content.find((b) => b.type === 'tool_use' && b.name === 'aplicar_ajustes')?.input;
+    if (!d) return { status: 'erro', erro: 'A IA não devolveu os ajustes.' };
+    const patch = {};
+    for (const k of ['titulo', 'legenda', 'texto_arte', 'briefing_arte', ...(video ? ['roteiro'] : [])]) if (typeof d[k] === 'string' && d[k].trim()) patch[k] = d[k].trim();
+    if (Array.isArray(d.slides) && d.slides.length >= 2) patch.slides = d.slides.map(String);
+    if (Object.keys(patch).length) { const e = editItem(id, patch, by); if (e.error) return { status: 'erro', definitivo: true, erro: e.error }; }
+    it.ajuste_em_andamento = { pedido, decisao: d, at: new Date().toISOString() };
+    store.saveContent();
+  }
+  const concluir = (texto, status) => {
+    if (status) it.status = status;
+    it.feedback_aplicado = pedido; it.feedback = ''; delete it.ajuste_em_andamento;
+    (it.historico ||= []).push({ at: new Date().toISOString(), by, text: texto });
+    store.saveContent(); store.log({ type: 'ajustes_aplicados', id, by, refez_arte: !!d.refazer_arte });
+  };
+  const resumo = String(d.resumo || 'Ajuste aplicado.').slice(0, 300);
+  if (video) {
+    if (d.refazer_arte || !temArte) { (it.historico ||= []).push({ at: new Date().toISOString(), by, text: `Texto/roteiro ajustado pelo Hugo: ${resumo} O vídeo fica com o Vítor para refazer.` }); delete it.ajuste_em_andamento; store.saveContent(); return { status: 'ok', video: true, pendente: 'vitor', resumo }; }
+    concluir(`Ajustes aplicados pelo time: ${resumo}`, 'aguardando_aprovacao');
+    return { status: 'ok', refez_arte: false, resumo };
+  }
+  if (!d.refazer_arte && temArte) { concluir(`Ajustes aplicados pelo time: ${resumo}`, 'aguardando_aprovacao'); return { status: 'ok', refez_arte: false, resumo }; }
+  const laminas = Array.isArray(d.laminas_refazer) ? d.laminas_refazer : [];
+  const r = await recriarCriativo(id, by, { laminas, motivo: `Refazendo a arte com o ajuste pedido: ${pedido.slice(0, 200)}`, observacoes: `Ajuste aplicado: ${resumo} Confira antes de aprovar.`, statusSeFalhar: 'ajustes' });
+  if (r.status !== 'ok') return r; // aguardando_integracao / aguardando_ia / erro: a fila guarda e tenta de novo
+  concluir(`Ajustes aplicados pelo time: ${resumo}`);
+  return { status: 'ok', refez_arte: true, laminas: r.laminas, resumo };
+}
+
 // Peças que provavelmente saíram erradas: carrossel com UMA imagem só, gerada automaticamente, ainda não aprovado.
 export const carrosseisErrados = () => store.content().filter((it) => !it.arquivado && ehCarrosselItem(it) && ['aguardando_aprovacao', 'ajustes'].includes(it.status)
   && (it.arte_urls || []).length < 2 && !!it.arte_url && /gerado automaticamente/i.test(it.arte_nota || ''));

@@ -22,7 +22,7 @@ import { runTrafego } from './trafegoCmd.js';
 import * as linkedin from './platforms/linkedinPost.js';
 import { importarPautasDeArquivo, aplicarArtesDeArquivo } from './planilha.js';
 import { recursosIA, chat, resetSession, atenderPedidos, criarCriativos, autoDisponivel, autoRodando, rodarTodos, iaStatus, iaComProblema, msgIA, marcarIA, estimarRodada, execucaoDe, previsaoCriativo } from './agent.js';
-import { runCommand } from './commands.js';
+import { runCommand, pareceProducao } from './commands.js';
 import { criarRascunhoDoPedido } from './rascunho.js';
 import { verifyGoogleIdToken } from './googleAuth.js';
 import { cadastroAutoatendimento, cadastroAberto, diasDeTeste, packDoTeste, planosPublicos } from './saas/cadastro.js';
@@ -44,7 +44,7 @@ import { kitCompleto, getCliente, createItem, listItems, editItem, editarLegenda
 import { emailDoPedido, emailConfigurado } from './notificar.js';
 import { approveAction, rejectAction, pendingActions, proposeAction, recuperarAcoesIncertas } from './guardrails.js';
 import * as fila from './fila.js';
-import { pedirAtendimento, pedirRecriacao, recriarCarrosseisErrados } from './tarefas.js';
+import { pedirAtendimento, pedirRecriacao, recriarCarrosseisErrados, pedirAjustes } from './tarefas.js';
 import { ajustarArtesDoItem, ajustarArtesPendentes } from './enquadrar.js';
 import * as saude from './saude.js';
 import * as alertas from './alertas.js';
@@ -624,6 +624,7 @@ app.post('/api/chat', requireUser, async (req, res) => {
         if (d.modo === 'bloqueado') bloqueados.push(d.texto); else if (!reply.includes(d.texto)) reply += ' ' + d.texto;
       }
       if (bloqueados.length) reply += ' Ainda não começou: ' + bloqueados.join(' ');
+      if (cmd.ajuste) { const d = dispararAjuste(cmd.ajuste, req.user.email); reply += ' ' + d.texto; }
       store.log({ type: 'comando', by: req.user.email, cliente: cmd.cliente_id || null });
       return res.json({ reply, pending: pendingActions(), comando: true });
     }
@@ -632,8 +633,9 @@ app.post('/api/chat', requireUser, async (req, res) => {
     if (tr.handled) return res.json({ reply: tr.reply, acao: tr.acao, pending: pendingActions(), comando: true });
     // 3) caixa "Peça algo ao seu time" (visão geral): o que não é comando fixo vira PEDIDO registrado e entra em produção,
     //    em vez de virar só conversa com a IA (que podia responder sem registrar nada).
-    if (pedir) {
+    if (pedir || pareceProducao(message)) {
       const cl = getCliente(cliente);
+      if (!cl) return res.status(400).json({ error: 'Escolha o cliente no topo do painel para o time saber para quem produzir.' });
       if (!ehSuperAdmin(req.user)) { const l = podePedir(cl?.id); if (l.error) return res.status(403).json(l); }
       const r = createRequest({ cliente: cl?.id, texto: message }, req.user.email);
       if (r.error) return res.status(400).json({ error: r.error });
@@ -736,7 +738,12 @@ app.post('/api/render/:id/erro', requireWorker, (req, res) => out(res, marcarErr
 app.post('/api/render/:id/video', requireWorker, (req, res) => receberVideoPauta(req, res, 'vitor (render automático)', marcarPronto));
 // Botão de aprovação humana: só administradores. Aprovar dispara o agendamento da Mariana.
 app.post('/api/content/:id/approve', requireUser, requireAdmin, async (req, res) => out(res, await approveItem(req.params.id, req.user.email, { canais: req.body?.canais, modo: req.body?.modo })));
-app.post('/api/content/:id/changes', requireUser, (req, res) => out(res, requestChanges(req.params.id, req.body?.nota, req.user.email)));
+app.post('/api/content/:id/changes', requireUser, (req, res) => {
+  const r = requestChanges(req.params.id, req.body?.nota, req.user.email);
+  if (r.error) return out(res, r);
+  const d = dispararAjuste(r.item.id, req.user.email);
+  res.json({ ...r, automatico: d.modo, mensagem: d.texto, tarefa: d.tarefa });
+});
 app.post('/api/content/:id/schedule', requireUser, requireAdmin, async (req, res) => out(res, await scheduleItem(req.params.id, req.user.email, { agora: req.body?.modo === 'agora', data: req.body?.data })));
 app.post('/api/content/:id/cancel', requireUser, requireAdmin, (req, res) => out(res, cancelItem(req.params.id, req.user.email)));
 app.delete('/api/content/:id', requireUser, requireAdmin, (req, res) => out(res, deleteItem(req.params.id, req.user.email)));
@@ -755,6 +762,16 @@ const textoCriativo = (pedido) => ehVideo(pedido)
   : 'A geração automática de imagem está desligada no servidor: a arte fica com o Luiz e o post entra em Aprovação quando ela for registrada.';
 const rascunhoSemIA = () => process.env.RASCUNHO_SEM_IA === 'true';
 const textoEmail = () => (emailConfigurado() ? ' A solicitação foi enviada por e-mail para a administração.' : ' (O envio por e-mail não está configurado no servidor: faltam RESEND_API_KEY e MAIL_FROM.)');
+// Ajuste pedido numa peça volta para o time: o Hugo ajusta o texto e o Luiz refaz a arte; a peça volta para Aprovação.
+function dispararAjuste(id, por) {
+  const it = store.getContent(id);
+  const { tarefa } = pedirAjustes(id, { por: por || 'painel' });
+  if (!autoDisponivel()) return { modo: 'aguardando_ia', tarefa: tarefa.id, texto: 'Ajuste guardado na fila do time. Nenhuma IA está configurada no servidor: ele é aplicado sozinho quando uma for configurada.' };
+  if (iaComProblema()) return { modo: 'aguardando_ia', tarefa: tarefa.id, texto: `Ajuste guardado na fila do time: nenhuma IA está disponível agora (${iaStatus.erro}). Ele é aplicado sozinho quando ela voltar, sem precisar pedir de novo.` };
+  if (it && ehVideo(it)) return { modo: 'ia', tarefa: tarefa.id, texto: 'O Hugo já está ajustando o roteiro; o vídeo volta para o Vítor refazer e depois para Aprovação.' };
+  if (criativoAuto()) return { modo: 'ia', tarefa: tarefa.id, texto: 'O time já está aplicando: o Hugo ajusta o texto e o Luiz refaz a arte (no carrossel, só as lâminas afetadas). A peça volta para Aprovação em alguns minutos.' };
+  return { modo: 'ia', tarefa: tarefa.id, texto: 'O Hugo já está aplicando o ajuste no texto. A geração automática de imagem está desligada no servidor: se a arte precisar mudar, a peça espera a integração (ou o Luiz) e volta para Aprovação.' };
+}
 function dispararPedido(pedido) {
   const cl = getCliente(pedido.cliente_id);
   if (cl && !kitCompleto(cl.marca)) return { modo: 'bloqueado', texto: `O kit de marca de ${cl.nome} está incompleto: preencha a aba Marca para o time criar a pauta.` };
@@ -775,7 +792,11 @@ function dispararPedido(pedido) {
   }
   const aviso = iaComProblema() ? ` (IA indisponível: ${iaStatus.erro})` : '';
   // Sem IA: a solicitação fica registrada (lista "Solicitações enviadas") e vai por e-mail; ninguém recebe rascunho sem sentido.
-  if (pedido.fonte_id || !rascunhoSemIA()) return { modo: 'registrado', texto: `Solicitação registrada e aguardando produção.${textoEmail()} A IA do time está indisponível agora${iaComProblema() ? ' (' + iaStatus.erro + ')' : ''}; quando ela voltar, os pedidos abertos rodam sozinhos (ao reiniciar o servidor e todo dia às 7h).` };
+  if (pedido.fonte_id || !rascunhoSemIA()) {
+    // fica na fila persistente esperando a IA: roda sozinho assim que um provedor for configurado, sem pedir de novo
+    const { tarefa } = pedirAtendimento(pedido.cliente_id, { por: pedido.por || 'painel' });
+    return { modo: 'aguardando_ia', tarefa: tarefa.id, texto: `Solicitação registrada e guardada na fila do time.${textoEmail()} Nenhuma IA está configurada no servidor agora; o pedido roda sozinho assim que uma for configurada (ANTHROPIC_API_KEY, OPENAI_API_KEY ou GEMINI_API_KEY).` };
+  }
   const r = criarRascunhoDoPedido(pedido);
   if (r.error) return { modo: 'erro', texto: r.error };
   const comCriativo = !ehVideo(pedido) && criativoAuto();
