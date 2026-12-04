@@ -791,7 +791,7 @@ function executarTriagem(tri, user) {
     if (r.error) { partes.push(`"${a.titulo}": ${r.error}`); continue; }
     const d = dispararAjuste(a.item_id, by);
     feitos.ajustes.push(a.item_id);
-    partes.push(`Ajuste em "${a.titulo}": ${a.instrucao}. ${d.texto}`);
+    partes.push(`Ajuste em "${a.titulo}": ${a.instrucao.replace(/[.!\s]+$/, '')}. ${d.texto}`);
   }
   partes.push(...tri.avisos);
   if (tri.duvida) partes.push(tri.duvida);
@@ -804,6 +804,10 @@ function dispararAjuste(id, por) {
   if (!autoDisponivel()) return { modo: 'aguardando_ia', tarefa: tarefa.id, texto: 'Ajuste guardado na fila do time. Nenhuma IA está configurada no servidor: ele é aplicado sozinho quando uma for configurada.' };
   if (iaComProblema()) return { modo: 'aguardando_ia', tarefa: tarefa.id, texto: `Ajuste guardado na fila do time: nenhuma IA está disponível agora (${iaStatus.erro}). Ele é aplicado sozinho quando ela voltar, sem precisar pedir de novo.` };
   if (it && ehVideo(it)) return { modo: 'ia', tarefa: tarefa.id, texto: 'O Hugo já está ajustando o roteiro; o vídeo volta para o Vítor refazer e depois para Aprovação.' };
+  // peça ainda sem arte: o texto é ajustado agora e a arte sai depois, já com o ajuste (pela fila de criativos)
+  if (it && !it.arte_url && !(it.arte_urls || []).length) return { modo: 'ia', tarefa: tarefa.id, texto: criativoAuto()
+    ? 'O Hugo já está ajustando o texto. A peça ainda não tem arte: o Luiz cria a arte já com o ajuste e ela entra em Aprovação quando a arte ficar pronta (se o teto diário de imagens tiver acabado, no dia seguinte).'
+    : 'O Hugo já está ajustando o texto. A peça ainda não tem arte e a geração automática de imagem está desligada: a arte fica com o Luiz.' };
   if (criativoAuto()) return { modo: 'ia', tarefa: tarefa.id, texto: 'O time já está aplicando: o Hugo ajusta o texto e o Luiz refaz a arte (no carrossel, só as lâminas afetadas). A peça volta para Aprovação em alguns minutos.' };
   return { modo: 'ia', tarefa: tarefa.id, texto: 'O Hugo já está aplicando o ajuste no texto. A geração automática de imagem está desligada no servidor: se a arte precisar mudar, a peça espera a integração (ou o Luiz) e volta para Aprovação.' };
 }

@@ -63,6 +63,7 @@ try {
   let r = await api('/api/chat', { method: 'POST', token: tk, body: { message: 'Quero dois carrosséis sobre constância pra dia 10/01 e aquele post de constância fica melhor com fundo preto', cliente: 'disco' } });
   ok(r.status === 200 && r.data.comando && triagens === 1, 'o prompt passou pela triagem da IA');
   ok(/Pedido: 2 × Carrossel/.test(r.data.reply) && /Ajuste em "Post antigo sobre constância"/.test(r.data.reply), `a resposta diz o que o time vai fazer: ${String(r.data.reply).slice(0, 160)}`);
+  ok(/ainda não tem arte/.test(r.data.reply) && !/Aprovação em alguns minutos/.test(r.data.reply) && !r.data.reply.includes('..'), 'peça sem arte: a resposta não promete Aprovação em minutos e não sai com ponto duplicado');
   ok(/Não identifiquei a peça/.test(r.data.reply), 'ajuste de peça inexistente vira aviso (não quebra o resto)');
   const peds = (await api('/api/requests?cliente=disco', { token: tk })).data.pedidos || [];
   const ped = peds.find((p) => p.formato_midia === 'ig_carrossel');
