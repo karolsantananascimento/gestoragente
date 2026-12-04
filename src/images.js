@@ -5,8 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { store } from './store.js';
 import { NotConfigured } from './http.js';
+import { ALVOS, enquadrar } from './enquadrar.js';
 
-const SIZES = { retrato: '1024x1536', quadrado: '1024x1024', paisagem: '1536x1024' };
+const SIZES = { retrato: '1024x1536', story: '1024x1536', quadrado: '1024x1024', paisagem: '1536x1024' };
 
 // Estilo fixo da Disco, anexado a todo pedido, para as imagens saírem no padrão da marca.
 function brandPrompt(prompt, b = {}, disco = true) {
@@ -38,6 +39,11 @@ function referencias(b = {}) {
 
 // Cada imagem é UMA peça: a IA de imagem tende a desenhar o carrossel inteiro numa grade se o briefing citar várias lâminas.
 const UMA_PECA = 'Uma única peça ocupando a imagem inteira, de borda a borda: nunca monte grade, mosaico, colagem, prévia de feed nem várias lâminas ou telas lado a lado.';
+// A imagem sai em 2:3 e é enquadrada depois no tamanho final: retrato → 4:5 (~8% sai em cima e embaixo); story → 9:16 (~8% sai de cada lado).
+const ZONA_SEGURA = {
+  retrato: 'Margem de segurança: mantenha todo o texto, o logotipo e os elementos importantes longe das bordas de cima e de baixo (deixe pelo menos 12% da altura livre em cada uma, só com fundo), porque a arte será recortada para 4:5.',
+  story: 'Margem de segurança: mantenha todo o texto, o logotipo e os elementos importantes longe das bordas laterais (deixe pelo menos 12% da largura livre de cada lado, só com fundo), porque a arte será recortada para 9:16.',
+};
 function promptCompleto(prompt, texto, b = {}, disco = true) {
   if (!disco) {
     return [prompt.trim(), '', `Crie uma arte final de redes sociais da marca ${b.nome} seguindo o estilo: ${b.estilo_visual || b.regras_visuais || ''}${b.cores ? ` Paleta: ${b.cores}.` : ''} Copie o padrão visual das imagens de referência anexas, se houver, sem copiar o conteúdo.`,
@@ -73,7 +79,7 @@ export async function gerarImagem({ prompt, formato = 'retrato', modo = 'fundo',
   const disco = !!cl.padrao;
   const refs = completo ? referencias(brand) : [];
   const size = config.openaiImageSizes[formato] || SIZES[formato] || SIZES.retrato;
-  const body = { model: config.openaiImageModel, prompt: completo ? promptCompleto(prompt, texto, brand, disco) : brandPrompt(prompt, brand, disco), size, n: 1, quality: completo ? config.openaiImageQualityFinal : config.openaiImageQuality, output_format: 'jpeg', output_compression: 90 };
+  const body = { model: config.openaiImageModel, prompt: [completo ? promptCompleto(prompt, texto, brand, disco) : brandPrompt(prompt, brand, disco), ZONA_SEGURA[formato]].filter(Boolean).join('\n'), size, n: 1, quality: completo ? config.openaiImageQualityFinal : config.openaiImageQuality, output_format: 'jpeg', output_compression: 90 };
   if (config.dryRun) return { status: 'simulado', aviso: 'DRY_RUN ligado: nenhuma imagem foi gerada nem cobrada.', pedido: { ...body, prompt: body.prompt.slice(0, 200) + '…' } };
 
   let r;
@@ -95,8 +101,11 @@ export async function gerarImagem({ prompt, formato = 'retrato', modo = 'fundo',
   if (!r.ok) return { error: `OpenAI recusou o pedido (HTTP ${r.status}): ${j.error?.message || 'sem detalhe'}` };
   const b64 = j.data?.[0]?.b64_json;
   if (!b64) return { error: 'A OpenAI não devolveu imagem.' };
+  // Tamanho final do feed/carrossel (4:5 ou 1:1): recorta só fundo; se houver conteúdo na borda, completa as laterais.
+  let buf = Buffer.from(b64, 'base64'); let enquadramento = 'original';
+  if (ALVOS[formato]) { try { const e = await enquadrar(buf, ALVOS[formato]); buf = e.buf; enquadramento = e.modo; } catch (e) { console.error('[imagem] enquadrar:', e.message); } }
   const id = crypto.randomBytes(16).toString('hex');
-  await store.setMedia(id, { type: 'image/jpeg', data: b64, at: new Date().toISOString() });
+  await store.setMedia(id, { type: 'image/jpeg', buf, at: new Date().toISOString() });
   store.log({ type: 'imagem_gerada', id, modelo: config.openaiImageModel });
-  return { status: 'ok', imagem_url: `${origin}/media/${id}`, formato: body.size, modo, referencias_usadas: refs.length, proximo_passo: completo ? 'Confira cada palavra da arte. Se estiver correta, registre com luiz_registrar_arte usando imagem_url (ela já é um link estável do sistema). Se houver erro de texto, gere de novo ou corrija no Canva.' : 'Envie essa imagem ao Canva (upload-asset-from-url) e use como fundo do design; aplique título (Anton), logo e CTA no Canva.' };
+  return { status: 'ok', imagem_url: `${origin}/media/${id}`, formato: ALVOS[formato] && enquadramento !== 'original' ? ALVOS[formato].join('x') : body.size, enquadramento, modo, referencias_usadas: refs.length, proximo_passo: completo ? 'Confira cada palavra da arte. Se estiver correta, registre com luiz_registrar_arte usando imagem_url (ela já é um link estável do sistema). Se houver erro de texto, gere de novo ou corrija no Canva.' : 'Envie essa imagem ao Canva (upload-asset-from-url) e use como fundo do design; aplique título (Anton), logo e CTA no Canva.' };
 }

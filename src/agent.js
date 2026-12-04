@@ -204,7 +204,7 @@ export async function atenderPedidos(clienteId, { completarMeta = false } = {}) 
 // Pauta solicitada já sai com o criativo: para cada pauta de imagem recém-criada, gera a arte (OpenAI, padrão da marca)
 // e registra no card, que vai direto para "Para aprovação". Sem OPENAI_API_KEY, em DRY_RUN ou se a geração falhar,
 // o card continua em produção (em_arte) na mesma coluna, e o Luiz/Canva pode entregar a arte depois. Vídeo segue com o Vítor.
-const FORMATO_IMG = { google_display: 'paisagem' };
+const FORMATO_IMG = { google_display: 'paisagem', ig_story: 'story', story: 'story' };
 // Texto escrito na arte: o que o Hugo definiu (texto_arte); no carrossel, a capa. O título é interno e só entra em último caso.
 const textoArte = (it) => {
   if (String(it.texto_arte || '').trim()) return it.texto_arte.trim().slice(0, 300);

@@ -45,6 +45,7 @@ import { emailDoPedido, emailConfigurado } from './notificar.js';
 import { approveAction, rejectAction, pendingActions, proposeAction, recuperarAcoesIncertas } from './guardrails.js';
 import * as fila from './fila.js';
 import { pedirAtendimento, pedirRecriacao, recriarCarrosseisErrados } from './tarefas.js';
+import { ajustarArtesDoItem, ajustarArtesPendentes } from './enquadrar.js';
 import * as saude from './saude.js';
 import * as alertas from './alertas.js';
 import * as gerente from './ia/gerente.js';
@@ -974,6 +975,13 @@ app.put('/api/saude/alertas', requireUser, requireSuper, (req, res) => {
   res.json({ ok: true, limiares: alertas.limiares() });
 });
 // Recria a arte de uma peça (ex.: carrossel que saiu como uma imagem só). Vai para a fila: sobrevive a reinício e não duplica.
+// Enquadra as artes já prontas em 4:5 (1080x1350) sem gerar de novo: recorta só fundo; com conteúdo na borda, completa as laterais.
+app.post('/api/content/:id/enquadrar-artes', requireUser, requireAdmin, async (req, res) => {
+  const it = store.getContent(req.params.id); if (!it) return res.status(404).json({ error: 'Conteúdo não encontrado.' });
+  if (it.status === 'publicado' || it.arquivado) return res.status(400).json({ error: 'Esta peça já foi publicada.' });
+  try { const r = await ajustarArtesDoItem(it, { forcar: !!req.body?.forcar }); await store.flush(); res.json({ ...r, arte_urls: it.arte_urls, arte_url: it.arte_url, mensagem: r.alteradas ? `${r.alteradas} arte(s) ajustada(s) para 1080x1350.` : 'As artes já estão no tamanho do feed.' }); }
+  catch (e) { res.status(500).json({ error: `Não foi possível ajustar as artes: ${e.message}` }); }
+});
 app.post('/api/content/:id/recriar-arte', requireUser, requireAdmin, (req, res) => {
   const it = store.getContent(req.params.id); if (!it) return res.status(404).json({ error: 'Conteúdo não encontrado.' });
   if (['publicado', 'agendado', 'aprovado', 'cancelado'].includes(it.status) || it.arquivado) return res.status(400).json({ error: 'Só dá para recriar a arte antes da aprovação.' });
@@ -1112,6 +1120,10 @@ setInterval(() => {
 // Alertas preventivos (deduplicados) a cada minuto.
 setInterval(() => alertas.avaliar().catch((e) => console.error('[alertas]', e.message)), 60_000).unref();
 setTimeout(() => alertas.avaliar().catch((e) => console.error('[alertas]', e.message)), 15_000).unref();
+if (!store.settings().enquadrar_45_20261204) { // ajuste único pedido em 04/12/2026: lâminas geradas em 2:3 passam para 4:5 (1080x1350)
+  store.setSettings({ enquadrar_45_20261204: true });
+  setTimeout(() => ajustarArtesPendentes().then((f) => console.log(`[conteudo] artes enquadradas em 4:5: ${f.length ? f.map((x) => `${x.id} (${x.alteradas})`).join(', ') : 'nenhuma'}`)).catch((e) => console.error('[enquadrar]', e.message)), 25_000).unref();
+}
 if (!store.settings().carrossel_errado_20261203) { // ajuste único pedido em 03/12/2026: recria os carrosséis que saíram como uma imagem só
   const ids = recriarCarrosseisErrados('sistema'); store.setSettings({ carrossel_errado_20261203: true });
   console.log(`[conteudo] carrossel(éis) para recriar: ${ids.length ? ids.join(', ') : 'nenhum'}`);
