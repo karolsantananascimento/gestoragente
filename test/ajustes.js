@@ -113,6 +113,26 @@ ok(ap.error && /imagem só/.test(ap.error) && store.getContent('car3').status ==
 ok(['crie 3 posts sobre atendimento', 'faça um carrossel sobre black friday', 'preciso de um reels para sexta', 'quero 2 stories da promoção'].every(pareceProducao), 'chat reconhece pedido de produção (posts, carrossel, reels, stories)');
 ok(!['como está o desempenho dos posts?', 'crie uma campanha no meta', 'o que você acha do carrossel?', 'oi, tudo bem?'].some(pareceProducao), 'pergunta, conversa e tráfego pago continuam indo para a conversa');
 
+// 9) Peça ainda sem arte: o ajuste muda o texto, a peça volta para "Em arte" e o Luiz cria a arte já ajustada (nunca vai
+//    para Aprovação sem arte)
+store.addContent(base({ id: 'semarte', status: 'em_arte', titulo: 'Sem arte', formato: 'feed', formato_midia: 'ig_feed', arte_url: '', texto_arte: 'Antigo' }));
+requestChanges('semarte', 'Troque o texto da arte para "Novo".', 'cliente@x');
+decisao = { texto_arte: 'Novo', refazer_arte: true, resumo: 'Texto trocado.' };
+r = await aplicarAjustes('semarte');
+it = store.getContent('semarte');
+ok(r.status === 'ok' && r.pendente === 'criativo' && it.status === 'em_arte' && it.texto_arte === 'Novo' && !it.arte_url && !it.feedback, 'sem arte: texto ajustado e a peça volta para Em arte (não vai para Aprovação sem arte)');
+// 10) Teto diário no meio do ajuste: a tarefa espera o dia seguinte (não queima tentativas nem falha)
+const u10 = await midia();
+store.addContent(base({ id: 'teto1', titulo: 'Teto', formato: 'feed', formato_midia: 'ig_feed', arte_url: u10 }));
+requestChanges('teto1', 'Troque a cor do fundo para azul.', 'cliente@x');
+decisao = { briefing_arte: 'Fundo azul.', refazer_arte: true, resumo: 'Fundo azul.' };
+config.imageDailyCap = 0;
+const tt = pedirAjustes('teto1').tarefa;
+for (let k = 0; k < 20 && !['nova_tentativa', 'concluida', 'falhou'].includes(fila.tarefa(tt.id)?.estado); k++) { await fila.ciclo(); await new Promise((ok2) => setTimeout(ok2, 50)); }
+const est = fila.tarefa(tt.id);
+ok(est.estado === 'nova_tentativa' && est.tentativas === 0 && Date.parse(est.proxima_em) > Date.now() + 60e3 && store.getContent('teto1').status === 'ajustes', 'teto diário no ajuste: espera o dia seguinte sem gastar tentativa; a peça segue em ajustes');
+config.imageDailyCap = 50;
+
 fila.pararWorker?.();
 fs.rmSync(DIR, { recursive: true, force: true });
 if (falhas) { console.log(`\n${falhas} falha(s)`); process.exit(1); }
