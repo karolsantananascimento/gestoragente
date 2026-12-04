@@ -230,7 +230,7 @@ const promptLamina = (it, i, n) => [
   i === 0 ? 'É a capa: título grande, gancho forte.' : i === n - 1 ? 'É a última lâmina: fechamento com a chamada para ação.' : 'Lâmina de conteúdo: mesma identidade da capa.',
   `Pode trazer a numeração discreta ${String(i + 1).padStart(2, '0')} / ${String(n).padStart(2, '0')} num canto.`,
 ].join('\n');
-async function criarCarrossel(it) {
+async function criarCarrossel(it, { semTeto = false } = {}) {
   const n = it.slides.length; const erros = [];
   // Lâminas que já saíram numa tentativa anterior são reaproveitadas: a nova tentativa só gera as que faltam.
   const urls = Array.isArray(it.arte_parcial) && it.arte_parcial.length === n ? it.arte_parcial.slice() : new Array(n).fill(null);
@@ -239,7 +239,7 @@ async function criarCarrossel(it) {
   await Promise.all(Array.from({ length: Math.min(IMG_PARALELO, faltam.length) }, async () => {
     while (k < faltam.length) {
       const i = faltam[k++]; const s = it.slides[i];
-      const g = await gerarImagem({ prompt: promptLamina(it, i, n), formato: 'retrato', modo: 'arte_completa', texto: [s.titulo, s.texto].filter(Boolean).join('\n').slice(0, 300), cliente: it.cliente_id }).catch((e) => ({ error: String(e.message || e) }));
+      const g = await gerarImagem({ prompt: promptLamina(it, i, n), formato: 'retrato', modo: 'arte_completa', texto: [s.titulo, s.texto].filter(Boolean).join('\n').slice(0, 300), cliente: it.cliente_id, semTeto }).catch((e) => ({ error: String(e.message || e) }));
       if (g?.status === 'ok') urls[i] = g.imagem_url; else erros.push(`lâmina ${i + 1}: ${g?.error || g?.aviso || g?.status}`);
     }
   }));
@@ -247,7 +247,7 @@ async function criarCarrossel(it) {
   delete it.arte_parcial;
   return { status: 'ok', urls };
 }
-export async function criarCriativos(ids = []) {
+export async function criarCriativos(ids = [], { semTeto = false } = {}) {
   const fila = ids.filter((id) => { const it = listItems().find((c) => c.id === id); return it && it.status === 'em_arte' && !ehVideo(it) && !it.arte_url; });
   const out = [];
   const gerar = async (id) => {
@@ -263,13 +263,13 @@ export async function criarCriativos(ids = []) {
         it.slides = sl; store.saveContent();
       }
       if (ehCarrossel(it) && (it.slides || []).length >= 2) {
-        const c = await criarCarrossel(it);
+        const c = await criarCarrossel(it, { semTeto });
         if (c.status !== 'ok') { out.push({ id, status: 'erro', erro: c.erro, prontas: c.prontas }); return; }
         const r = await submitArt(id, { arte_urls: c.urls, observacoes: `Carrossel gerado automaticamente: ${c.urls.length} lâminas, uma imagem por lâmina. Confira o texto de cada uma antes de aprovar.` }, 'auto:luiz');
         out.push({ id, status: r.error ? 'erro' : 'ok', erro: r.error, laminas: c.urls.length, ms: Date.now() - t0 });
         return;
       }
-      const g = await gerarImagem({ prompt: it.briefing_arte || it.titulo, formato: FORMATO_IMG[it.formato_midia] || 'retrato', modo: 'arte_completa', texto: textoArte(it), cliente: it.cliente_id });
+      const g = await gerarImagem({ prompt: it.briefing_arte || it.titulo, formato: FORMATO_IMG[it.formato_midia] || 'retrato', modo: 'arte_completa', texto: textoArte(it), cliente: it.cliente_id, semTeto });
       if (g?.status !== 'ok') { out.push({ id, status: g?.status || 'erro', erro: g?.error || g?.aviso }); return; }
       const r = await submitArt(id, { arte_url: g.imagem_url, observacoes: 'Criativo gerado automaticamente junto com a pauta. Confira o texto da arte antes de aprovar.' }, 'auto:luiz');
       out.push({ id, status: r.error ? 'erro' : 'ok', erro: r.error, ms: Date.now() - t0 });

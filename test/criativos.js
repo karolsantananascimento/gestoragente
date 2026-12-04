@@ -98,6 +98,20 @@ t = await rodar(tarefa.id, { adiantar: false, ate: ['aguardando_integracao', 'co
 ok(t.estado === 'aguardando_integracao', 'sem OPENAI_API_KEY: tarefa espera a chave ser configurada');
 config.openaiKey = chave;
 
+// 7) Gerar agora (decisão do administrador): passa do teto só para esta peça; as outras continuam esperando
+store.addContent(base({ id: 'feed4', titulo: 'Feed 4', formato: 'feed', formato_midia: 'ig_feed', texto_arte: 'Agora' }));
+store.addContent(base({ id: 'feed5', titulo: 'Feed 5', formato: 'feed', formato_midia: 'ig_feed', texto_arte: 'Espera' }));
+config.imageDailyCap = 0;
+const t4 = pedirCriativo('feed4').tarefa; const t5 = pedirCriativo('feed5').tarefa;
+await rodar(t4.id); await rodar(t5.id);
+ok(t4.estado === 'nova_tentativa' && t5.estado === 'nova_tentativa', 'com o teto esgotado as duas peças esperam o dia seguinte');
+const ag = pedirCriativo('feed4', { por: 'admin@x', agora: true });
+ok(ag.tarefa.id === t4.id, 'gerar agora reaproveita a tarefa que esperava (não duplica)');
+await rodar(t4.id);
+ok(t4.estado === 'concluida' && store.getContent('feed4').status === 'aguardando_aprovacao', 'gerar agora: a peça sai mesmo com o teto esgotado');
+ok(fila.tarefa(t5.id).estado === 'nova_tentativa' && store.getContent('feed5').status === 'em_arte', 'as outras peças continuam respeitando o teto');
+config.imageDailyCap = 50;
+
 fila.pararWorker?.();
 fs.rmSync(DIR, { recursive: true, force: true });
 if (falhas) { console.log(`\n${falhas} falha(s)`); process.exit(1); }

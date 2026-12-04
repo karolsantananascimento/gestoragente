@@ -1,6 +1,6 @@
 // Tarefas da fila persistente (src/fila.js). Cada tipo diz o que precisa (IA, integração) e o que fazer quando falta:
 // nada é descartado; a tarefa espera no estado certo e volta sozinha quando a dependência volta.
-import { registrar, enfileirar, AguardarIA, AguardarIntegracao, Adiar } from './fila.js';
+import { registrar, enfileirar, reprocessar, cutucar, AguardarIA, AguardarIntegracao, Adiar } from './fila.js';
 import * as gerente from './ia/gerente.js';
 import { atenderPedidos, recriarCriativo, criarCriativos, carrosseisErrados, aplicarAjustes } from './agent.js';
 import { listRequests, listItems, ehVideo } from './content.js';
@@ -64,12 +64,12 @@ registrar('ajustes.aplicar', async ({ id, by }) => {
 // parada em "Em arte" para sempre. Agora a tarefa é persistente e só termina quando a arte sai.
 // Idempotente: peça que já tem arte (ou saiu de "Em arte") encerra sem gerar nada.
 export const fimDoDiaUTC = (agora = Date.now()) => { const d = new Date(agora); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 0, 5); };
-registrar('criativo.criar', async ({ id }) => {
+registrar('criativo.criar', async ({ id, semTeto = false }) => {
   const it = store.getContent(id);
   if (!it || it.arquivado || it.status !== 'em_arte' || it.arte_url || ehVideo(it)) return { status: 'nada_a_fazer' };
   if (!config.openaiKey) throw new AguardarIntegracao('OPENAI_API_KEY não configurada: o criativo sai assim que a chave for configurada.', Date.now() + 30 * 60e3);
   if (config.dryRun) throw new AguardarIntegracao('Modo simulação (DRY_RUN): nenhuma imagem é gerada.', Date.now() + 30 * 60e3);
-  const [r] = await criarCriativos([id]);
+  const [r] = await criarCriativos([id], { semTeto });
   if (!r || r.status === 'ok') return r || { status: 'nada_a_fazer' };
   const erro = String(r.erro || r.status || 'erro');
   if (/Teto diário/i.test(erro)) throw new Adiar(`${erro} Continua sozinho amanhã.`, fimDoDiaUTC());
@@ -98,8 +98,17 @@ export function pedirAjustes(id, { por = 'sistema' } = {}) {
   const atual = store.bag('fila').find((t) => t.chave === base && t.estado === 'em_execucao');
   return enfileirar('ajustes.aplicar', { id, by: por }, { chave: atual ? `${base}:seguinte` : base, cliente: it?.cliente_id, tenant: it ? projetoDoCliente(it.cliente_id) : null, prioridade: 2, por });
 }
-export function pedirCriativo(id, { por = 'sistema' } = {}) {
+// agora=true: decisão de um administrador de gerar já, mesmo passando do teto diário (a tarefa que esperava o teto
+// é reaproveitada e roda na hora; o excesso fica registrado no log).
+export function pedirCriativo(id, { por = 'sistema', agora = false } = {}) {
   const it = store.getContent(id);
+  if (agora) {
+    const r = enfileirar('criativo.criar', { id, semTeto: true }, { chave: `criativo:${id}`, cliente: it?.cliente_id, tenant: it ? projetoDoCliente(it.cliente_id) : null, prioridade: 1, por });
+    if (r.existente && r.tarefa.estado !== 'em_execucao' && r.tarefa.estado !== 'concluida') { r.tarefa.payload = { ...r.tarefa.payload, semTeto: true }; r.tarefa.prioridade = 1; reprocessar(r.tarefa.id, por); }
+    else cutucar();
+    store.log({ type: 'criativo_agora', id, por, tarefa: r.tarefa.id });
+    return r;
+  }
   return enfileirar('criativo.criar', { id }, { chave: `criativo:${id}`, cliente: it?.cliente_id, tenant: it ? projetoDoCliente(it.cliente_id) : null, prioridade: 3, por });
 }
 // Varredura: toda peça de imagem parada em "Em arte" sem arte entra na fila do Luiz (a chave impede duplicar).
