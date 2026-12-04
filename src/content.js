@@ -345,6 +345,8 @@ export async function approveItem(id, by, opts = {}) {
   if (it.arquivado) return { error: 'Este conteúdo está arquivado. Restaure antes de aprovar.' };
   if (it.status !== 'aguardando_aprovacao') return { error: `Este conteúdo está "${STATUS[it.status]}", não aguarda aprovação.` };
   if (!it.arte_url && !it.video_url) return { error: ehVideo(it) ? 'Sem vídeo registrado (o editor precisa entregar o link https do vídeo).' : 'Sem arte registrada.' };
+  // Carrossel com uma imagem só sai no Instagram como post único (e, se a IA desenhou as lâminas juntas, como um mosaico).
+  if (!ehVideo(it) && (it.formato_midia === 'ig_carrossel' || /carrossel/i.test(it.formato || '')) && (it.arte_urls || []).length < 2) return { error: 'Este carrossel tem uma imagem só: ele sairia como post único (ou como um mosaico das lâminas). Envie uma imagem por lâmina, ou peça ao time para refazer a arte, antes de aprovar.' };
   const agora = opts.modo === 'agora';
   if (opts.modo && !['agora', 'agendar'].includes(opts.modo)) return { error: 'Modo inválido. Use "agendar" ou "agora".' };
   if (!agora && !it.data_publicacao) return { error: 'Defina a data de publicação antes de aprovar (ou escolha publicar agora).' };

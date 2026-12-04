@@ -250,6 +250,13 @@ export async function criarCriativos(ids = []) {
     if (!it || it.status !== 'em_arte' || it.arte_url) return;
     const t0 = Date.now();
     try {
+      // Carrossel sem roteiro lâmina por lâmina (as lâminas vieram só no briefing): monta o roteiro ANTES de gerar.
+      // Sem isso, saía UMA imagem com o briefing inteiro e a IA de imagem desenhava as lâminas todas num mosaico.
+      if (ehCarrossel(it) && (it.slides || []).length < 2) {
+        const sl = laminasDoBriefing(it) || (gerente.algumDisponivel() ? await laminasPorIA(it) : null);
+        if (!sl) { out.push({ id, status: 'erro', erro: 'Carrossel sem roteiro de lâminas e sem IA para escrevê-lo: fica com o Luiz.' }); return; }
+        it.slides = sl; store.saveContent();
+      }
       if (ehCarrossel(it) && (it.slides || []).length >= 2) {
         const c = await criarCarrossel(it);
         if (c.status !== 'ok') { out.push({ id, status: 'erro', erro: c.erro }); return; }

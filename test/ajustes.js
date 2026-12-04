@@ -11,8 +11,8 @@ const { store } = await import('../src/store.js');
 await store.init();
 const { PROVEDORES } = await import('../src/ia/adaptadores.js');
 const { config } = await import('../src/config.js');
-const { aplicarAjustes } = await import('../src/agent.js');
-const { requestChanges } = await import('../src/content.js');
+const { aplicarAjustes, criarCriativos } = await import('../src/agent.js');
+const { requestChanges, approveItem } = await import('../src/content.js');
 const { pedirAjustes } = await import('../src/tarefas.js');
 const fila = await import('../src/fila.js');
 const { pareceProducao } = await import('../src/commands.js');
@@ -28,9 +28,9 @@ PROVEDORES.anthropic.gerar = async (req) => {
 };
 // OpenAI de imagem simulada: devolve uma imagem 2:3 válida
 const img = (await sharp({ create: { width: 1024, height: 1536, channels: 3, background: '#111' } }).jpeg().toBuffer()).toString('base64');
-let imagens = 0;
-globalThis.fetch = async (url) => {
-  if (String(url).includes('api.openai.com/v1/images')) { imagens++; return new Response(JSON.stringify({ data: [{ b64_json: img }] }), { status: 200, headers: { 'content-type': 'application/json' } }); }
+let imagens = 0; const promptsImagem = [];
+globalThis.fetch = async (url, opts = {}) => {
+  if (String(url).includes('api.openai.com/v1/images')) { imagens++; try { promptsImagem.push(JSON.parse(opts.body).prompt); } catch { promptsImagem.push(String(opts.body?.get?.('prompt') || '')); } return new Response(JSON.stringify({ data: [{ b64_json: img }] }), { status: 200, headers: { 'content-type': 'application/json' } }); }
   return new Response('{}', { status: 404 });
 };
 
@@ -94,6 +94,20 @@ const { tarefa } = pedirAjustes('feed3', { por: 'cliente@x' });
 ok(pedirAjustes('feed3').tarefa.id === tarefa.id, 'pedir de novo não duplica a tarefa (idempotente)');
 for (let i = 0; i < 20 && !['concluida', 'falhou'].includes(fila.tarefa(tarefa.id)?.estado); i++) { await fila.ciclo(); await new Promise((ok2) => setTimeout(ok2, 50)); }
 ok(fila.tarefa(tarefa.id)?.estado === 'concluida' && store.getContent('feed3').status === 'aguardando_aprovacao', 'worker aplica o ajuste e a peça volta para Aprovação');
+
+// 7) Carrossel com as lâminas só no briefing: vira uma imagem por lâmina (nunca um mosaico numa imagem só)
+imagens = 0;
+store.addContent(base({ id: 'car2', status: 'em_arte', titulo: 'Marketing 2027', formato: 'carrossel', formato_midia: 'ig_carrossel', slides: [], arte_url: '', briefing_arte: 'Estilo Disco, fundo preto.\nCapa: O marketing de 2027 não precisa de mais um executor\nLâmina 2: O que está mudando | A IA já faz boa parte da execução\nLâmina 3: Execução deixou de ser o gargalo' }));
+promptsImagem.length = 0;
+const cc = await criarCriativos(['car2']);
+it = store.getContent('car2');
+ok(cc[0]?.status === 'ok' && imagens === 3 && it.arte_urls.length === 3 && it.slides.length === 3, 'carrossel sem roteiro: lâminas lidas do briefing, 3 imagens separadas');
+ok(promptsImagem.length === 3 && promptsImagem.every((p) => new Set(p.match(/gargalo|O que está mudando|precisa de mais um executor/g) || []).size === 1), 'cada imagem recebe só o texto da própria lâmina (sem o briefing inteiro)');
+// 8) Aprovação recusa carrossel com uma imagem só
+const u8 = await midia();
+store.addContent(base({ id: 'car3', titulo: 'Carrossel mosaico', formato: 'carrossel', formato_midia: 'ig_carrossel', arte_url: u8, arte_urls: [], data_publicacao: new Date(Date.now() + 864e5).toISOString() }));
+const ap = await approveItem('car3', 'admin@x');
+ok(ap.error && /imagem só/.test(ap.error) && store.getContent('car3').status === 'aguardando_aprovacao', 'aprovação recusa carrossel com uma imagem só (sairia como post único ou mosaico)');
 
 // 6) Chat: pedido de produção vira pedido ao time; conversa e tráfego não
 ok(['crie 3 posts sobre atendimento', 'faça um carrossel sobre black friday', 'preciso de um reels para sexta', 'quero 2 stories da promoção'].every(pareceProducao), 'chat reconhece pedido de produção (posts, carrossel, reels, stories)');
