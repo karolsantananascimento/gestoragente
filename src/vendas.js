@@ -9,6 +9,7 @@ import { parseCsv } from './planilha.js';
 import * as wa from './platforms/whatsapp.js';
 import * as dm from './platforms/metaDm.js';
 import * as email from './platforms/email.js';
+import { agentePausado } from './fila.js';
 
 // Modelo do Felipe: o principal por padrão; AI_MODEL_FELIPE=claude-haiku-5-5 corta o custo das conversas (mensagens curtas).
 const MODEL_FELIPE = () => process.env.AI_MODEL_FELIPE || config.model;
@@ -575,6 +576,7 @@ export function decidirDisparo(id, aprovar, by) {
 
 // ---------- Ciclo automático (a cada minuto) ----------
 export async function tick() {
+  if (agentePausado('felipe')) return { parado: 'pausado na Saúde Operacional' }; // botão de emergência / Felipe pausado
   if (!config.dryRun && !wa.configurado() && !dm.configurado() && !email.configurado()) return { parado: 'canais não configurados' };
   const v = store.vendas(); let feitos = 0;
   // 1) disparos aprovados

@@ -38,6 +38,8 @@ const normalize = (s) => {
   s.integracoes ||= {};
   s.cerebro ||= { memorias: [] }; s.cerebro.memorias ||= [];
   s.tenants ||= []; s.uso ||= {};
+  // Arquitetura operacional: fila persistente de tarefas, estado dos provedores de IA e incidentes (Saúde Operacional).
+  s.fila ||= []; s.ia ||= {}; s.incidentes ||= [];
   s.assinaturas ||= []; s.packs ||= {}; // assinaturas dos projetos e ajustes dos packs (src/saas/assinaturas.js)
   s.assinaturas = s.assinaturas.filter((a) => a.projeto_id); // formato antigo (assinatura por cliente) nunca foi para produção
   for (const u of s.users) u.tenant_id ||= 'principal';
@@ -176,6 +178,15 @@ export const store = {
     await writing;
   },
   pendente: () => !!(pool && (pendingSave || inflight)),
+  // Saúde do armazenamento: latência de uma consulta trivial (Postgres) ou acesso à pasta de dados (arquivo).
+  async ping() {
+    const t0 = Date.now();
+    try {
+      if (pool) await pool.query('select 1');
+      else { fs.mkdirSync(config.dataDir, { recursive: true }); fs.accessSync(config.dataDir, fs.constants.W_OK); }
+      return { ok: true, ms: Date.now() - t0, modo: pool ? 'postgres' : 'arquivo', conexoes: pool ? { total: pool.totalCount, ociosas: pool.idleCount, esperando: pool.waitingCount, max: 3 } : null };
+    } catch (e) { return { ok: false, ms: Date.now() - t0, modo: pool ? 'postgres' : 'arquivo', erro: String(e.message).slice(0, 200) }; }
+  },
   mode: () => (pool ? 'postgres' : 'arquivo'),
 
   actions: () => load().actions,

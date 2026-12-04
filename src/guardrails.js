@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { store } from './store.js';
 import { getPlatformTool } from './registry.js';
+import { emergenciaAtiva } from './fila.js';
 
 const sameDay = (iso) => new Date(iso).toDateString() === new Date().toDateString();
 
@@ -77,6 +78,11 @@ export async function approveAction(id, by = 'human') {
   if (a.status !== 'pending') return { status: 'erro', erro: `Ação já está "${a.status}".` };
   const tool = getPlatformTool(a.tool);
   if (!tool) return { status: 'erro', erro: 'Ferramenta inexistente.' };
+  if (emergenciaAtiva()) return { status: 'bloqueado', motivos: ['As automações estão pausadas (botão de emergência na Saúde Operacional). Retome para executar.'] };
+  // Trava ANTES do primeiro await: dois cliques (ou painel + MCP) ao mesmo tempo não executam a mesma alteração duas vezes.
+  // A marca é gravada; se o processo cair durante a execução, a ação fica "incerta" para conferência (nunca repete sozinha).
+  store.updateAction(id, { status: 'executing', executingAt: new Date().toISOString(), executingBy: by });
+  await store.flush();
 
   // Revalida na hora de executar: teto e dados da conta podem ter mudado desde a proposta.
   const v = await validateWrite(tool, a.args);
@@ -113,3 +119,11 @@ export function rejectAction(id, by = 'human') {
 }
 
 export const pendingActions = () => store.actions().filter((a) => a.status === 'pending');
+
+// Na partida: ação que estava "executando" quando o processo caiu tem resultado desconhecido na plataforma externa.
+// Fica "incerta" e registrada para uma pessoa conferir na conta antes de propor de novo.
+export function recuperarAcoesIncertas() {
+  const n = [];
+  for (const a of store.actions()) if (a.status === 'executing') { store.updateAction(a.id, { status: 'uncertain', error: 'O servidor reiniciou durante a execução: confira na conta de anúncios se a alteração foi aplicada antes de propor de novo.' }); store.log({ type: 'acao_incerta', id: a.id, tool: a.tool }); n.push(a.id); }
+  return n;
+}

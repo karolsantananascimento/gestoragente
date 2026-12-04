@@ -268,7 +268,10 @@ try {
   ok(c.kitCompleto(store.cliente('operizy').marca) && /#FF6B35/.test(store.cliente('operizy').marca.cores), 'kit padrão do Operizy já vem preenchido no cliente');
   ok((await at2('senhorita-moca')).status === 'bloqueado', 'automação não roda para cliente com kit incompleto');
   config.anthropicKey = '';
-  ok((await at2('disco')).status === 'sem_chave', 'sem chave da Anthropic a automação avisa em vez de falhar');
+  { const { autoDisponivel } = await import('../src/agent.js'); ok(autoDisponivel(), 'sem a Anthropic, a OpenAI configurada mantém a automação disponível (fallback de provedor)'); }
+  const chaveOpenai = config.openaiKey; config.openaiKey = '';
+  ok((await at2('disco')).status === 'sem_chave', 'sem nenhum provedor de IA a automação avisa em vez de falhar');
+  config.openaiKey = chaveOpenai;
   // Carrossel: exige lâminas e gera UMA IMAGEM POR LÂMINA (antes saía tudo numa grade, numa imagem só)
   {
     const { config: cfg } = await import('../src/config.js'); const cap = cfg.imageDailyCap; cfg.imageDailyCap = 99;
