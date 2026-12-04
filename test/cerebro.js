@@ -49,10 +49,14 @@ try {
   // 1) Chat: prompt em duas partes com cache, esforço, ferramentas sob demanda, recuo quando a API recusa
   let r = await call('/api/chat', { method: 'POST', token: admin, body: { message: 'Como estão as campanhas desta semana?', sessionId: 't1' } });
   ok(r.status === 200 && /Pronto/.test(r.data.reply || ''), 'chat responde pela API (falsa)');
-  const primeiro = corpos[0], ultimo = corpos.at(-1);
+  // a 1ª chamada é a triagem do prompt (decide se é pedido, ajuste ou conversa); as da conversa vêm depois
+  const triagem = corpos.filter((c) => (c.tools || []).some((t) => t.name === 'encaminhar_ao_time'));
+  ok(triagem.length === 1, 'o prompt passa pela triagem antes da conversa');
+  const conversa = corpos.filter((c) => !triagem.includes(c));
+  const primeiro = conversa[0], ultimo = conversa.at(-1);
   ok(primeiro && (primeiro.tools || []).some((t) => t.type === 'tool_search_tool_bm25_20251119'), '1ª tentativa usa busca de ferramentas');
   ok(primeiro && (primeiro.tools || []).some((t) => t.defer_loading) && (primeiro.tools || []).some((t) => t.name === 'marca_ver' && !t.defer_loading), 'ferramentas fora do núcleo ficam sob demanda; núcleo vai completo');
-  ok(corpos.length === 2 && !(ultimo.tools || []).some((t) => t.defer_loading || String(t.type || '').startsWith('tool_search')), 'API recusou a busca: refaz sem ela e o chat não para');
+  ok(conversa.length === 2 && !(ultimo.tools || []).some((t) => t.defer_loading || String(t.type || '').startsWith('tool_search')), 'API recusou a busca: refaz sem ela e o chat não para');
   ok(Array.isArray(ultimo.system) && ultimo.system[0].cache_control?.type === 'ephemeral' && /Hoje é/.test(ultimo.system[1]?.text || '') && !/Hoje é/.test(ultimo.system[0].text), 'prompt fixo no cache; data no bloco variável');
   ok(ultimo.cache_control?.type === 'ephemeral', 'histórico da conversa também vai para o cache');
   ok(ultimo.output_config?.effort === 'medium', 'esforço de raciocínio "medium" por padrão');
@@ -61,8 +65,8 @@ try {
 
   // 2) Medição de uso
   r = await call('/api/saas/uso', { token: admin });
-  ok(r.status === 200 && r.data.uso.chamadas === 1 && r.data.uso.custo_usd > 0, 'consumo do mês registrado (só a chamada que deu certo)');
-  ok(Math.abs(r.data.uso.custo_usd - (1000 * 2 + 200 * 10 + 5000 * 0.1) / 1e6) < 1e-9, 'custo calculado com o preço do Sonnet 5.5 e a leitura do cache');
+  ok(r.status === 200 && r.data.uso.chamadas === 2 && r.data.uso.custo_usd > 0, 'consumo do mês registrado (triagem + a chamada da conversa que deu certo)');
+  ok(Math.abs(r.data.uso.custo_usd - 2 * (1000 * 2 + 200 * 10 + 5000 * 0.1) / 1e6) < 1e-9, 'custo calculado com o preço do Sonnet 5.5 e a leitura do cache');
   ok(r.data.uso.aproveitamento_cache > 0.8, 'mostra quanto da entrada veio do cache');
   ok(r.data.ia.buscaFerramentas === false, 'recurso recusado fica desligado até reiniciar');
   ok(r.data.empresa.id === 'principal' && r.data.cerebro.skills >= 15, 'empresa principal criada e cofre carregado');

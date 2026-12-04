@@ -8,6 +8,9 @@ import { config } from './config.js';
 import { AGENTS, promptOf, teamInfo } from './team.js';
 import { revisar } from './revisao.js';
 import { listarLeads, getLead, viewLead } from './vendas.js';
+import { requestChanges } from './content.js';
+// a fila (tarefas.js) depende do agente, que depende destas ferramentas: carregada só na hora de usar
+const fila = () => import('./tarefas.js');
 import { createItem, editItem, submitArt, submitVideo, ehVideo, scheduleItem, listItems, cronograma, planoSemanas, listRequests, closeRequest, kitCompleto, getCliente, STATUS, pautasNoPedido, formatoExigido } from './content.js';
 
 const nomeDe = (id) => store.cliente(id)?.nome || id;
@@ -155,6 +158,7 @@ export const teamTools = [
       // Carrossel sem lâminas vira uma imagem só (ou uma grade com tudo dentro): exige o roteiro lâmina por lâmina.
       if ((a.formato_midia === 'ig_carrossel' || a.formato === 'carrossel') && (Array.isArray(a.slides) ? a.slides : String(a.slides || '').split(/\n+/)).filter((x) => String(typeof x === 'object' ? x?.titulo || x?.texto || '' : x).trim()).length < 2) return { status: 'erro', erro: 'Carrossel precisa do roteiro lâmina por lâmina no campo slides (2 a 10 itens, "Título | texto"): cada lâmina vira uma imagem separada.' };
       const r = createItem(a, 'hugo');
+      if (r.item && !ehVideo(r.item) && config.openaiKey && !config.dryRun) fila().then((m) => m.pedirCriativo(r.item.id, { por: 'auto:hugo' })).catch(() => {});
       if (r.error || !a.pedido_id) return wrap(r);
       if (!pd) { closeRequest(a.pedido_id, r.item.id, 'hugo'); return wrap(r); }
       // Pedido de várias peças ("3 posts"): só fecha quando todas existirem; até lá avisa quantas faltam.
@@ -169,6 +173,20 @@ export const teamTools = [
     description: 'REVISÃO DE MARCA de uma pauta: confere a legenda contra o kit do cliente e as regras de conformidade (placeholders [LINK]/[PREENCHER], superlativos e promessas sem prova, termos proibidos, números sem fonte, CTA, limite e tom por canal). Devolve alertas por gravidade (alta/média/baixa). Corrija as altas e médias com hugo_atualizar_pauta antes de seguir. Não aprova nada.',
     params: { id: { type: 'string', desc: 'ID do conteúdo', required: true } },
     handler: async ({ id }) => { const it = listItems().find((c) => c.id === id); return it ? { id, titulo: it.titulo, ...revisar(it) } : { status: 'erro', erro: 'Conteúdo não encontrado.' }; },
+  },
+  {
+    name: 'time_pedir_ajuste', risk: 'internal', agent: 'hugo',
+    description: 'Registra um AJUSTE pedido pela usuária numa peça que ainda não foi aprovada (texto, legenda, arte, lâmina específica do carrossel, roteiro) e coloca na fila do time: o Hugo ajusta o texto, o Luiz refaz a arte (no carrossel, só as lâminas afetadas) e a peça volta sozinha para Aprovação. Use sempre que ela pedir mudança numa peça existente; descubra o id com conteudo_listar.',
+    params: {
+      id: { type: 'string', desc: 'ID da peça', required: true },
+      instrucao: { type: 'string', desc: 'O que mudar, com as palavras e os detalhes da usuária (lâmina, texto exato, cor).', required: true },
+    },
+    handler: async ({ id, instrucao }) => {
+      const r = requestChanges(id, instrucao, 'chat:time');
+      if (r.error) return { status: 'erro', erro: r.error };
+      const { tarefa } = (await fila()).pedirAjustes(id, { por: 'chat:time' });
+      return { status: 'ok', tarefa: tarefa.id, aviso: 'Ajuste na fila do time: a peça volta para Aprovação quando ficar pronta. Nada foi aprovado nem publicado.' };
+    },
   },
   {
     name: 'hugo_atualizar_pauta', risk: 'internal', agent: 'hugo',
