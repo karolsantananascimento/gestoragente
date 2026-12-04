@@ -249,6 +249,27 @@ const textoArte = (it) => {
 // Quantas artes são geradas ao mesmo tempo. Cada imagem leva ~75 s na OpenAI; em paralelo, 3 pautas ficam prontas
 // no tempo de uma. O teto evita estourar o limite de requisições da conta da OpenAI.
 export const IMG_PARALELO = Math.min(6, Math.max(1, Number(process.env.IMG_PARALELO) || 3));
+// Carrossel: uma arte por lâmina, cada uma sozinha na imagem, com o texto daquela lâmina. Publica como carrossel de verdade.
+const ehCarrossel = (it) => it.formato_midia === 'ig_carrossel' || /carrossel/i.test(it.formato || '');
+const promptLamina = (it, i, n) => [
+  it.briefing_arte || it.titulo,
+  '',
+  `ESTA IMAGEM É SÓ A LÂMINA ${i + 1} DE ${n} de um carrossel do Instagram. Desenhe apenas esta lâmina, sozinha, ocupando a imagem inteira; as outras lâminas são geradas separadamente com o mesmo estilo.`,
+  i === 0 ? 'É a capa: título grande, gancho forte.' : i === n - 1 ? 'É a última lâmina: fechamento com a chamada para ação.' : 'Lâmina de conteúdo: mesma identidade da capa.',
+  `Pode trazer a numeração discreta ${String(i + 1).padStart(2, '0')} / ${String(n).padStart(2, '0')} num canto.`,
+].join('\n');
+async function criarCarrossel(it) {
+  const n = it.slides.length; const urls = new Array(n); const erros = [];
+  let k = 0;
+  await Promise.all(Array.from({ length: Math.min(IMG_PARALELO, n) }, async () => {
+    while (k < n) {
+      const i = k++; const s = it.slides[i];
+      const g = await gerarImagem({ prompt: promptLamina(it, i, n), formato: 'retrato', modo: 'arte_completa', texto: [s.titulo, s.texto].filter(Boolean).join('\n').slice(0, 300), cliente: it.cliente_id }).catch((e) => ({ error: String(e.message || e) }));
+      if (g?.status === 'ok') urls[i] = g.imagem_url; else erros.push(`lâmina ${i + 1}: ${g?.error || g?.aviso || g?.status}`);
+    }
+  }));
+  return erros.length ? { status: 'erro', erro: erros.join('; ').slice(0, 300) } : { status: 'ok', urls };
+}
 export async function criarCriativos(ids = []) {
   const fila = ids.filter((id) => { const it = listItems().find((c) => c.id === id); return it && it.status === 'em_arte' && !ehVideo(it) && !it.arte_url; });
   const out = [];
@@ -257,6 +278,13 @@ export async function criarCriativos(ids = []) {
     if (!it || it.status !== 'em_arte' || it.arte_url) return;
     const t0 = Date.now();
     try {
+      if (ehCarrossel(it) && (it.slides || []).length >= 2) {
+        const c = await criarCarrossel(it);
+        if (c.status !== 'ok') { out.push({ id, status: 'erro', erro: c.erro }); return; }
+        const r = await submitArt(id, { arte_urls: c.urls, observacoes: `Carrossel gerado automaticamente: ${c.urls.length} lâminas, uma imagem por lâmina. Confira o texto de cada uma antes de aprovar.` }, 'auto:luiz');
+        out.push({ id, status: r.error ? 'erro' : 'ok', erro: r.error, laminas: c.urls.length, ms: Date.now() - t0 });
+        return;
+      }
       const g = await gerarImagem({ prompt: it.briefing_arte || it.titulo, formato: FORMATO_IMG[it.formato_midia] || 'retrato', modo: 'arte_completa', texto: textoArte(it), cliente: it.cliente_id });
       if (g?.status !== 'ok') { out.push({ id, status: g?.status || 'erro', erro: g?.error || g?.aviso }); return; }
       const r = await submitArt(id, { arte_url: g.imagem_url, observacoes: 'Criativo gerado automaticamente junto com a pauta. Confira o texto da arte antes de aprovar.' }, 'auto:luiz');
