@@ -61,7 +61,8 @@ function promptCompleto(prompt, texto, b = {}, disco = true) {
   ].filter(Boolean).join('\n');
 }
 
-export async function gerarImagem({ prompt, formato = 'retrato', modo = 'fundo', texto = '', cliente }) {
+// semTeto: só para "gerar agora" decidido por um administrador (ex.: post do dia que não pode esperar o teto zerar).
+export async function gerarImagem({ prompt, formato = 'retrato', modo = 'fundo', texto = '', cliente, semTeto = false }) {
   if (!config.openaiKey) throw new NotConfigured('OPENAI_API_KEY não configurada no servidor (Render → Environment).');
   if (!String(prompt || '').trim()) return { error: 'Descreva a imagem (prompt).' };
   const completo = modo === 'arte_completa';
@@ -71,7 +72,7 @@ export async function gerarImagem({ prompt, formato = 'retrato', modo = 'fundo',
 
   const hoje = new Date().toISOString().slice(0, 10);
   const usadas = store.audit().filter((e) => e.type === 'imagem_gerada' && e.at.startsWith(hoje)).length;
-  if (usadas >= config.imageDailyCap) return { error: `Teto diário de ${config.imageDailyCap} imagens atingido (IMAGE_DAILY_CAP). Tente amanhã ou peça à administradora para aumentar.` };
+  if (!semTeto && usadas >= config.imageDailyCap) return { error: `Teto diário de ${config.imageDailyCap} imagens atingido (IMAGE_DAILY_CAP). Tente amanhã ou peça à administradora para aumentar.` };
 
   const cl = store.cliente(cliente);
   if (!cl) return { error: `Cliente não encontrado: "${cliente}".` };

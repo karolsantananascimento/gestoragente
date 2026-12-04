@@ -1003,6 +1003,14 @@ app.post('/api/content/:id/enquadrar-artes', requireUser, requireAdmin, async (r
   try { const r = await ajustarArtesDoItem(it, { forcar: !!req.body?.forcar }); await store.flush(); res.json({ ...r, arte_urls: it.arte_urls, arte_url: it.arte_url, mensagem: r.alteradas ? `${r.alteradas} arte(s) ajustada(s) para 1080x1350.` : 'As artes já estão no tamanho do feed.' }); }
   catch (e) { res.status(500).json({ error: `Não foi possível ajustar as artes: ${e.message}` }); }
 });
+// Gerar o criativo agora, mesmo passando do teto diário de imagens (decisão do administrador; fica no log).
+app.post('/api/content/:id/criativo-agora', requireUser, requireAdmin, (req, res) => {
+  const it = store.getContent(req.params.id);
+  if (!it) return res.status(404).json({ error: 'Conteúdo não encontrado.' });
+  if (it.status !== 'em_arte' || it.arte_url || ehVideo(it)) return res.status(400).json({ error: 'Só peça de imagem em "Em arte" e ainda sem arte.' });
+  const { tarefa } = pedirCriativo(it.id, { por: req.user.email, agora: true });
+  res.json({ ok: true, tarefa: tarefa.id, estado: tarefa.estado });
+});
 app.post('/api/content/:id/recriar-arte', requireUser, requireAdmin, (req, res) => {
   const it = store.getContent(req.params.id); if (!it) return res.status(404).json({ error: 'Conteúdo não encontrado.' });
   if (['publicado', 'agendado', 'aprovado', 'cancelado'].includes(it.status) || it.arquivado) return res.status(400).json({ error: 'Só dá para recriar a arte antes da aprovação.' });
