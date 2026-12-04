@@ -36,10 +36,12 @@ function referencias(b = {}) {
   return out;
 }
 
+// Cada imagem é UMA peça: a IA de imagem tende a desenhar o carrossel inteiro numa grade se o briefing citar várias lâminas.
+const UMA_PECA = 'Uma única peça ocupando a imagem inteira, de borda a borda: nunca monte grade, mosaico, colagem, prévia de feed nem várias lâminas ou telas lado a lado.';
 function promptCompleto(prompt, texto, b = {}, disco = true) {
   if (!disco) {
     return [prompt.trim(), '', `Crie uma arte final de redes sociais da marca ${b.nome} seguindo o estilo: ${b.estilo_visual || b.regras_visuais || ''}${b.cores ? ` Paleta: ${b.cores}.` : ''} Copie o padrão visual das imagens de referência anexas, se houver, sem copiar o conteúdo.`,
-      'O texto da arte deve ser EXATAMENTE este, em português, sem erros, sem acrescentar nem trocar palavras:', texto.trim(), 'Nenhuma outra frase, nenhum logotipo de outra marca, sem rostos de pessoas reais.'].join('\n');
+      'O texto da arte deve ser EXATAMENTE este, em português, sem erros, sem acrescentar nem trocar palavras:', texto.trim(), 'Nenhuma outra frase, nenhum logotipo de outra marca, sem rostos de pessoas reais.', UMA_PECA].join('\n');
   }
   return [
     prompt.trim(),
@@ -49,6 +51,7 @@ function promptCompleto(prompt, texto, b = {}, disco = true) {
     'O texto da arte deve ser EXATAMENTE este, em português, sem erros, sem acrescentar nem trocar palavras:',
     texto.trim(),
     'Nenhuma outra frase, nenhum logotipo de outra marca, sem rostos de pessoas reais.',
+    UMA_PECA,
   ].filter(Boolean).join('\n');
 }
 

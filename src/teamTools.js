@@ -152,6 +152,8 @@ export const teamTools = [
       }
       if (!a.formato_midia && !a.formato) return { status: 'erro', erro: 'Defina o formato (formato_midia): ig_feed, ig_carrossel, ig_story, google_display (vão para o Luiz) ou reels, tiktok, yt_shorts, yt_widescreen (vão para o Vítor).' };
       if (ehVideo(a) && String(a.roteiro || '').trim().length < 40) return { status: 'erro', erro: 'Pauta de vídeo precisa de roteiro cena a cena (gancho de 3 s, falas, texto na tela, duração e CTA) no campo roteiro.' };
+      // Carrossel sem lâminas vira uma imagem só (ou uma grade com tudo dentro): exige o roteiro lâmina por lâmina.
+      if ((a.formato_midia === 'ig_carrossel' || a.formato === 'carrossel') && (Array.isArray(a.slides) ? a.slides : String(a.slides || '').split(/\n+/)).filter((x) => String(typeof x === 'object' ? x?.titulo || x?.texto || '' : x).trim()).length < 2) return { status: 'erro', erro: 'Carrossel precisa do roteiro lâmina por lâmina no campo slides (2 a 10 itens, "Título | texto"): cada lâmina vira uma imagem separada.' };
       const r = createItem(a, 'hugo');
       if (r.error || !a.pedido_id) return wrap(r);
       if (!pd) { closeRequest(a.pedido_id, r.item.id, 'hugo'); return wrap(r); }

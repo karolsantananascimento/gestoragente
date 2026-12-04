@@ -79,7 +79,7 @@ export function runCommand({ texto, cliente: clienteRef, by }) {
   const cliente = findClientInText(raw, clienteRef);
   if (!cliente) return { handled: false };
 
-  const querCriar = /\b(cri\w+|faz\w*|prepar\w+|mont\w+|ger\w+|escrev\w+|quero|preciso|bora|sugir\w+|plane\w+)\b/.test(t) && /\b(pauta|post|posts|conteudo|carrossel|reels|story|stories|legenda)\b/.test(t);
+  const querCriar = /\b(cri\w+|faz\w*|prepar\w+|mont\w+|ger\w+|escrev\w+|quero|preciso|bora|sugir\w+|plane\w+)\b/.test(t) && /\b(pauta|post|posts|conteudo|carrossel|reels|story|stories|legenda|video|videos|banner|banners|laminas?|slides)\b/.test(t);
   if (/\b(aprov\w+|publiqu\w+|agend\w+)\b/.test(t) && !querCriar) {
     return { handled: true, reply: 'Aprovar e publicar só acontece no botão "Aprovar…" da aba Conteúdo, por uma administradora. Posso pedir ajustes ou criar novas pautas por aqui.' };
   }
@@ -106,7 +106,7 @@ export function runCommand({ texto, cliente: clienteRef, by }) {
   }
 
   // criar pauta
-  if (/\b(pauta|post|posts|conteudo|carrossel|reels|story|stories|legenda|campanha de conteudo)\b/.test(t) && /\b(cri\w+|faz\w*|prepar\w+|mont\w+|ger\w+|escrev\w+|quero|preciso|necessito|bora|sugir\w+|planej\w+)\b/.test(t) || /^pauta\b/.test(t)) {
+  if (/\b(pauta|post|posts|conteudo|carrossel|reels|story|stories|legenda|campanha de conteudo|video|videos|banner|banners|laminas?|slides)\b/.test(t) && /\b(cri\w+|faz\w*|fac\w+|prepar\w+|mont\w+|ger\w+|escrev\w+|produz\w+|desenvolv\w+|quero|preciso|necessito|bora|sugir\w+|planej\w+)\b/.test(t) || /^pauta\b/.test(t)) {
     const canais = findChannels(raw); const data = findDate(raw);
     const fmt = detectarFormato(raw);
     const alvos = findClientsInText(raw); const lista = alvos.length > 1 ? alvos : [cliente];

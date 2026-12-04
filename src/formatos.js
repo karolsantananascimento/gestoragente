@@ -65,7 +65,8 @@ export function detectarFormato(texto) {
   if (/tik ?tok/.test(t)) return 'tiktok';
   if (/reels?\b/.test(t)) return 'reels';
   if (/stor(y|ies)\b/.test(t)) return 'ig_story';
-  if (/carrossel|carousel/.test(t)) return 'ig_carrossel';
-  if (/\b(feed|post)\b/.test(t)) return 'ig_feed';
+  if (/carross(el|eis)|carousel|\b\d{1,2}\s*(laminas?|slides?|cards|telas)\b|\b(laminas?|slides)\b|sequencia de (imagens|artes|posts)|arrast(a|e) para o lado/.test(t)) return 'ig_carrossel';
+  if (/\bvideos?\b|\bfilm(e|agem)\b/.test(t)) return 'reels';
+  if (/\b(feed|post|posts|arte|imagem|estatico)\b/.test(t)) return 'ig_feed';
   return null;
 }

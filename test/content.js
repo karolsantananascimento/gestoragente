@@ -269,6 +269,26 @@ try {
   ok((await at2('senhorita-moca')).status === 'bloqueado', 'automação não roda para cliente com kit incompleto');
   config.anthropicKey = '';
   ok((await at2('disco')).status === 'sem_chave', 'sem chave da Anthropic a automação avisa em vez de falhar');
+  // Carrossel: exige lâminas e gera UMA IMAGEM POR LÂMINA (antes saía tudo numa grade, numa imagem só)
+  {
+    const { config: cfg } = await import('../src/config.js'); const cap = cfg.imageDailyCap; cfg.imageDailyCap = 99;
+    const base = { formato_midia: 'ig_carrossel', cliente: 'Disco', titulo: 'Carrossel IA', legenda: 'l', briefing_arte: 'Carrossel sobre IA no marketing', canais: ['instagram'], data_publicacao: '2030-06-01' };
+    const sem = await callTool('hugo_criar_pauta', base, 'mcp');
+    ok(sem.status === 'erro' && /lâmina/.test(sem.erro), 'carrossel sem roteiro de lâminas é recusado');
+    const cr = await callTool('hugo_criar_pauta', { ...base, slides: ['Capa | gancho forte', 'Meio | o que muda', 'Fim | fale com a gente'] }, 'mcp');
+    const n0 = calls.filter((x) => x.url.includes('api.openai.com/v1/images')).length;
+    const { criarCriativos } = await import('../src/agent.js');
+    const res = await criarCriativos([cr.conteudo.id]);
+    const it = store.getContent(cr.conteudo.id);
+    const novas = calls.filter((x) => x.url.includes('api.openai.com/v1/images')).length - n0;
+    ok(novas === 3 && it.arte_urls?.length === 3 && it.status === 'aguardando_aprovacao' && res[0]?.laminas === 3, 'carrossel de 3 lâminas gera 3 imagens e vai para aprovação como carrossel');
+    cfg.imageDailyCap = cap;
+  }
+  {
+    const { detectarFormato } = await import('../src/formatos.js');
+    ok(detectarFormato('Crie um post com 8 lâminas sobre IA') === 'ig_carrossel' && detectarFormato('um vídeo dos bastidores') === 'reels' && detectarFormato('sequência de stories da promoção') === 'ig_story', 'pedido entende lâminas como carrossel e vídeo como reels');
+    ok(runCommand({ texto: 'Faça um vídeo sobre os bastidores do evento', cliente: 'Disco', by: 'u' }).handled, 'comando "faça um vídeo" vira pedido');
+  }
 } catch (e) { console.error('ERRO NO TESTE:', e); fails++; }
 fs.rmSync('./data/content-test', { recursive: true, force: true });
 
