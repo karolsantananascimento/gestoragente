@@ -44,6 +44,7 @@ registrar('criativo.recriar', async ({ id, by }) => {
   const r = await recriarCriativo(id, by || 'auto:luiz');
   if (r.status === 'aguardando_integracao') throw new AguardarIntegracao(r.erro, Date.now() + 30 * 60e3);
   if (r.status === 'aguardando_ia') throw new AguardarIA(r.erro, gerente.proximaDisponibilidade());
+  if (r.status === 'erro' && /Teto diário/i.test(r.erro || '')) throw new Adiar(`${r.erro} Continua sozinho amanhã.`, fimDoDiaUTC());
   if (r.status === 'erro') { if (r.definitivo) return r; throw new Error(r.erro); }
   return r;
 }, { agente: 'luiz', idempotente: true, timeoutMs: 20 * 60e3, maxTentativas: 3, concorrencia: 1 });
@@ -55,7 +56,11 @@ registrar('ajustes.aplicar', async ({ id, by }) => {
   const r = await aplicarAjustes(id, by || 'auto:time');
   if (r.status === 'aguardando_integracao') throw new AguardarIntegracao(r.erro, Date.now() + 30 * 60e3);
   if (r.status === 'aguardando_ia') throw new AguardarIA(r.erro, gerente.proximaDisponibilidade());
+  // teto diário de imagens: o texto já foi ajustado (decisão guardada); a arte é refeita sozinha no dia seguinte
+  if (r.status === 'erro' && /Teto diário/i.test(r.erro || '')) throw new Adiar(`${r.erro} Continua sozinho amanhã.`, fimDoDiaUTC());
   if (r.status === 'erro') { if (r.definitivo) return r; throw new Error(r.erro); }
+  // peça ainda sem arte: o Luiz cria a arte já com o ajuste
+  if (r.pendente === 'criativo') pedirCriativo(id, { por: by || 'auto:time' });
   return r;
 }, { agente: 'luiz', idempotente: true, timeoutMs: 20 * 60e3, maxTentativas: 3, concorrencia: 2 });
 

@@ -457,6 +457,9 @@ export async function aplicarAjustes(id, by = 'auto:time') {
     return { status: 'ok', refez_arte: false, resumo };
   }
   if (!d.refazer_arte && temArte) { concluir(`Ajustes aplicados pelo time: ${resumo}`, 'aguardando_aprovacao'); return { status: 'ok', refez_arte: false, resumo }; }
+  // Peça ainda sem arte: o texto já está ajustado; ela volta para "Em arte" e o Luiz cria a arte (na fila de criativos,
+  // que respeita o teto diário e tenta de novo sozinha). Não vai para Aprovação sem arte.
+  if (!temArte) { concluir(`Ajustes aplicados pelo time no texto: ${resumo} A arte sai em seguida, já com o ajuste.`, 'em_arte'); return { status: 'ok', refez_arte: false, pendente: 'criativo', resumo }; }
   const laminas = Array.isArray(d.laminas_refazer) ? d.laminas_refazer : [];
   const r = await recriarCriativo(id, by, { laminas, motivo: `Refazendo a arte com o ajuste pedido: ${pedido.slice(0, 200)}`, observacoes: `Ajuste aplicado: ${resumo} Confira antes de aprovar.`, statusSeFalhar: 'ajustes' });
   if (r.status !== 'ok') return r; // aguardando_integracao / aguardando_ia / erro: a fila guarda e tenta de novo
