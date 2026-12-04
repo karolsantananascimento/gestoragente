@@ -93,3 +93,16 @@ services:
         sync: false
       - key: LINKEDIN_API_VERSION
         value: "202510"
+      # Provedores de IA e operação (docs/AI_PROVIDERS.md, docs/OPERATIONS.md)
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: AI_PROVIDERS
+        value: anthropic,openai,gemini
+      - key: AI_CLIENT_MONTHLY_CAP_USD
+        sync: false
+      - key: AI_GLOBAL_MONTHLY_CAP_USD
+        sync: false
+      - key: ALERT_EMAIL
+        sync: false
+      - key: WORKER_CONCURRENCY
+        value: "4"

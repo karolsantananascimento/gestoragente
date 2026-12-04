@@ -22,7 +22,7 @@ import { runTrafego } from './trafegoCmd.js';
 import * as linkedin from './platforms/linkedinPost.js';
 import { importarPautasDeArquivo, aplicarArtesDeArquivo } from './planilha.js';
 import { recursosIA, chat, resetSession, atenderPedidos, criarCriativos, autoDisponivel, autoRodando, rodarTodos, iaStatus, iaComProblema, msgIA, marcarIA, estimarRodada, execucaoDe, previsaoCriativo } from './agent.js';
-import { runCommand } from './commands.js';
+import { runCommand, pareceProducao } from './commands.js';
 import { criarRascunhoDoPedido } from './rascunho.js';
 import { verifyGoogleIdToken } from './googleAuth.js';
 import { cadastroAutoatendimento, cadastroAberto, diasDeTeste, packDoTeste, planosPublicos } from './saas/cadastro.js';
@@ -42,7 +42,13 @@ import { addSource, refreshSource, removeSource, listSources } from './sources.j
 import { redesDe } from './platforms/social.js';
 import { kitCompleto, getCliente, createItem, listItems, editItem, editarLegenda, redistribuirDatas, submitArt, submitVideo, uploadSlides, guardarImagem, requestChanges, createRequest, listRequests, cancelRequest, approveItem, cancelItem, deleteItem, deleteItemsAntes, scheduleItem, tick, planoSemanas, importSeeds, STATUS, reagendarConectados, arquivarItem, restaurarItem, arquivarDoCliente, pautasPedidasHoje, ehVideo, closeRequest } from './content.js';
 import { emailDoPedido, emailConfigurado } from './notificar.js';
-import { approveAction, rejectAction, pendingActions, proposeAction } from './guardrails.js';
+import { approveAction, rejectAction, pendingActions, proposeAction, recuperarAcoesIncertas } from './guardrails.js';
+import * as fila from './fila.js';
+import { pedirAtendimento, pedirRecriacao, recriarCarrosseisErrados, pedirAjustes, pedirCriativo, varrerCriativos } from './tarefas.js';
+import { ajustarArtesDoItem, ajustarArtesPendentes } from './enquadrar.js';
+import * as saude from './saude.js';
+import * as alertas from './alertas.js';
+import * as gerente from './ia/gerente.js';
 import {
   authenticate, loginByVerifiedEmail, signSession, readSession, changePassword,
   listUsers, removeUser, createInvite, inviteInfo, acceptInvite, revokeInvite, pendingInvites, sendInviteEmail,
@@ -202,7 +208,8 @@ const fail = (key) => {
   else a.count++;
 };
 
-app.get('/health', (_req, res) => res.json({ ok: true, modo: config.dryRun ? 'dry-run' : 'real' }));
+// Health check do Render: barato (sem banco, sem API externa). O detalhe fica na Saúde Operacional (/api/saude).
+app.get('/health', (_req, res) => { const w = fila.worker; res.json({ ok: true, modo: config.dryRun ? 'dry-run' : 'real', worker: w.ativo ? (Date.now() - Date.parse(w.ultimo_ciclo || 0) < 120e3 ? 'ok' : 'atrasado') : 'parado', ia: gerente.algumDisponivel() ? 'ok' : gerente.algumConfigurado() ? 'indisponivel' : 'sem_provedor' }); });
 
 // --- Felipe Macedo (vendas): webhooks públicos (assinados / com chave) e painel ---
 const hookLimite = new Map();
@@ -563,7 +570,7 @@ app.get('/api/conta', requireUser, (req, res) => {
 
 // --- Agente e fila de aprovação ---
 app.get('/api/status', requireUser, (req, res) =>
-  res.json({ modo: config.dryRun ? 'SIMULAÇÃO' : 'REAL', tetos: config.caps, plataformas: platformStatus(), redes: redesDe(req.query.cliente), armazenamento: store.mode(), chat: !!config.anthropicKey, automacao: autoDisponivel(), ia_erro: iaComProblema() ? iaStatus.erro : '', rodando: autoRodando(store.cliente(req.query.cliente)?.id), execucao: execucaoDe(store.cliente(req.query.cliente)?.id) }));
+  res.json({ modo: config.dryRun ? 'SIMULAÇÃO' : 'REAL', tetos: config.caps, plataformas: platformStatus(), redes: redesDe(req.query.cliente), armazenamento: store.mode(), chat: autoDisponivel(), automacao: autoDisponivel(), ia_erro: iaComProblema() ? iaStatus.erro : '', rodando: autoRodando(store.cliente(req.query.cliente)?.id), execucao: execucaoDe(store.cliente(req.query.cliente)?.id) }));
 
 // Prontidão do fluxo por etapa. ?testar=1 pergunta às APIs (Anthropic, OpenAI, Meta) se as chaves valem.
 // Consumo de IA do mês, recursos de economia ligados e o segundo cérebro (pré-estrutura do SaaS).
@@ -617,6 +624,7 @@ app.post('/api/chat', requireUser, async (req, res) => {
         if (d.modo === 'bloqueado') bloqueados.push(d.texto); else if (!reply.includes(d.texto)) reply += ' ' + d.texto;
       }
       if (bloqueados.length) reply += ' Ainda não começou: ' + bloqueados.join(' ');
+      if (cmd.ajuste) { const d = dispararAjuste(cmd.ajuste, req.user.email); reply += ' ' + d.texto; }
       store.log({ type: 'comando', by: req.user.email, cliente: cmd.cliente_id || null });
       return res.json({ reply, pending: pendingActions(), comando: true });
     }
@@ -625,8 +633,9 @@ app.post('/api/chat', requireUser, async (req, res) => {
     if (tr.handled) return res.json({ reply: tr.reply, acao: tr.acao, pending: pendingActions(), comando: true });
     // 3) caixa "Peça algo ao seu time" (visão geral): o que não é comando fixo vira PEDIDO registrado e entra em produção,
     //    em vez de virar só conversa com a IA (que podia responder sem registrar nada).
-    if (pedir) {
+    if (pedir || pareceProducao(message)) {
       const cl = getCliente(cliente);
+      if (!cl) return res.status(400).json({ error: 'Escolha o cliente no topo do painel para o time saber para quem produzir.' });
       if (!ehSuperAdmin(req.user)) { const l = podePedir(cl?.id); if (l.error) return res.status(403).json(l); }
       const r = createRequest({ cliente: cl?.id, texto: message }, req.user.email);
       if (r.error) return res.status(400).json({ error: r.error });
@@ -729,7 +738,12 @@ app.post('/api/render/:id/erro', requireWorker, (req, res) => out(res, marcarErr
 app.post('/api/render/:id/video', requireWorker, (req, res) => receberVideoPauta(req, res, 'vitor (render automático)', marcarPronto));
 // Botão de aprovação humana: só administradores. Aprovar dispara o agendamento da Mariana.
 app.post('/api/content/:id/approve', requireUser, requireAdmin, async (req, res) => out(res, await approveItem(req.params.id, req.user.email, { canais: req.body?.canais, modo: req.body?.modo })));
-app.post('/api/content/:id/changes', requireUser, (req, res) => out(res, requestChanges(req.params.id, req.body?.nota, req.user.email)));
+app.post('/api/content/:id/changes', requireUser, (req, res) => {
+  const r = requestChanges(req.params.id, req.body?.nota, req.user.email);
+  if (r.error) return out(res, r);
+  const d = dispararAjuste(r.item.id, req.user.email);
+  res.json({ ...r, automatico: d.modo, mensagem: d.texto, tarefa: d.tarefa });
+});
 app.post('/api/content/:id/schedule', requireUser, requireAdmin, async (req, res) => out(res, await scheduleItem(req.params.id, req.user.email, { agora: req.body?.modo === 'agora', data: req.body?.data })));
 app.post('/api/content/:id/cancel', requireUser, requireAdmin, (req, res) => out(res, cancelItem(req.params.id, req.user.email)));
 app.delete('/api/content/:id', requireUser, requireAdmin, (req, res) => out(res, deleteItem(req.params.id, req.user.email)));
@@ -737,17 +751,8 @@ app.post('/api/content/redistribuir', requireUser, requireAdmin, (req, res) => o
 app.post('/api/content/:id/legenda', requireUser, (req, res) => out(res, editarLegenda(req.params.id, req.body?.legenda, req.user.email)));
 app.post('/api/content/limpar', requireUser, requireAdmin, (req, res) => out(res, deleteItemsAntes({ cliente: req.body?.cliente, antes: req.body?.antes }, req.user.email)));
 
-// Cada pedido é atendido na hora: com IA (chave da Anthropic) o Hugo escreve; sem IA o sistema cria um rascunho marcado, que o Hugo com IA refina depois.
-// Se o time já está rodando para o cliente, o pedido novo não entra nessa rodada (a lista de pedidos é lida no início):
-// espera a rodada atual terminar e roda de novo, para o pedido ser executado logo em seguida, sem esperar a rodada diária.
-async function atenderQuandoLivre(clienteId) {
-  for (let i = 0; i < 360; i++) { // até ~30 min
-    const r = await atenderPedidos(clienteId);
-    if (r?.status !== 'ja_rodando') return r;
-    await new Promise((ok) => setTimeout(ok, 5000));
-  }
-  return { status: 'ja_rodando' };
-}
+// Cada pedido entra na fila persistente (src/tarefas.js → pedidos.atender): com IA o Hugo escreve; sem IA a tarefa
+// espera em "Aguardando IA" e roda sozinha quando um provedor voltar. Uma rodada por cliente por vez.
 const horaRecife = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Recife' });
 // O criativo de imagem só nasce sozinho com a chave da OpenAI e fora do modo simulação; vídeo é sempre com o Vítor.
 const criativoAuto = () => !!config.openaiKey && !config.dryRun;
@@ -757,35 +762,45 @@ const textoCriativo = (pedido) => ehVideo(pedido)
   : 'A geração automática de imagem está desligada no servidor: a arte fica com o Luiz e o post entra em Aprovação quando ela for registrada.';
 const rascunhoSemIA = () => process.env.RASCUNHO_SEM_IA === 'true';
 const textoEmail = () => (emailConfigurado() ? ' A solicitação foi enviada por e-mail para a administração.' : ' (O envio por e-mail não está configurado no servidor: faltam RESEND_API_KEY e MAIL_FROM.)');
+// Ajuste pedido numa peça volta para o time: o Hugo ajusta o texto e o Luiz refaz a arte; a peça volta para Aprovação.
+function dispararAjuste(id, por) {
+  const it = store.getContent(id);
+  const { tarefa } = pedirAjustes(id, { por: por || 'painel' });
+  if (!autoDisponivel()) return { modo: 'aguardando_ia', tarefa: tarefa.id, texto: 'Ajuste guardado na fila do time. Nenhuma IA está configurada no servidor: ele é aplicado sozinho quando uma for configurada.' };
+  if (iaComProblema()) return { modo: 'aguardando_ia', tarefa: tarefa.id, texto: `Ajuste guardado na fila do time: nenhuma IA está disponível agora (${iaStatus.erro}). Ele é aplicado sozinho quando ela voltar, sem precisar pedir de novo.` };
+  if (it && ehVideo(it)) return { modo: 'ia', tarefa: tarefa.id, texto: 'O Hugo já está ajustando o roteiro; o vídeo volta para o Vítor refazer e depois para Aprovação.' };
+  if (criativoAuto()) return { modo: 'ia', tarefa: tarefa.id, texto: 'O time já está aplicando: o Hugo ajusta o texto e o Luiz refaz a arte (no carrossel, só as lâminas afetadas). A peça volta para Aprovação em alguns minutos.' };
+  return { modo: 'ia', tarefa: tarefa.id, texto: 'O Hugo já está aplicando o ajuste no texto. A geração automática de imagem está desligada no servidor: se a arte precisar mudar, a peça espera a integração (ou o Luiz) e volta para Aprovação.' };
+}
 function dispararPedido(pedido) {
   const cl = getCliente(pedido.cliente_id);
   if (cl && !kitCompleto(cl.marca)) return { modo: 'bloqueado', texto: `O kit de marca de ${cl.nome} está incompleto: preencha a aba Marca para o time criar a pauta.` };
-  if (autoDisponivel() && !iaComProblema()) {
+  if (autoDisponivel()) {
+    // O pedido entra na FILA PERSISTENTE: sobrevive a reinício, espera a IA voltar se nenhum provedor estiver disponível
+    // e nunca roda duas vezes ao mesmo tempo para o mesmo cliente. A resposta ao usuário não depende da IA.
     const ocupado = autoRodando(pedido.cliente_id); const atual = execucaoDe(pedido.cliente_id);
     const previsao = estimarRodada(pedido.cliente_id);
-    // Com IA o Hugo escreve. Se a IA falhar (sem crédito, chave inválida), a solicitação fica registrada aguardando produção
-    // (e já foi por e-mail). O rascunho automático só acontece se RASCUNHO_SEM_IA=true no servidor.
-    atenderQuandoLivre(pedido.cliente_id).then((r) => {
-      if (r?.status === 'ja_rodando' || !rascunhoSemIA()) return;
-      // pedido vindo de planilha/documento não vira rascunho (o rascunho não lê a fonte): fica aberto e roda quando a IA voltar
-      const abertos = listRequests('aberto', pedido.cliente_id).filter((p) => !p.fonte_id && (r?.status === 'erro' || p.id === pedido.id));
-      const ids = [];
-      for (const p of abertos) { const d = criarRascunhoDoPedido(p); if (d.item) ids.push(d.item.id); store.log({ type: 'pedido_rascunho_fallback', id: p.id, motivo: r?.erro || r?.status, ok: !d.error }); }
-      return criarCriativos(ids);
-    }).catch(() => {});
-    if (ocupado) {
-      const fim = atual?.pronto_em && Date.parse(atual.pronto_em) > Date.now() ? ` (previsão de término dela: ${horaRecife(atual.pronto_em)})` : '';
-      return { modo: 'fila', previsao, texto: `O time já está numa rodada para ${cl?.nome || 'este cliente'}${fim}. Seu pedido entra logo em seguida, automaticamente. ${textoCriativo(pedido)}` };
+    const { tarefa } = pedirAtendimento(pedido.cliente_id, { por: pedido.por || 'painel' });
+    if (!iaComProblema()) {
+      if (ocupado) {
+        const fim = atual?.pronto_em && Date.parse(atual.pronto_em) > Date.now() ? ` (previsão de término dela: ${horaRecife(atual.pronto_em)})` : '';
+        return { modo: 'fila', previsao, tarefa: tarefa.id, texto: `O time já está numa rodada para ${cl?.nome || 'este cliente'}${fim}. Seu pedido entra logo em seguida, automaticamente. ${textoCriativo(pedido)}` };
+      }
+      return { modo: 'ia', previsao, tarefa: tarefa.id, texto: `O Hugo começou agora a escrever a pauta. Previsão: pronto por volta de ${horaRecife(previsao.pronto_em)} (cerca de ${previsao.minutos} min). ${textoCriativo(pedido)} Se a IA falhar, o pedido fica guardado na fila e roda sozinho quando ela voltar.${textoEmail()}` };
     }
-    return { modo: 'ia', previsao, texto: `O Hugo começou agora a escrever a pauta. Previsão: pronto por volta de ${horaRecife(previsao.pronto_em)} (cerca de ${previsao.minutos} min). ${textoCriativo(pedido)} Se a IA falhar, a solicitação fica registrada aguardando produção.${textoEmail()}` };
+    if (!rascunhoSemIA() || pedido.fonte_id) return { modo: 'aguardando_ia', tarefa: tarefa.id, texto: `Solicitação registrada e guardada na fila: nenhum provedor de IA está disponível agora (${iaStatus.erro}). Ela roda sozinha assim que a IA voltar, sem precisar pedir de novo.${textoEmail()}` };
   }
   const aviso = iaComProblema() ? ` (IA indisponível: ${iaStatus.erro})` : '';
   // Sem IA: a solicitação fica registrada (lista "Solicitações enviadas") e vai por e-mail; ninguém recebe rascunho sem sentido.
-  if (pedido.fonte_id || !rascunhoSemIA()) return { modo: 'registrado', texto: `Solicitação registrada e aguardando produção.${textoEmail()} A IA do time está indisponível agora${iaComProblema() ? ' (' + iaStatus.erro + ')' : ''}; quando ela voltar, os pedidos abertos rodam sozinhos (ao reiniciar o servidor e todo dia às 7h).` };
+  if (pedido.fonte_id || !rascunhoSemIA()) {
+    // fica na fila persistente esperando a IA: roda sozinho assim que um provedor for configurado, sem pedir de novo
+    const { tarefa } = pedirAtendimento(pedido.cliente_id, { por: pedido.por || 'painel' });
+    return { modo: 'aguardando_ia', tarefa: tarefa.id, texto: `Solicitação registrada e guardada na fila do time.${textoEmail()} Nenhuma IA está configurada no servidor agora; o pedido roda sozinho assim que uma for configurada (ANTHROPIC_API_KEY, OPENAI_API_KEY ou GEMINI_API_KEY).` };
+  }
   const r = criarRascunhoDoPedido(pedido);
   if (r.error) return { modo: 'erro', texto: r.error };
   const comCriativo = !ehVideo(pedido) && criativoAuto();
-  if (comCriativo) criarCriativos([r.item.id]).catch(() => {});
+  if (comCriativo) pedirCriativo(r.item.id, { por: pedido.por || 'painel' });
   const previsao = comCriativo ? previsaoCriativo() : null;
   return { modo: 'rascunho', item: r.item, previsao, texto: `Pauta criada agora como rascunho automático${r.data ? ` (data ${r.data.split('T')[0].split('-').reverse().join('/')})` : ''}: revise o texto, o Hugo com IA pode refinar depois.${aviso} ${comCriativo ? `O criativo está sendo gerado: o post entra em Aprovação por volta de ${horaRecife(previsao.pronto_em)} (cerca de ${previsao.minutos} min).` : textoCriativo(pedido)}` };
 }
@@ -822,14 +837,14 @@ app.post('/api/team/run', requireUser, async (req, res) => {
   const cl = getCliente(req.body?.cliente);
   if (!cl) return res.status(404).json({ error: 'Cliente não encontrado.' });
   if (!ehSuperAdmin(req.user) && !rotinaLiberada(cl.id)) return res.status(403).json({ status: 'fora_da_assinatura', error: 'O saldo de peças do mês desta conta acabou ou a assinatura está bloqueada.' });
-  if (!autoDisponivel()) return res.status(400).json({ status: 'sem_chave', error: 'A execução automática precisa de ANTHROPIC_API_KEY no Render.' });
+  if (!autoDisponivel()) return res.status(400).json({ status: 'sem_chave', error: 'A execução automática precisa de um provedor de IA (ANTHROPIC_API_KEY, OPENAI_API_KEY ou GEMINI_API_KEY) no Render.' });
   if (!kitCompleto(cl.marca)) return res.status(400).json({ status: 'bloqueado', error: `O kit de marca de ${cl.nome} está incompleto. Preencha identidade, tom de voz, estilo visual e estilo de comunicação na aba Marca.` });
   if (autoRodando(cl.id)) return res.json({ status: 'ja_rodando', execucao: execucaoDe(cl.id) });
   // Confere antes de disparar: sem pedidos abertos e com a meta batida, não há o que rodar.
   const previsao = estimarRodada(cl.id, { completarMeta: true });
   if (!previsao.pautas) return res.json({ status: 'nada_a_fazer', previsao });
-  atenderPedidos(cl.id, { completarMeta: true }).catch(() => {});
-  res.json({ status: 'iniciado', previsao });
+  const { tarefa } = pedirAtendimento(cl.id, { completarMeta: true, por: req.user.email, prioridade: 2 });
+  res.json({ status: iaComProblema() ? 'aguardando_ia' : 'iniciado', previsao, tarefa: tarefa.id, ...(iaComProblema() ? { aviso: `Nenhum provedor de IA disponível agora (${iaStatus.erro}). A rodada fica na fila e começa sozinha quando a IA voltar.` } : {}) });
 });
 
 app.get('/api/plan', requireUser, (req, res) => res.json({ semanas: planoSemanas(Math.min(Number(req.query.n) || 3, 8), req.query.cliente) }));
@@ -963,6 +978,38 @@ app.put('/api/settings', requireUser, requireAdmin, (req, res) => {
 });
 
 // Imagens das artes (link público e difícil de adivinhar, usado pelas redes sociais)
+// --- Saúde Operacional (administração geral) ---
+app.get('/api/saude', requireUser, requireSuper, async (_req, res) => { try { res.json(await saude.montar()); } catch (e) { res.status(500).json({ error: e.message }); } });
+app.get('/api/saude/logs', requireUser, requireSuper, (req, res) => res.json({ logs: saude.logs(Number(req.query.n) || 100, req.query.tipo ? String(req.query.tipo) : undefined) }));
+app.get('/api/saude/tarefas', requireUser, requireSuper, (req, res) => res.json({ tarefas: fila.listar({ estado: req.query.estado, tipo: req.query.tipo, limite: 300 }).map((t) => saude.sanitizar(t)), estados: fila.ESTADOS }));
+app.post('/api/saude/tarefas/:id/reprocessar', requireUser, requireSuper, (req, res) => { const r = fila.reprocessar(req.params.id, req.user.email); return r.error ? res.status(400).json(r) : res.json({ ok: true }); });
+app.post('/api/saude/tarefas/:id/cancelar', requireUser, requireSuper, (req, res) => { const r = fila.cancelar(req.params.id, req.user.email); return r.error ? res.status(400).json(r) : res.json({ ok: true, aviso: r.aviso }); });
+app.post('/api/saude/ia/:id/testar', requireUser, requireSuper, async (req, res) => res.json(await gerente.testar(req.params.id)));
+app.post('/api/saude/ia/:id/resetar', requireUser, requireSuper, (req, res) => { const r = gerente.resetar(req.params.id); return r.error ? res.status(400).json(r) : res.json(r); });
+app.put('/api/saude/ia', requireUser, requireSuper, (req, res) => { const r = gerente.configurar(req.body || {}, req.user.email); return r.error ? res.status(400).json(r) : res.json(r); });
+app.post('/api/saude/agentes/:id/:acao(pausar|retomar)', requireUser, requireSuper, (req, res) => { if (!saude.AGENTES.some((a) => a.id === req.params.id)) return res.status(404).json({ error: 'Agente não encontrado.' }); res.json(fila.pausarAgente(req.params.id, req.params.acao === 'pausar', req.user.email)); });
+app.post('/api/saude/emergencia', requireUser, requireSuper, (req, res) => res.json(fila.pausarEmergencia(req.body?.pausar !== false, req.user.email)));
+app.put('/api/saude/alertas', requireUser, requireSuper, (req, res) => {
+  const l = (Array.isArray(req.body?.limiares) ? req.body.limiares : []).map(Number).filter((x) => x > 0 && x <= 100);
+  if (!l.length) return res.status(400).json({ error: 'Informe os limiares em % (ex.: 70, 85, 95).' });
+  store.setSettings({ alerta_limiares: [...new Set(l)].sort((a, b) => a - b) }); store.log({ type: 'alertas_config', by: req.user.email, limiares: l });
+  res.json({ ok: true, limiares: alertas.limiares() });
+});
+// Recria a arte de uma peça (ex.: carrossel que saiu como uma imagem só). Vai para a fila: sobrevive a reinício e não duplica.
+// Enquadra as artes já prontas em 4:5 (1080x1350) sem gerar de novo: recorta só fundo; com conteúdo na borda, completa as laterais.
+app.post('/api/content/:id/enquadrar-artes', requireUser, requireAdmin, async (req, res) => {
+  const it = store.getContent(req.params.id); if (!it) return res.status(404).json({ error: 'Conteúdo não encontrado.' });
+  if (it.status === 'publicado' || it.arquivado) return res.status(400).json({ error: 'Esta peça já foi publicada.' });
+  try { const r = await ajustarArtesDoItem(it, { forcar: !!req.body?.forcar }); await store.flush(); res.json({ ...r, arte_urls: it.arte_urls, arte_url: it.arte_url, mensagem: r.alteradas ? `${r.alteradas} arte(s) ajustada(s) para 1080x1350.` : 'As artes já estão no tamanho do feed.' }); }
+  catch (e) { res.status(500).json({ error: `Não foi possível ajustar as artes: ${e.message}` }); }
+});
+app.post('/api/content/:id/recriar-arte', requireUser, requireAdmin, (req, res) => {
+  const it = store.getContent(req.params.id); if (!it) return res.status(404).json({ error: 'Conteúdo não encontrado.' });
+  if (['publicado', 'agendado', 'aprovado', 'cancelado'].includes(it.status) || it.arquivado) return res.status(400).json({ error: 'Só dá para recriar a arte antes da aprovação.' });
+  const { tarefa, existente } = pedirRecriacao(it.id, { por: req.user.email });
+  res.json({ ok: true, tarefa: tarefa.id, estado: tarefa.estado, existente, mensagem: existente ? 'A recriação desta arte já está na fila.' : 'A arte será recriada (uma imagem por lâmina no carrossel) e a peça volta para Aprovação.' });
+});
+
 app.get('/media/:id', async (req, res) => {
   const m = /^[a-f0-9]{32}$/.test(req.params.id) && store.media(req.params.id);
   if (!m) return res.status(404).end();
@@ -1012,7 +1059,7 @@ app.get(['/vendas', '/comecar', '/admin'], (_req, res) => { res.setHeader('Cache
 
 // Link direto por cliente: /disco, /operizy, /senhorita-moca… abrem o painel já na área daquele cliente.
 // Endereço de cada página do painel: /<cliente>/<página>[/<visão>] (ex.: /disco/conteudo/calendario, /disco/assinantes).
-const PAGINAS_PAINEL = ['visao-geral', 'conteudo', 'trafego', 'comercial', 'solicitacoes', 'time', 'marca', 'integracoes', 'assinantes', 'configuracoes'];
+const PAGINAS_PAINEL = ['visao-geral', 'conteudo', 'trafego', 'comercial', 'solicitacoes', 'time', 'marca', 'integracoes', 'assinantes', 'saude-operacional', 'configuracoes'];
 app.get(['/:cliente', '/:cliente/:pagina', '/:cliente/:pagina/:visao'], (req, res, next) => {
   if (!/^[a-z0-9-]{2,60}$/i.test(req.params.cliente) || !store.cliente(req.params.cliente)) return next();
   if (req.params.pagina && !PAGINAS_PAINEL.includes(req.params.pagina)) return next();
@@ -1079,15 +1126,31 @@ if (!store.settings().datas_1_por_dia_20261124) { // ajuste único pedido em 23/
   const rodar = () => { try { for (const r of importarPautasDeArquivo()) if (r.criados) console.log(`[pauta] ${r.cliente}: ${r.criados} pauta(s) importada(s) de ${r.arquivo}`); const a = aplicarArtesDeArquivo(); if (a) console.log(`[artes] ${a} arte(s) entregue(s) para aprovação`); } catch (e) { console.error('[pauta]', e.message); } };
   rodar(); setInterval(rodar, 6 * 3600e3).unref();
 }
-if (autoDisponivel()) {
-  // Chave presente: atende no início os pedidos que ficaram abertos e, todo dia às 07h (Recife), completa a meta de cada cliente.
-  setTimeout(() => rodarTodos({ completarMeta: false }).catch(() => {}), 20_000).unref();
-  let ultimo = '';
-  setInterval(() => {
-    const r = new Date(Date.now() - 3 * 3600e3);
-    const dia = r.toISOString().slice(0, 10);
-    if (r.getUTCHours() === 7 && ultimo !== dia && process.env.AUTO_TEAM_DAILY !== 'false') { ultimo = dia; rodarTodos({ completarMeta: true }).catch(() => {}); }
-  }, 60_000).unref();
+// --- Camada de execução contínua (independe da IA e do navegador aberto) ---
+{ const n = recuperarAcoesIncertas(); if (n.length) console.log(`[acoes] ${n.length} ação(ões) marcadas como incertas após reinício`); }
+fila.iniciarWorker();
+// O time sempre termina: peça de imagem parada em "Em arte" sem arte entra na fila do Luiz (na partida e a cada 5 min).
+{ const varrer = () => { try { const v = varrerCriativos(); if (v.enfileiradas.length) console.log(`[criativos] ${v.enfileiradas.length} peça(s) sem arte na fila do Luiz`); } catch (e) { console.error('[criativos]', e.message); } };
+  setTimeout(varrer, 30_000).unref(); setInterval(varrer, 5 * 60e3).unref(); }
+// Pedidos abertos de todos os clientes entram na fila na partida (se a IA estiver fora, esperam nela).
+const agendarTodos = (completarMeta) => { const out = []; for (const c of store.clientes()) { if (c.arquivado || (completarMeta && !rotinaLiberada(c.id))) continue; if (!completarMeta && !listRequests('aberto', c.id).length) continue; out.push(pedirAtendimento(c.id, { completarMeta, por: completarMeta ? 'rotina 07h' : 'partida' }).tarefa.id); } return out; };
+if (autoDisponivel()) setTimeout(() => { try { const ids = agendarTodos(false); if (ids.length) console.log(`[fila] ${ids.length} cliente(s) com pedidos abertos na fila`); } catch (e) { console.error('[fila]', e.message); } }, 20_000).unref();
+// Rotina diária às 07h (Recife). O "já rodou hoje" fica GRAVADO: reinício depois das 7h não repete nem pula o dia.
+setInterval(() => {
+  if (process.env.AUTO_TEAM_DAILY === 'false' || !autoDisponivel()) return;
+  const r = new Date(Date.now() - 3 * 3600e3); const dia = r.toISOString().slice(0, 10);
+  if (r.getUTCHours() >= 7 && store.settings().rotina_diaria_ultima !== dia) { store.setSettings({ rotina_diaria_ultima: dia }); const ids = agendarTodos(true); store.log({ type: 'rotina_diaria', dia, tarefas: ids.length }); }
+}, 60_000).unref();
+// Alertas preventivos (deduplicados) a cada minuto.
+setInterval(() => alertas.avaliar().catch((e) => console.error('[alertas]', e.message)), 60_000).unref();
+setTimeout(() => alertas.avaliar().catch((e) => console.error('[alertas]', e.message)), 15_000).unref();
+if (!store.settings().enquadrar_45_20261204) { // ajuste único pedido em 04/12/2026: lâminas geradas em 2:3 passam para 4:5 (1080x1350)
+  store.setSettings({ enquadrar_45_20261204: true });
+  setTimeout(() => ajustarArtesPendentes().then((f) => console.log(`[conteudo] artes enquadradas em 4:5: ${f.length ? f.map((x) => `${x.id} (${x.alteradas})`).join(', ') : 'nenhuma'}`)).catch((e) => console.error('[enquadrar]', e.message)), 25_000).unref();
+}
+if (!store.settings().carrossel_errado_20261203) { // ajuste único pedido em 03/12/2026: recria os carrosséis que saíram como uma imagem só
+  const ids = recriarCarrosseisErrados('sistema'); store.setSettings({ carrossel_errado_20261203: true });
+  console.log(`[conteudo] carrossel(éis) para recriar: ${ids.length ? ids.join(', ') : 'nenhum'}`);
 }
 setTimeout(() => tick().catch((e) => console.error('[agendador]', e.message)), 10_000).unref(); // recupera posts vencidos após reinício
 setInterval(() => tick().catch((e) => console.error('[agendador]', e.message)), 60_000).unref();

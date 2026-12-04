@@ -501,6 +501,7 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
       <button data-tab="marca" title="Marca"><i data-i="palette"></i><span class="sb-label">Marca</span></button>
       <button data-tab="integracoes" title="Integrações"><i data-i="plug"></i><span class="sb-label">Integrações</span></button>
       <button data-tab="assinantes" class="admin-only" title="Assinantes"><i data-i="card"></i><span class="sb-label">Assinantes</span><span class="badge" id="bdgAss" aria-label="assinaturas atrasadas"></span></button>
+      <button data-tab="saude" class="admin-only" title="Saúde Operacional"><i data-i="activity"></i><span class="sb-label">Saúde Operacional</span><span class="badge" id="bdgSaude" aria-label="incidentes abertos"></span></button>
       <button data-tab="config" title="Configurações"><i data-i="settings"></i><span class="sb-label">Configurações</span></button>
     </nav>
     <div class="sb-foot" id="sbFoot"></div>
@@ -971,6 +972,33 @@ button.stat:hover { border-color:var(--border-strong); background:var(--surface)
   </section>
 </section>
 
+<section class="view hidden" id="v-saude">
+  <div class="page-head"><div><h1 class="ptitle">Saúde Operacional</h1><p class="psub">Estado real da plataforma: backend, banco, worker, filas, integrações, provedores de IA, agentes, custos e incidentes.</p></div>
+    <div class="row"><button type="button" class="ghost" id="sdAtualizar"><i data-i="refresh"></i> Atualizar</button><button type="button" class="danger" id="sdEmergencia"><i data-i="alert"></i> Pausar automações</button></div></div>
+  <div id="sdBanner"></div>
+  <div class="kpis" id="sdKpis"></div>
+  <section class="panel"><div class="panel-h"><h2>Componentes</h2><span class="meta" id="sdGerado"></span></div><div id="sdComp"></div></section>
+  <section class="panel"><div class="panel-h"><h2>Incidentes</h2></div><div id="sdInc"></div></section>
+  <section class="panel"><div class="panel-h"><h2>Provedores de IA</h2></div>
+    <div class="sub">O sistema usa o primeiro provedor disponível da ordem e troca sozinho quando um falha. Saldo dos provedores: desconhecido (nenhum oferece consulta confiável); o custo abaixo é estimado pelos tokens.</div>
+    <div id="sdIA"></div><div id="sdIAEv"></div></section>
+  <section class="panel"><div class="panel-h"><h2>Fila de tarefas</h2>
+    <div class="seg" id="sdFiltro" role="tablist" aria-label="Filtro"><button type="button" role="tab" data-f="abertas" class="on">Abertas</button><button type="button" role="tab" data-f="falhou">Com falha</button><button type="button" role="tab" data-f="todas">Todas</button></div></div>
+    <div id="sdFila"></div></section>
+  <section class="panel"><div class="panel-h"><h2>Agentes</h2></div><div id="sdAgentes"></div></section>
+  <section class="panel"><div class="panel-h"><h2>Integrações</h2><button type="button" class="ghost sm" id="sdTestarInteg"><i data-i="plug"></i> Testar conexões</button></div>
+    <div class="sub">"Validada" só com operação real bem-sucedida registrada. Ter a chave cadastrada não prova que funciona.</div><div id="sdInteg"></div></section>
+  <section class="panel"><div class="panel-h"><h2>Custos de IA no mês</h2></div><div id="sdCustos"></div></section>
+  <section class="panel"><div class="panel-h"><h2>Limites e alertas</h2></div>
+    <form class="form" id="sdCfg" autocomplete="off"><div class="grid2">
+      <label class="fld">Alertar em (% do teto de IA)<input id="sdLim" placeholder="70, 85, 95"></label>
+      <label class="fld">Teto por cliente no mês (US$, 0 = sem teto)<input id="sdTetoCli" type="number" min="0" step="0.01"></label>
+      <label class="fld">Teto global da plataforma no mês (US$, 0 = sem teto)<input id="sdTetoGlobal" type="number" min="0" step="0.01"></label>
+    </div><div class="row"><button>Salvar limites</button><span class="err" id="sdCfgErr"></span></div></form></section>
+  <section class="panel"><div class="panel-h"><h2>Logs</h2><button type="button" class="ghost sm" id="sdLogsBtn">Carregar últimos 100</button></div><div class="sub">Credenciais, tokens e chaves são ocultados.</div><div id="sdLogs"></div></section>
+</section>
+
+
     </main>
   </div>
 </div>
@@ -1245,6 +1273,7 @@ const ICONS = {
   whatsapp: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
   megaphone: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
   loader: '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+  activity: '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
   archive: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
 };
 const ic = (n, cls) => `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -1327,7 +1356,7 @@ const N = (v) => Number(v) || 0;
 /* =========================================================
    Navegação: sidebar recolhível + abas
    ========================================================= */
-const TABS = ['overview', 'conteudo', 'trafego', 'vendas', 'chat', 'time', 'marca', 'integracoes', 'assinantes', 'config'];
+const TABS = ['overview', 'conteudo', 'trafego', 'vendas', 'chat', 'time', 'marca', 'integracoes', 'assinantes', 'saude', 'config'];
 const TAB_ALIAS = { chaves: 'config' };
 try { if (localStorage.getItem('sbMin') === '1') $('#app').classList.add('collapsed'); } catch {}
 $('#sbToggle').onclick = () => { const on = $('#app').classList.toggle('collapsed'); $('#sbToggle').setAttribute('aria-label', on ? 'Expandir menu' : 'Recolher menu'); try { localStorage.setItem('sbMin', on ? '1' : '0'); } catch {} };
@@ -1344,9 +1373,9 @@ document.addEventListener('click', (e) => { for (const d of $$('details.menu[ope
 // Projetos de assinantes (fase 1): conteúdo, marca, clientes, equipe e assinatura. Tráfego, comercial, conversa livre com o
 // time e integrações dependem de conexões próprias de cada projeto e por enquanto ficam só no Disco (projeto principal).
 const TABS_SO_PRINCIPAL = ['trafego', 'vendas', 'chat', 'time', 'integracoes'];
-const tabLiberada = (t) => !me || (t === 'assinantes' ? ehSuper() : projetoPrincipal() || (!TABS_SO_PRINCIPAL.includes(t) && (t !== 'conteudo' || !!me.projeto?.modulos?.includes('conteudo'))));
+const tabLiberada = (t) => !me || (t === 'assinantes' || t === 'saude' ? ehSuper() : projetoPrincipal() || (!TABS_SO_PRINCIPAL.includes(t) && (t !== 'conteudo' || !!me.projeto?.modulos?.includes('conteudo'))));
 // Endereço de cada página: /<cliente>/<página>[/<visão>] (ex.: /disco/conteudo/calendario). Voltar e Avançar do navegador funcionam.
-const TAB_SLUG = { overview: 'visao-geral', conteudo: 'conteudo', trafego: 'trafego', vendas: 'comercial', chat: 'solicitacoes', time: 'time', marca: 'marca', integracoes: 'integracoes', assinantes: 'assinantes', config: 'configuracoes' };
+const TAB_SLUG = { overview: 'visao-geral', conteudo: 'conteudo', trafego: 'trafego', vendas: 'comercial', chat: 'solicitacoes', time: 'time', marca: 'marca', integracoes: 'integracoes', assinantes: 'assinantes', saude: 'saude-operacional', config: 'configuracoes' };
 const SLUG_TAB = Object.fromEntries(Object.entries(TAB_SLUG).map(([k, v]) => [v, k]));
 const rotaAtual = () => { const p = location.pathname.split('/').filter(Boolean).map(decodeURIComponent); return { cliente: p[0] || '', tab: SLUG_TAB[p[1]] || '', sub: p[2] || '' }; };
 let NAV_REPLACE = false; // carga inicial e Voltar/Avançar trocam o endereço sem criar histórico novo
@@ -1385,6 +1414,7 @@ function openTab(t, sub) {
   if (t === 'integracoes') loadIntegracoes().catch((e) => toast(e.message, 'bad'));
   if (t === 'config') loadConfig(sub).catch((e) => toast(e.message, 'bad'));
   if (t === 'assinantes') loadAssinantes().catch((e) => putEl($('#asLista'), errorState(e.message, () => loadAssinantes())));
+  if (t === 'saude') loadSaude().catch((e) => putEl($('#sdKpis'), errorState(e.message, () => loadSaude())));
   urlPagina(t, t === 'conteudo' ? CVIEW : '');
 }
 const tabAtual = () => $$('#tabs button[data-tab]').find((b) => b.classList.contains('on'))?.dataset.tab;
@@ -1500,6 +1530,119 @@ async function loadAssinantes() {
   renderAsLista(); renderPacks(); prepNovo();
   loadProjetos().catch((e) => putEl($('#asProjetos'), errorState(e.message, () => loadProjetos())));
 }
+/* =========================================================
+   Saúde Operacional (administração geral)
+   ========================================================= */
+let SD = null; let SD_FILTRO = 'abertas';
+const SD_SIT = {
+  operacional: ['Operacional', 'ok'], limitado: ['Operacional com limitações', 'warn'], operacional_com_limitacoes: ['Operacional com limitações', 'warn'],
+  instavel: ['Instável', 'warn'], em_teste: ['Testando de novo', 'warn'], indisponivel: ['Indisponível', 'bad'], aguardando_configuracao: ['Aguardando configuração', ''],
+  desabilitado: ['Desabilitado', ''], pausado: ['Pausado', 'warn'],
+  operacional_validada: ['Operacional e validada', 'ok'], parcial: ['Parcialmente operacional', 'warn'], configurada_nao_validada: ['Configurada, não validada', ''],
+  dependente_autorizacao: ['Depende de autorização externa', ''], nao_implementada: ['Não implementada', ''],
+  concluida: ['Concluída', 'ok'], falhou: ['Falhou', 'bad'], cancelada: ['Cancelada', ''], em_execucao: ['Em execução', 'warn'], aguardando_ia: ['Aguardando IA', 'warn'],
+  aguardando_integracao: ['Aguardando integração', 'warn'], nova_tentativa: ['Em nova tentativa', 'warn'], pendente: ['Pendente', ''], agendada: ['Agendada', ''],
+  critico: ['Crítico', 'bad'], alerta: ['Alerta', 'warn'], info: ['Info', ''],
+};
+const sdTag = (s, rot) => { const [t, c] = SD_SIT[s] || [s, '']; const x = mkEl('span', null, 'tag ' + c); x.append(mkEl('span', null, 'dot'), rot || t); return x; };
+const sdQuando = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Recife' }) : '—');
+const sdUsd = (v) => 'US$ ' + (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+const sdTabela = (cols, linhas) => { const t = mkEl('table'); const h = t.createTHead().insertRow(); for (const c of cols) h.append(mkEl('th', c)); const tb = t.createTBody(); for (const l of linhas) { const tr = tb.insertRow(); for (const v of l) { const td = tr.insertCell(); if (v instanceof Node) td.append(v); else td.textContent = v ?? '—'; } } const w = mkEl('div', null, 'tbl'); w.append(t); return w; };
+const sdVazio = (txt) => mkEl('p', txt, 'meta');
+async function sdAcao(path, opts, msg) { try { const r = await api(path, opts); toast(r.aviso || msg, 'ok'); await loadSaude(); } catch (e) { toast(e.message, 'bad'); } }
+
+async function loadSaude() {
+  if (!SD) $('#sdKpis').innerHTML = skel(1, 72);
+  SD = await api('/api/saude');
+  $('#bdgSaude').textContent = SD.incidentes.abertos.filter((i) => i.severidade === 'critico').length || '';
+  const d = SD; const f = d.fila.por_estado;
+  const [rot, cls] = SD_SIT[d.geral] || [d.geral, ''];
+  const ban = mkEl('div', null, 'alert' + (cls === 'bad' ? ' bad' : ''));
+  ban.textContent = d.emergencia.ativa ? `Automações PAUSADAS pelo botão de emergência (${d.emergencia.por || ''}, ${sdQuando(d.emergencia.em)}). Publicações, mensagens e tarefas estão seguradas, nada foi perdido.`
+    : d.geral === 'operacional' ? 'Tudo operacional.' : `Status geral: ${rot}. ${d.incidentes.abertos.length} incidente(s) aberto(s).`;
+  if (d.geral === 'operacional' && !d.emergencia.ativa) { ban.style.background = 'var(--success-soft)'; ban.style.color = 'var(--success-text)'; ban.style.borderColor = 'transparent'; }
+  putEl($('#sdBanner'), ban);
+  const b = $('#sdEmergencia'); b.textContent = ''; b.append(icEl(d.emergencia.ativa ? 'play' : 'alert'), d.emergencia.ativa ? ' Retomar automações' : ' Pausar automações'); b.className = d.emergencia.ativa ? '' : 'danger';
+  const k = (t, v, n) => { const x = mkEl('div', null, 'kpi'); x.append(mkEl('small', t), mkEl('b', v)); if (n) x.append(mkEl('small', n)); return x; };
+  putEl($('#sdKpis'), k('Status geral', rot), k('Tarefas pendentes', nf(f.pendente + f.agendada + f.nova_tentativa), `${d.fila.em_execucao} em execução`), k('Aguardando IA', nf(f.aguardando_ia)), k('Com falha', nf(f.falhou)),
+    k('Tempo médio', d.fila.tempo_medio_ms ? `${Math.round(d.fila.tempo_medio_ms / 1000)} s` : '—'), k('Custo de IA no mês', sdUsd(d.custos.total_usd), 'estimado'));
+  $('#sdGerado').textContent = 'Atualizado ' + sdQuando(d.gerado_em);
+  const nomesComp = { backend: 'Backend', banco: `Banco (${d.banco.modo}${d.banco.ms != null ? ', ' + d.banco.ms + ' ms' : ''})`, worker: `Worker (último ciclo ${sdQuando(d.fila.worker.ultimo_ciclo)})`, filas: `Filas (atraso máx. ${d.fila.atraso_max_min} min)`, ia: 'Provedores de IA' };
+  putEl($('#sdComp'), sdTabela(['Componente', 'Situação'], Object.entries(d.componentes).map(([c, s]) => [nomesComp[c] || c, sdTag(s)])),
+    mkEl('p', `Versão ${d.backend.versao} · ${d.backend.modo} · no ar há ${Math.round(d.backend.uptime_s / 60)} min · memória ${d.backend.memoria_mb} MB · Node ${d.backend.node}`, 'meta'));
+  // incidentes
+  const inc = d.incidentes.abertos.length ? sdTabela(['Severidade', 'Incidente', 'Desde', 'Ocorrências'], d.incidentes.abertos.map((i) => [sdTag(i.severidade), (() => { const x = mkEl('div'); x.append(mkEl('b', i.titulo), mkEl('div', i.detalhe, 'meta')); return x; })(), sdQuando(i.aberto_em), nf(i.contagem)])) : sdVazio('Nenhum incidente aberto.');
+  const res = d.incidentes.historico.filter((i) => i.resolvido_em).slice(0, 10);
+  putEl($('#sdInc'), inc, ...(res.length ? [mkEl('h3', 'Resolvidos recentemente', 'meta'), sdTabela(['Incidente', 'Aberto', 'Resolvido'], res.map((i) => [i.titulo, sdQuando(i.aberto_em), sdQuando(i.resolvido_em)]))] : []));
+  // provedores
+  const linhasIA = d.ia.provedores.map((p) => {
+    const ac = mkEl('div', null, 'row');
+    if (p.configurado) {
+      const t = btnEl('Testar', null, 'ghost sm'); t.onclick = async () => { t.disabled = true; try { const r = await api(`/api/saude/ia/${enc(p.id)}/testar`, { method: 'POST' }); toast(r.ok ? `${p.nome}: conexão ok (${r.ms} ms).` : `${p.nome}: ${r.erro}`, r.ok ? 'ok' : 'bad'); await loadSaude(); } catch (e) { toast(e.message, 'bad'); } finally { t.disabled = false; } }; ac.append(t);
+      if (p.disjuntor.estado !== 'fechado') { const rs = btnEl('Liberar', null, 'ghost sm'); rs.title = 'Fecha o disjuntor: o provedor volta a receber chamadas'; rs.onclick = () => sdAcao(`/api/saude/ia/${enc(p.id)}/resetar`, { method: 'POST' }, 'Provedor liberado.'); ac.append(rs); }
+      if (d.ia.preferido !== p.id) { const pf = btnEl('Preferido', null, 'ghost sm'); pf.onclick = () => sdAcao('/api/saude/ia', { method: 'PUT', body: JSON.stringify({ preferido: p.id }) }, `${p.nome} agora é o preferido.`); ac.append(pf); }
+      const hab = d.ia.desabilitados.includes(p.id);
+      const hb = btnEl(hab ? 'Habilitar' : 'Desabilitar', null, 'ghost sm'); hb.onclick = () => sdAcao('/api/saude/ia', { method: 'PUT', body: JSON.stringify({ desabilitados: hab ? d.ia.desabilitados.filter((x) => x !== p.id) : [...d.ia.desabilitados, p.id] }) }, 'Provedores atualizados.'); ac.append(hb);
+    }
+    const nome = mkEl('div'); nome.append(mkEl('b', p.nome + (d.ia.preferido === p.id ? ' · preferido' : '')), mkEl('div', `modelos: ${p.modelos.simples} / ${p.modelos.medio} / ${p.modelos.complexo}`, 'meta'));
+    const motivo = p.disjuntor.estado !== 'fechado' ? `${p.disjuntor.motivo.slice(0, 140)} (até ${sdQuando(p.disjuntor.ate)})` : p.disjuntor.falhas_seguidas ? `${p.disjuntor.falhas_seguidas} falha(s) seguida(s)` : '—';
+    return [nome, sdTag(p.situacao), motivo, p.latencia_media_ms ? `${p.latencia_media_ms} ms / p95 ${p.latencia_p95_ms} ms` : '—', `${nf(p.chamadas)} / ${nf(p.erros)}`, sdQuando(p.ultimo_sucesso), ac];
+  });
+  putEl($('#sdIA'), sdTabela(['Provedor', 'Situação', 'Motivo', 'Latência', 'Chamadas / erros', 'Último sucesso', ''], linhasIA), mkEl('p', `Ordem de uso: ${d.ia.ordem.join(' → ')}${d.ia.priorizar_custo ? ' (priorizando o menor custo)' : ''}`, 'meta'));
+  const ev = d.ia.eventos.filter((e) => ['fallback', 'sem_provedor', 'disjuntor_aberto', 'disjuntor_fechado'].includes(e.tipo)).slice(0, 12);
+  putEl($('#sdIAEv'), ev.length ? sdTabela(['Quando', 'Evento', 'Detalhe'], ev.map((e) => [sdQuando(e.at), { fallback: 'Fallback', sem_provedor: 'Nenhum provedor', disjuntor_aberto: 'Provedor suspenso', disjuntor_fechado: 'Provedor de volta' }[e.tipo], e.tipo === 'fallback' ? `${e.de} → ${e.para}` : e.tipo === 'sem_provedor' ? e.tentativas : `${e.provedor}${e.erro ? ' (' + e.erro + ')' : ''}`])) : sdVazio('Sem trocas de provedor registradas.'));
+  renderSdFila(); renderSdAgentes(d); renderSdInteg(d); renderSdCustos(d);
+  if (document.activeElement?.closest?.('#sdCfg') == null) { $('#sdLim').value = d.incidentes.limiares.join(', '); $('#sdTetoCli').value = d.ia.teto_cliente_usd || 0; $('#sdTetoGlobal').value = d.ia.teto_global_usd || 0; }
+}
+function renderSdFila() {
+  const ts = SD.fila.recentes.filter((t) => SD_FILTRO === 'todas' || (SD_FILTRO === 'falhou' ? t.estado === 'falhou' : !['concluida', 'cancelada', 'falhou'].includes(t.estado)));
+  const nomes = Object.fromEntries((CLIENTS || []).map((c) => [c.id, c.nome]));
+  putEl($('#sdFila'), ts.length ? sdTabela(['Tarefa', 'Cliente', 'Situação', 'Tentativas', 'Próxima / última', 'Erro', ''], ts.map((t) => {
+    const ac = mkEl('div', null, 'row');
+    if (['falhou', 'cancelada', 'aguardando_ia', 'aguardando_integracao', 'nova_tentativa'].includes(t.estado)) { const r = btnEl('Reprocessar', null, 'ghost sm'); r.onclick = () => { if (!t.incerto || confirm('Resultado incerto: confira na plataforma externa se a ação já foi feita antes de reprocessar. Reprocessar mesmo assim?')) sdAcao(`/api/saude/tarefas/${enc(t.id)}/reprocessar`, { method: 'POST' }, 'Tarefa reenviada para a fila.'); }; ac.append(r); }
+    if (!['concluida', 'cancelada', 'falhou'].includes(t.estado)) { const c = btnEl('Cancelar', null, 'ghost sm danger'); c.onclick = () => { if (confirm('Cancelar esta tarefa?')) sdAcao(`/api/saude/tarefas/${enc(t.id)}/cancelar`, { method: 'POST' }, 'Tarefa cancelada.'); }; ac.append(c); }
+    return [t.tipo, nomes[t.cliente] || t.cliente || '—', sdTag(t.estado, t.rotulo + (t.incerto ? ' (incerto)' : '')), `${t.tentativas}/${t.max_tentativas}`, sdQuando(['concluida', 'falhou', 'cancelada'].includes(t.estado) ? t.atualizado_em : t.proxima_em), (t.erro || '').slice(0, 160), ac];
+  })) : sdVazio(SD_FILTRO === 'falhou' ? 'Nenhuma tarefa com falha.' : 'Nenhuma tarefa aberta.'));
+}
+function renderSdAgentes(d) {
+  putEl($('#sdAgentes'), sdTabela(['Agente', 'Situação', 'Última execução ok', 'Pendentes', 'Aguardando IA', 'Falhas', ''], d.agentes.map((a) => {
+    const b = btnEl(a.pausado && !a.pausado_por_emergencia ? 'Retomar' : 'Pausar', null, 'ghost sm'); b.disabled = a.pausado_por_emergencia;
+    b.onclick = () => sdAcao(`/api/saude/agentes/${enc(a.id)}/${a.pausado ? 'retomar' : 'pausar'}`, { method: 'POST' }, a.pausado ? `${a.nome} retomado.` : `${a.nome} pausado.`);
+    return [a.nome, sdTag(a.situacao), sdQuando(a.ultima_execucao_ok), nf(a.tarefas.pendentes), nf(a.tarefas.aguardando_ia), nf(a.tarefas.falhas), b];
+  })));
+}
+function renderSdInteg(d) { putEl($('#sdInteg'), sdTabela(['Integração', 'Situação', 'Última operação ok', 'Último erro'], d.integracoes.map((i) => [i.detalhe ? (() => { const x = mkEl('div'); x.append(mkEl('b', i.nome), mkEl('div', i.detalhe, 'meta')); return x; })() : i.nome, sdTag(i.situacao), sdQuando(i.ultima_operacao_ok), sdQuando(i.ultimo_erro)]))); }
+function renderSdCustos(d) {
+  const c = d.custos; const bloco = (titulo, l) => { const x = mkEl('div'); x.append(mkEl('h3', titulo, 'meta'), l.length ? sdTabela(['', 'US$'], l.slice(0, 10).map((i) => [i.nome || i.id, sdUsd(i.custo_usd)])) : sdVazio('Sem consumo.')); return x; };
+  const g = mkEl('div', null, 'grid2'); g.append(bloco('Por cliente', c.por_cliente), bloco('Por agente / origem', c.por_agente), bloco('Por provedor', c.por_provedor));
+  putEl($('#sdCustos'), sdTabela(['Projeto', 'Custo', 'Teto', 'Chamadas', 'Tokens', 'Cache'], c.por_projeto.map((p) => [p.nome, sdUsd(p.custo_usd), p.teto_usd ? sdUsd(p.teto_usd) : 'sem teto', nf(p.chamadas), nf(p.tokens), `${Math.round((p.aproveitamento_cache || 0) * 100)}%`])), g,
+    mkEl('p', `Total da plataforma em ${c.mes}: ${sdUsd(c.total_usd)} (estimado pelos tokens e pela tabela de preços; a fatura do provedor é a fonte oficial).${c.teto_global_usd ? ' Teto global: ' + sdUsd(c.teto_global_usd) + '.' : ''}`, 'meta'));
+}
+$('#sdAtualizar').onclick = () => loadSaude().catch((e) => toast(e.message, 'bad'));
+$('#sdEmergencia').onclick = async () => {
+  const pausar = !SD?.emergencia?.ativa;
+  if (pausar && !confirm('Pausar TODAS as automações? Publicações agendadas, mensagens do comercial, tarefas da fila e execução de ações aprovadas ficam seguradas até você retomar. Nada é perdido.')) return;
+  await sdAcao('/api/saude/emergencia', { method: 'POST', body: JSON.stringify({ pausar }) }, pausar ? 'Automações pausadas.' : 'Automações retomadas.');
+};
+for (const b of $$('#sdFiltro button')) b.onclick = () => { SD_FILTRO = b.dataset.f; for (const x of $$('#sdFiltro button')) x.classList.toggle('on', x === b); if (SD) renderSdFila(); };
+$('#sdTestarInteg').onclick = async (e) => {
+  const b = e.currentTarget; b.disabled = true;
+  try { const r = await api('/api/prontidao?testar=1&cliente=' + enc(CUR || '')); toast(r.bloqueios?.length ? `Pendências: ${r.bloqueios.slice(0, 4).map((x) => x.nome || x).join('; ')}` : 'Todas as conexões testadas responderam.', r.bloqueios?.length ? 'bad' : 'ok'); }
+  catch (er) { toast(er.message, 'bad'); } finally { b.disabled = false; }
+};
+$('#sdCfg').onsubmit = async (e) => {
+  e.preventDefault(); $('#sdCfgErr').textContent = '';
+  try {
+    await api('/api/saude/alertas', { method: 'PUT', body: JSON.stringify({ limiares: $('#sdLim').value.split(/[,;\s]+/).filter(Boolean).map(Number) }) });
+    await api('/api/saude/ia', { method: 'PUT', body: JSON.stringify({ teto_cliente_usd: Number($('#sdTetoCli').value) || 0, teto_global_usd: Number($('#sdTetoGlobal').value) || 0 }) });
+    toast('Limites salvos.', 'ok'); await loadSaude();
+  } catch (er) { $('#sdCfgErr').textContent = er.message; }
+};
+$('#sdLogsBtn').onclick = async () => {
+  try { const { logs } = await api('/api/saude/logs?n=100'); putEl($('#sdLogs'), sdTabela(['Quando', 'Evento', 'Detalhe'], logs.map((l) => { const { at, type, ...r } = l; return [sdQuando(at), type, JSON.stringify(r).slice(0, 220)]; }))); }
+  catch (e) { toast(e.message, 'bad'); }
+};
+
 async function loadProjetos() {
   const { projetos } = await api('/api/projetos');
   const t = mkEl('table'); const h = t.createTHead().insertRow();
@@ -3436,7 +3579,7 @@ function renderView(it) {
   const ajBox = mkEl('div', null, 'hidden'); ajBox.style.marginTop = '16px';
   const ajTa = document.createElement('textarea'); ajTa.rows = 3; ajTa.style.width = '100%'; ajTa.placeholder = 'O que o time deve ajustar? Ex.: trocar a foto, título menor, cor do destaque'; ajTa.setAttribute('aria-label', 'Ajustes');
   const ajRow = mkEl('div', null, 'row'); const ajOk = btnEl('Enviar ajustes ao time', 'send', 'sm'); const ajNo = btnEl('Cancelar', null, 'ghost sm');
-  ajOk.onclick = async () => { const n = ajTa.value.trim(); if (!n) return ajTa.focus(); ajOk.disabled = true; try { await post('changes', { nota: n }); toast('Ajustes enviados ao time.', 'ok'); await loadItems(); } catch (e) { toast(e.message, 'bad'); ajOk.disabled = false; } };
+  ajOk.onclick = async () => { const n = ajTa.value.trim(); if (!n) return ajTa.focus(); ajOk.disabled = true; try { const r = await post('changes', { nota: n }); toast(r.mensagem || 'Ajustes enviados ao time.', 'ok'); await loadItems(); } catch (e) { toast(e.message, 'bad'); ajOk.disabled = false; } };
   ajNo.onclick = () => show(ajBox, false);
   ajRow.append(ajOk, ajNo); ajBox.append(mkEl('div', 'Pedir ajustes', 'lbl2'), ajTa, ajRow); sc.append(ajBox);
 

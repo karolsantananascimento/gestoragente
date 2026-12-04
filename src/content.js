@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { adapters } from './platforms/social.js';
 import { emailDoPedido } from './notificar.js';
+import { agentePausado } from './fila.js';
 
 const MAX_IMG = 4 * 1024 * 1024;
 // Links de exportação (ex.: Canva) expiram. Guardamos uma cópia da imagem e servimos por um link nosso e estável.
@@ -344,6 +345,8 @@ export async function approveItem(id, by, opts = {}) {
   if (it.arquivado) return { error: 'Este conteúdo está arquivado. Restaure antes de aprovar.' };
   if (it.status !== 'aguardando_aprovacao') return { error: `Este conteúdo está "${STATUS[it.status]}", não aguarda aprovação.` };
   if (!it.arte_url && !it.video_url) return { error: ehVideo(it) ? 'Sem vídeo registrado (o editor precisa entregar o link https do vídeo).' : 'Sem arte registrada.' };
+  // Carrossel com uma imagem só sai no Instagram como post único (e, se a IA desenhou as lâminas juntas, como um mosaico).
+  if (!ehVideo(it) && (it.formato_midia === 'ig_carrossel' || /carrossel/i.test(it.formato || '')) && (it.arte_urls || []).length < 2) return { error: 'Este carrossel tem uma imagem só: ele sairia como post único (ou como um mosaico das lâminas). Envie uma imagem por lâmina, ou peça ao time para refazer a arte, antes de aprovar.' };
   const agora = opts.modo === 'agora';
   if (opts.modo && !['agora', 'agendar'].includes(opts.modo)) return { error: 'Modo inválido. Use "agendar" ou "agora".' };
   if (!agora && !it.data_publicacao) return { error: 'Defina a data de publicação antes de aprovar (ou escolha publicar agora).' };
@@ -471,18 +474,18 @@ export async function scheduleItem(id, by = 'mariana', opts = {}) {
     if (!d) return { error: 'Data inválida.' };
     if (d.getTime() < Date.now() + 60e3) return { error: 'A nova data precisa ser no futuro.' };
     it.data_publicacao = d.toISOString();
-    for (const [k, v] of Object.entries(it.canais_status || {})) if (['sem_integracao', 'data_passou', 'erro', 'simulado'].includes(v?.status)) delete it.canais_status[k];
+    for (const [k, v] of Object.entries(it.canais_status || {})) if (['sem_integracao', 'data_passou', 'erro', 'simulado', 'incerto'].includes(v?.status)) delete it.canais_status[k];
   }
   // Nunca publica de surpresa: com a data vencida, só sai com "Publicar agora" ou com uma nova data.
   if (!opts.agora && it.data_publicacao && Date.parse(it.data_publicacao) < Date.now() - 60e3 && it.canais.some((c) => !['agendado', 'na_fila', 'publicado'].includes(it.canais_status?.[c]?.status))) {
     return { error: 'A data deste post já passou. Use "Publicar agora" ou escolha uma nova data.' };
   }
-  if (opts.agora) for (const [k, v] of Object.entries(it.canais_status || {})) if (['sem_integracao', 'data_passou', 'erro', 'simulado'].includes(v?.status)) delete it.canais_status[k];
+  if (opts.agora) for (const [k, v] of Object.entries(it.canais_status || {})) if (['sem_integracao', 'data_passou', 'erro', 'simulado', 'incerto'].includes(v?.status)) delete it.canais_status[k];
   const when = new Date(it.data_publicacao);
   it.canais_status ||= {};
   for (const canal of it.canais) {
     const cur = it.canais_status[canal]?.status;
-    if (['agendado', 'na_fila', 'publicado'].includes(cur)) continue;
+    if (['agendado', 'na_fila', 'publicado', 'publicando'].includes(cur)) continue;
     const ad = adapters[canal];
     if (!ad?.configured(it)) {
       it.canais_status[canal] = { status: 'sem_integracao', detalhe: ad?.nota || `${ad?.nome || canal} não está conectado. Publique manualmente.` };
@@ -492,9 +495,8 @@ export async function scheduleItem(id, by = 'mariana', opts = {}) {
     try {
       if (opts.agora) {
         if (!ad.publicar) throw new Error(`${ad.nome} não publica direto.`);
-        const r = await ad.publicar(it);
-        it.canais_status[canal] = { status: 'publicado', detalhe: 'Publicado agora.' + (r.nota ? ' ' + r.nota : ''), externalId: r.id };
-        store.log({ type: 'content_published', id, canal, status: 'publicado' });
+        it.canais_status[canal] = await publicarCanal(it, canal, { agora: true });
+        store.log({ type: 'content_published', id, canal, status: it.canais_status[canal].status });
         continue;
       }
       const r = await ad.agendar(it, when);
@@ -515,10 +517,10 @@ export async function scheduleItem(id, by = 'mariana', opts = {}) {
 // Recalcula o status geral a partir dos canais.
 function settle(it) {
   const st = it.canais.map((c) => it.canais_status?.[c]?.status);
-  const active = (s) => ['agendado', 'na_fila'].includes(s);
+  const active = (s) => ['agendado', 'na_fila', 'publicando'].includes(s);
   if (st.some(active)) it.status = 'agendado';
-  else if (st.includes('publicado') && !st.includes('erro')) it.status = 'publicado';
-  else if (st.includes('erro')) it.status = 'erro';
+  else if (st.includes('publicado') && !st.includes('erro') && !st.includes('incerto')) it.status = 'publicado';
+  else if (st.includes('erro') || st.includes('incerto')) it.status = 'erro';
   else it.status = 'aprovado'; // nada agendado: sem integração/simulação
 }
 
@@ -557,22 +559,61 @@ export async function reagendarConectados(clienteId) {
 // Uma rodada pode levar mais de 1 min (vídeo no Instagram espera até 2 min): sem a trava, a rodada seguinte
 // pegaria o mesmo post ainda "na fila" e publicaria em dobro.
 let tickRodando = false;
+// --- Publicação idempotente ---
+// Antes de chamar a rede, o canal é marcado "publicando" e isso é GRAVADO. Se o processo cair no meio, o tick seguinte
+// encontra a marca velha e marca "incerto" (pede conferência), em vez de publicar de novo e duplicar o post.
+// Falha transitória (rede, 5xx, limite de requisições) volta para a fila com backoff; token expirado vira erro claro.
+const PUBLICANDO_MAX_MS = 15 * 60e3;
+const publicandoAgora = new Set();
+const ERRO_TRANSITORIO = /ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|fetch failed|socket hang up|timeout|timed out|tempo esgotado|\b(429|500|502|503|504)\b|temporar|try again|rate.?limit|unavailable|is_transient/i;
+const ERRO_TOKEN = /token.{0,40}(expir|invalid|inválid)|session has expired|OAuthException.{0,80}\b190\b|"code":\s*190|\b401\b|unauthorized/i;
+const MAX_TENTATIVAS_PUBLICAR = 5;
+export const classificarErroPublicacao = (msg) => (ERRO_TOKEN.test(msg) ? 'token' : ERRO_TRANSITORIO.test(msg) ? 'transitorio' : 'definitivo');
+async function publicarCanal(it, canal, { agora = false, atraso = 0 } = {}) {
+  const chave = `${it.id}:${canal}`;
+  const cs = it.canais_status[canal] || {};
+  const tentativas = (cs.tentativas || 0) + 1;
+  if (publicandoAgora.has(chave)) return { ...cs };
+  publicandoAgora.add(chave);
+  it.canais_status[canal] = { status: 'publicando', detalhe: 'Enviando para a rede…', desde: now(), tentativas };
+  store.saveContent();
+  try {
+    await store.flush();
+    const r = await adapters[canal].publicar(it);
+    const det = agora ? 'Publicado agora.' : atraso > 5 ? `Publicado com ${atraso} min de atraso.` : 'Publicado.';
+    return { status: 'publicado', detalhe: det + (r?.nota ? ' ' + r.nota : ''), externalId: r?.id, publicado_em: now(), tentativas };
+  } catch (e) {
+    const msg = String(e?.message || e).slice(0, 400);
+    const tipo = classificarErroPublicacao(msg);
+    if (tipo === 'token') return { status: 'erro', detalhe: `Token da integração expirado ou inválido: reconecte a conta. (${msg})`, token_expirado: true, tentativas };
+    if (tipo === 'transitorio' && !agora && tentativas < MAX_TENTATIVAS_PUBLICAR) {
+      const prox = new Date(Date.now() + Math.min(60, 2 ** tentativas) * 60e3).toISOString();
+      return { status: 'na_fila', detalhe: `Falha temporária da rede (${msg}). Nova tentativa automática ${tentativas + 1}/${MAX_TENTATIVAS_PUBLICAR}.`, proxima_tentativa: prox, tentativas };
+    }
+    return { status: 'erro', detalhe: msg, tentativas };
+  } finally { publicandoAgora.delete(chave); }
+}
 export async function tick() {
   if (tickRodando) return { status: 'ja_rodando' };
   tickRodando = true;
   try { return await tickUmaVez(); } finally { tickRodando = false; }
 }
 async function tickUmaVez() {
+  // Pausa de emergência (ou a Mariana pausada) segura as publicações: nada é perdido, sai quando retomar.
+  if (agentePausado('mariana')) return { status: 'pausado' };
   try { await reagendarConectados(); } catch (e) { store.log({ type: 'reagendar_conectados_erro', erro: String(e.message).slice(0, 200) }); }
   const t = Date.now();
   for (const it of store.content()) {
     if (it.arquivado || it.status !== 'agendado' || !it.data_publicacao || Date.parse(it.data_publicacao) > t) continue;
     for (const canal of it.canais) {
       const cs = it.canais_status?.[canal];
-      if (cs?.status === 'na_fila') {
+      if (cs?.status === 'publicando' && !publicandoAgora.has(`${it.id}:${canal}`) && t - Date.parse(cs.desde || 0) > PUBLICANDO_MAX_MS) {
+        // o processo caiu no meio da chamada à rede: não sabemos se publicou. Repetir às cegas poderia duplicar o post.
+        it.canais_status[canal] = { status: 'incerto', detalhe: 'Resultado incerto: o servidor reiniciou durante a publicação. Confira na rede; se não saiu, use "Publicar agora".', desde: cs.desde, tentativas: cs.tentativas };
+        store.log({ type: 'content_publicacao_incerta', id: it.id, canal });
+      } else if (cs?.status === 'na_fila' && !(cs.proxima_tentativa && Date.parse(cs.proxima_tentativa) > t)) {
         const atraso = Math.round((t - Date.parse(it.data_publicacao)) / 60000);
-        try { const r = await adapters[canal].publicar(it); it.canais_status[canal] = { status: 'publicado', detalhe: (atraso > 5 ? `Publicado com ${atraso} min de atraso (o servidor estava fora do ar).` : 'Publicado.') + (r.nota ? ' ' + r.nota : ''), externalId: r.id }; }
-        catch (e) { it.canais_status[canal] = { status: 'erro', detalhe: e.message }; }
+        it.canais_status[canal] = await publicarCanal(it, canal, { atraso });
         store.log({ type: 'content_published', id: it.id, canal, status: it.canais_status[canal].status });
       } else if (cs?.status === 'agendado') {
         it.canais_status[canal] = { ...cs, status: 'publicado', detalhe: 'Horário passou; a rede publica sozinha.' };

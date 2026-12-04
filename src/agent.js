@@ -1,19 +1,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import Anthropic from '@anthropic-ai/sdk';
 import { config } from './config.js';
 import { agentTools, callTool } from './tools.js';
 import { toJsonSchema } from './schema.js';
 import { pendingActions } from './guardrails.js';
 import { store } from './store.js';
 import { formatosGuia } from './formatos.js';
-import { listItems, kitCompleto, listRequests, planoSemanas, submitArt, ehVideo, pautasNoPedido, conferirPedido } from './content.js';
+import { listItems, kitCompleto, listRequests, planoSemanas, submitArt, editItem, ehVideo, pautasNoPedido, conferirPedido } from './content.js';
 export { pautasNoPedido };
 import { gerarImagem } from './images.js';
 import { indiceSkills, memoriasDoCliente } from './cerebro.js';
-import { registrarUso, limiteIA } from './saas/uso.js';
+import { limiteIA } from './saas/uso.js';
 import { rotinaLiberada } from './saas/assinaturas.js';
+import { projetoDoCliente } from './saas/tenants.js';
+import * as gerente from './ia/gerente.js';
+import { clienteClaude, recursosAnthropic } from './ia/adaptadores.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const prompt = (n) => fs.readFileSync(path.join(here, '..', 'prompts', `${n}.md`), 'utf8');
@@ -23,8 +25,8 @@ const sessions = new Map(); // sessionId -> messages[]
 const MAX_TURNS = 10;       // iterações de ferramenta por mensagem
 const MAX_HISTORY = 40;     // mensagens mantidas por sessão
 
-let client;
-export const anthropic = () => (client ??= new Anthropic({ apiKey: config.anthropicKey }));
+// Cliente do SDK da Anthropic (usado só pelo teste de prontidão). As chamadas de geração passam pelo gerente de provedores.
+export const anthropic = () => clienteClaude();
 
 const toolDefs = agentTools.map((t) => ({
   name: t.name,
@@ -33,59 +35,23 @@ const toolDefs = agentTools.map((t) => ({
 }));
 
 // --- Economia de tokens ---
-// 1) Cache de prompt: ferramentas + prompt fixo ficam no cache (leitura custa ~5% da entrada); o que muda a cada chamada
-//    (data, cliente em foco) vai num bloco separado DEPOIS do ponto de cache. O histórico da conversa também é cacheado.
-// 2) Esforço de raciocínio configurável (AI_EFFORT / AI_EFFORT_AUTO; padrão "medium": o modelo pensa menos em tarefa simples).
-// 3) Busca de ferramentas no chat: só as ferramentas do núcleo vão completas; as outras (anúncios, vendas…) ficam
-//    "sob demanda" e o modelo as encontra pela busca quando precisa.
+// 1) Cache de prompt (Anthropic): ferramentas + prompt fixo ficam no cache; o que muda vai num bloco separado.
+// 2) Esforço de raciocínio configurável (AI_EFFORT / AI_EFFORT_AUTO; padrão "medium").
+// 3) Busca de ferramentas no chat (Anthropic): só as ferramentas do núcleo vão completas.
 // 4) Skills do segundo cérebro entram só como índice; o texto é lido quando a tarefa pede (cerebro_ler).
 // 5) Resultados de ferramenta cortados em AI_TOOL_RESULT_MAX caracteres.
-// Se a API recusar algum desses recursos (erro 400), ele é desligado e a chamada refeita sem ele: o chat nunca para por isso.
+// 6) Roteamento por complexidade: tarefa simples vai para o modelo econômico de cada provedor (src/ia/gerente.js).
+// Os recursos exclusivos da Anthropic ficam no adaptador dela; nos outros provedores a chamada vai sem eles.
 const RESULT_MAX = Number(process.env.AI_TOOL_RESULT_MAX || 12000);
 const EFFORT_CHAT = process.env.AI_EFFORT || 'medium';
 const EFFORT_AUTO = process.env.AI_EFFORT_AUTO || 'medium';
 const MODEL_AUTO = process.env.ANTHROPIC_MODEL_AUTO || config.model;
-const recursos = {
-  cacheAuto: process.env.AI_CACHE !== 'false',
-  cache: process.env.AI_CACHE !== 'false',
-  esforco: !['', 'off', 'false'].includes(EFFORT_CHAT),
-  buscaFerramentas: process.env.AI_TOOL_SEARCH !== 'false',
-};
-const NUCLEO_CHAT = ['status_sistema', 'listar_pendentes', 'rejeitar_acao', 'time_proximas_tarefas', 'marca_ver', 'conteudo_listar', 'conteudo_revisar', 'pedidos_listar', 'hugo_criar_pauta', 'formatos_ver', 'cerebro_ler', 'cerebro_buscar', 'cerebro_lembrar'];
-const BUSCA_TOOL = { type: 'tool_search_tool_bm25_20251119', name: 'tool_search_tool_bm25' };
-const montarFerramentas = (defs, busca) => (busca ? [BUSCA_TOOL, ...defs.map((t) => (NUCLEO_CHAT.includes(t.name) ? t : { ...t, defer_loading: true }))] : defs);
 
-function recusado(e) {
-  const m = String(e?.message || '');
-  if (/tool_search|defer_loading/i.test(m) && recursos.buscaFerramentas) return 'buscaFerramentas';
-  if (/output_config|effort/i.test(m) && recursos.esforco) return 'esforco';
-  if (/cache_control/i.test(m) && recursos.cacheAuto) return 'cacheAuto';
-  if (/cache_control/i.test(m) && recursos.cache) return 'cache';
-  return null;
+// Toda chamada à IA passa por aqui → gerente de provedores (fallback, disjuntor, orçamento e registro de custo por projeto).
+export async function chamarIA({ model = config.model, complexidade, system, tools, messages, max_tokens = 8000, effort, buscaFerramentas = false, cache = false }, { origem = 'chat', cliente } = {}) {
+  return gerente.gerar({ model, complexidade, system, tools, messages, max_tokens, effort, buscaFerramentas, cache }, { origem, cliente });
 }
-
-// Toda chamada à IA passa por aqui: aplica a economia e registra o consumo (base do teto e da cobrança no SaaS).
-export async function chamarIA({ model = config.model, system: [estavel, volatil = ''], tools, messages, max_tokens = 8000, effort, buscaFerramentas = false }, { origem = 'chat', cliente } = {}) {
-  for (;;) {
-    const sys = [{ type: 'text', text: estavel, ...(recursos.cache ? { cache_control: { type: 'ephemeral' } } : {}) }];
-    if (volatil) sys.push({ type: 'text', text: volatil });
-    const body = { model, max_tokens, system: sys, messages };
-    if (tools?.length) body.tools = montarFerramentas(tools, buscaFerramentas && recursos.buscaFerramentas);
-    if (recursos.cacheAuto && recursos.cache) body.cache_control = { type: 'ephemeral' };
-    if (effort && recursos.esforco) body.output_config = { effort };
-    try {
-      const res = await anthropic().messages.create(body);
-      registrarUso({ modelo: model, usage: res.usage, origem, cliente });
-      return res;
-    } catch (e) {
-      const r = e?.status === 400 ? recusado(e) : null;
-      if (!r) throw e;
-      recursos[r] = false;
-      console.error(`[ia] a API recusou "${r}"; seguindo sem ele: ${String(e.message).slice(0, 200)}`);
-    }
-  }
-}
-export const recursosIA = () => ({ ...recursos, esforco_chat: EFFORT_CHAT, esforco_auto: EFFORT_AUTO, modelo: config.model, modelo_auto: MODEL_AUTO, resultado_max: RESULT_MAX });
+export const recursosIA = () => ({ ...recursosAnthropic(), esforco_chat: EFFORT_CHAT, esforco_auto: EFFORT_AUTO, modelo: config.model, modelo_auto: MODEL_AUTO, resultado_max: RESULT_MAX, provedores: gerente.estado().provedores.map((p) => ({ id: p.id, situacao: p.situacao, modelos: p.modelos })) });
 const resultado = (out) => JSON.stringify(out).slice(0, RESULT_MAX);
 const msgLimite = (l) => `O teto de IA do mês foi atingido (US$ ${l.usado_usd.toFixed(2)} de US$ ${l.teto_usd}). Aumente o teto (AI_MONTHLY_CAP_USD ou o plano) para continuar.`;
 
@@ -95,7 +61,7 @@ const sistemaEstavel = () => {
     ? 'MODO SIMULAÇÃO: nenhuma alteração será feita nas contas reais, mesmo após aprovação.'
     : 'MODO REAL: ações aprovadas alteram contas reais.';
   const tetos = `Tetos ativos: orçamento diário máx. R$ ${config.caps.maxDailyBudgetBRL}, aumento máx. +${config.caps.maxBudgetIncreasePct}% por ação, até ${config.caps.maxActivationsPerDay} ativações/dia.`;
-  return `${masterPrompt()}\n\n---\n${indiceSkills()}\n\n---\n${modo} ${tetos}${recursos.buscaFerramentas ? '\nNem todas as ferramentas aparecem de início: para anúncios (Google, Meta, LinkedIn), vendas/leads, agendamento e vídeo, procure a ferramenta com a busca de ferramentas antes de dizer que não consegue.' : ''}`;
+  return `${masterPrompt()}\n\n---\n${indiceSkills()}\n\n---\n${modo} ${tetos}${recursosAnthropic().buscaFerramentas ? '\nNem todas as ferramentas aparecem de início: para anúncios (Google, Meta, LinkedIn), vendas/leads, agendamento e vídeo, procure a ferramenta com a busca de ferramentas antes de dizer que não consegue.' : ''}`;
 };
 function sistemaVolatil(clienteNome = '') {
   const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Recife', dateStyle: 'full' });
@@ -107,19 +73,17 @@ function sistemaVolatil(clienteNome = '') {
 const TEAM_AUTO = ['formatos_ver', 'conteudo_revisar', 'hugo_atualizar_pauta', 'pedidos_listar', 'marca_ver', 'fontes_listar', 'conteudo_listar', 'hugo_criar_pauta', 'time_proximas_tarefas', 'cerebro_ler', 'cerebro_buscar', 'cerebro_lembrar'];
 const autoDefs = toolDefs.filter((t) => TEAM_AUTO.includes(t.name));
 const running = new Set();
-export const autoDisponivel = () => !!config.anthropicKey;
-// Estado da IA: erros de chave/crédito viram aviso claro e fazem o sistema usar o rascunho sem IA em vez de falhar calado.
-export const iaStatus = { erro: '', at: 0 };
-export function msgIA(e) {
-  const m = String(e?.message || e || '');
-  if (/credit balance|billing|purchase credits/i.test(m)) return 'A conta da API da Anthropic está sem crédito. Adicione créditos em console.anthropic.com → Plans & Billing; enquanto isso o sistema cria rascunhos sem IA.';
-  if (/401|invalid x-api-key|authentication|invalid api key/i.test(m)) return 'A chave ANTHROPIC_API_KEY foi recusada (inválida ou revogada). Gere outra em console.anthropic.com e atualize no Render.';
-  if (/429|rate.?limit|overloaded/i.test(m)) return 'A API da Anthropic está limitando as chamadas agora. Tente de novo em instantes.';
-  return m.slice(0, 200);
-}
-export const marcarIA = (e) => { if (!e) { iaStatus.erro = ''; return; } iaStatus.erro = msgIA(e); iaStatus.at = Date.now(); };
-// IA "com problema" só por 10 min: depois tenta de novo.
-export const iaComProblema = () => !!iaStatus.erro && Date.now() - iaStatus.at < 10 * 60e3;
+// A automação roda com QUALQUER provedor de IA configurado (Anthropic, OpenAI ou Gemini), não só com a Anthropic.
+export const autoDisponivel = () => gerente.algumConfigurado();
+// Estado da IA para o painel: vem do gerente de provedores (disjuntores), não de um único erro guardado em memória.
+export const iaStatus = { get erro() { return gerente.algumDisponivel() ? '' : gerente.motivoIndisponivel(); },
+  // compatibilidade: zerar o erro (iaStatus.erro = '') fecha os disjuntores de todos os provedores
+  set erro(v) { if (!v) for (const id of gerente.IDS) gerente.resetar(id); },
+  at: 0 };
+export const msgIA = (e) => gerente.mensagemErro(e);
+export const marcarIA = () => {}; // compatibilidade: o gerente registra sucesso e falha de cada provedor sozinho
+// "Com problema" = há provedor configurado, mas nenhum disponível agora (todos sem crédito, chave recusada ou fora do ar).
+export const iaComProblema = () => gerente.algumConfigurado() && !gerente.algumDisponivel();
 export const autoRodando = (id) => running.has(id);
 // Previsão de quando a rodada fica pronta: média real das últimas rodadas (tempo por pauta, já com o criativo);
 // sem histórico, usa uma estimativa inicial. É previsão, não garantia: depende da API da IA e da geração de imagem.
@@ -171,14 +135,14 @@ export async function rodarTodos(opts) {
 }
 
 export async function atenderPedidos(clienteId, { completarMeta = false } = {}) {
-  if (!config.anthropicKey) return { status: 'sem_chave' };
+  if (!gerente.algumConfigurado()) return { status: 'sem_chave' };
   if (running.has(clienteId)) return { status: 'ja_rodando' };
   const cl = store.cliente(clienteId);
   if (!cl) return { status: 'erro', erro: 'Cliente não encontrado.' };
   if (!kitCompleto(cl.marca)) return { status: 'bloqueado', motivo: `O kit de marca de ${cl.nome} está incompleto (identidade, tom de voz, estilo visual e estilo de comunicação). Preencha na aba Marca.` };
   const faltam = completarMeta ? planoSemanas(2, clienteId).reduce((a, w) => a + w.faltam, 0) : 0;
   if (!listRequests('aberto', clienteId).length && !faltam) return { status: 'nada_a_fazer' };
-  const lim = limiteIA();
+  const lim = limiteIA(projetoDoCliente(clienteId) || undefined);
   if (!lim.ok) return { status: 'limite', erro: msgLimite(lim) };
   running.add(clienteId);
   const t0 = Date.now();
@@ -229,8 +193,10 @@ export async function atenderPedidos(clienteId, { completarMeta = false } = {}) 
     store.log({ type: 'auto_hugo', cliente: clienteId, pautas_criadas: criadas, ms: Date.now() - t0, ms_texto: msTexto });
     return { status: 'ok', criadas, criativos };
   } catch (e) {
-    store.log({ type: 'auto_hugo_erro', cliente: clienteId, erro: String(e.message).slice(0, 200) });
-    marcarIA(e);
+    store.log({ type: 'auto_hugo_erro', cliente: clienteId, erro: String(e.message).slice(0, 200), codigo: e.code || null });
+    // Sem IA disponível ou teto atingido: a tarefa NÃO é descartada; quem chamou (a fila) a guarda para depois.
+    if (e.code === 'sem_ia') return { status: 'aguardando_ia', erro: e.message };
+    if (e.code === 'orcamento') return { status: 'limite', erro: e.message };
     return { status: 'erro', erro: msgIA(e) };
   } finally { running.delete(clienteId); execucoes.delete(clienteId); }
 }
@@ -238,7 +204,7 @@ export async function atenderPedidos(clienteId, { completarMeta = false } = {}) 
 // Pauta solicitada já sai com o criativo: para cada pauta de imagem recém-criada, gera a arte (OpenAI, padrão da marca)
 // e registra no card, que vai direto para "Para aprovação". Sem OPENAI_API_KEY, em DRY_RUN ou se a geração falhar,
 // o card continua em produção (em_arte) na mesma coluna, e o Luiz/Canva pode entregar a arte depois. Vídeo segue com o Vítor.
-const FORMATO_IMG = { google_display: 'paisagem' };
+const FORMATO_IMG = { google_display: 'paisagem', ig_story: 'story', story: 'story' };
 // Texto escrito na arte: o que o Hugo definiu (texto_arte); no carrossel, a capa. O título é interno e só entra em último caso.
 const textoArte = (it) => {
   if (String(it.texto_arte || '').trim()) return it.texto_arte.trim().slice(0, 300);
@@ -251,24 +217,35 @@ const textoArte = (it) => {
 export const IMG_PARALELO = Math.min(6, Math.max(1, Number(process.env.IMG_PARALELO) || 3));
 // Carrossel: uma arte por lâmina, cada uma sozinha na imagem, com o texto daquela lâmina. Publica como carrossel de verdade.
 const ehCarrossel = (it) => it.formato_midia === 'ig_carrossel' || /carrossel/i.test(it.formato || '');
+// Do briefing do carrossel inteiro fica só o que é ESTILO (cores, fontes, clima). As linhas que descrevem outras lâminas
+// saem: mandadas para cada imagem, faziam a IA de imagem desenhar o conteúdo de várias lâminas numa só.
+const LINHA_DE_LAMINA = /^\s*(?:[-*•]\s*)?(?:l[âa]mina|slide|capa|card|tela)\s*\d*\s*[:.)-]|^\s*(?:[-*•]\s*)?\d{1,2}\s*[.):-]\s+\S/i;
+export const estiloDoBriefing = (b) => String(b || '').split(/\n+/).filter((l) => !LINHA_DE_LAMINA.test(l)).join('\n').trim();
+export const ehCarrosselItem = (it) => it.formato_midia === 'ig_carrossel' || /carrossel/i.test(it.formato || '');
 const promptLamina = (it, i, n) => [
-  it.briefing_arte || it.titulo,
+  estiloDoBriefing(it.briefing_arte) || it.titulo,
   '',
+  `CONTEÚDO DESTA LÂMINA (e só dele): ${[it.slides[i]?.titulo, it.slides[i]?.texto].filter(Boolean).join(' — ')}`,
   `ESTA IMAGEM É SÓ A LÂMINA ${i + 1} DE ${n} de um carrossel do Instagram. Desenhe apenas esta lâmina, sozinha, ocupando a imagem inteira; as outras lâminas são geradas separadamente com o mesmo estilo.`,
   i === 0 ? 'É a capa: título grande, gancho forte.' : i === n - 1 ? 'É a última lâmina: fechamento com a chamada para ação.' : 'Lâmina de conteúdo: mesma identidade da capa.',
   `Pode trazer a numeração discreta ${String(i + 1).padStart(2, '0')} / ${String(n).padStart(2, '0')} num canto.`,
 ].join('\n');
 async function criarCarrossel(it) {
-  const n = it.slides.length; const urls = new Array(n); const erros = [];
+  const n = it.slides.length; const erros = [];
+  // Lâminas que já saíram numa tentativa anterior são reaproveitadas: a nova tentativa só gera as que faltam.
+  const urls = Array.isArray(it.arte_parcial) && it.arte_parcial.length === n ? it.arte_parcial.slice() : new Array(n).fill(null);
+  const faltam = urls.map((u, i) => (u ? -1 : i)).filter((i) => i >= 0);
   let k = 0;
-  await Promise.all(Array.from({ length: Math.min(IMG_PARALELO, n) }, async () => {
-    while (k < n) {
-      const i = k++; const s = it.slides[i];
+  await Promise.all(Array.from({ length: Math.min(IMG_PARALELO, faltam.length) }, async () => {
+    while (k < faltam.length) {
+      const i = faltam[k++]; const s = it.slides[i];
       const g = await gerarImagem({ prompt: promptLamina(it, i, n), formato: 'retrato', modo: 'arte_completa', texto: [s.titulo, s.texto].filter(Boolean).join('\n').slice(0, 300), cliente: it.cliente_id }).catch((e) => ({ error: String(e.message || e) }));
       if (g?.status === 'ok') urls[i] = g.imagem_url; else erros.push(`lâmina ${i + 1}: ${g?.error || g?.aviso || g?.status}`);
     }
   }));
-  return erros.length ? { status: 'erro', erro: erros.join('; ').slice(0, 300) } : { status: 'ok', urls };
+  if (erros.length) { it.arte_parcial = urls; store.saveContent(); return { status: 'erro', erro: erros.join('; ').slice(0, 300), prontas: urls.filter(Boolean).length }; }
+  delete it.arte_parcial;
+  return { status: 'ok', urls };
 }
 export async function criarCriativos(ids = []) {
   const fila = ids.filter((id) => { const it = listItems().find((c) => c.id === id); return it && it.status === 'em_arte' && !ehVideo(it) && !it.arte_url; });
@@ -278,9 +255,16 @@ export async function criarCriativos(ids = []) {
     if (!it || it.status !== 'em_arte' || it.arte_url) return;
     const t0 = Date.now();
     try {
+      // Carrossel sem roteiro lâmina por lâmina (as lâminas vieram só no briefing): monta o roteiro ANTES de gerar.
+      // Sem isso, saía UMA imagem com o briefing inteiro e a IA de imagem desenhava as lâminas todas num mosaico.
+      if (ehCarrossel(it) && (it.slides || []).length < 2) {
+        const sl = laminasDoBriefing(it) || (gerente.algumDisponivel() ? await laminasPorIA(it) : null);
+        if (!sl) { out.push({ id, status: 'erro', erro: 'Carrossel sem roteiro de lâminas e sem IA para escrevê-lo: fica com o Luiz.' }); return; }
+        it.slides = sl; store.saveContent();
+      }
       if (ehCarrossel(it) && (it.slides || []).length >= 2) {
         const c = await criarCarrossel(it);
-        if (c.status !== 'ok') { out.push({ id, status: 'erro', erro: c.erro }); return; }
+        if (c.status !== 'ok') { out.push({ id, status: 'erro', erro: c.erro, prontas: c.prontas }); return; }
         const r = await submitArt(id, { arte_urls: c.urls, observacoes: `Carrossel gerado automaticamente: ${c.urls.length} lâminas, uma imagem por lâmina. Confira o texto de cada uma antes de aprovar.` }, 'auto:luiz');
         out.push({ id, status: r.error ? 'erro' : 'ok', erro: r.error, laminas: c.urls.length, ms: Date.now() - t0 });
         return;
@@ -299,18 +283,24 @@ export async function criarCriativos(ids = []) {
 }
 
 export async function chat(sessionId, userMessage, who = 'chat', clienteNome = '') {
-  if (!config.anthropicKey) {
-    return { reply: 'Entendo estes comandos mesmo sem IA: "criar pauta de [tema] para [cliente] na quinta", "ajustar criativo [título]: trocar a foto", "listar pauta"; e, para o Meta Ads: "pausar campanha \"nome\"", "ativar campanha \"nome\"", "orçamento da campanha \"nome\" para 50" e "aumentar orçamento da campanha \"nome\" em 10%". Para conversar livremente sobre campanhas, configure ANTHROPIC_API_KEY no Render, ou use o agente dentro do Claude pelo conector "Agente de Tráfego". Os botões acima (Contas, Campanhas e Desempenho do Meta) também funcionam.', pending: pendingActions() };
+  if (!gerente.algumConfigurado()) {
+    return { reply: 'Entendo estes comandos mesmo sem IA: "criar pauta de [tema] para [cliente] na quinta", "ajustar criativo [título]: trocar a foto", "listar pauta"; e, para o Meta Ads: "pausar campanha \"nome\"", "ativar campanha \"nome\"", "orçamento da campanha \"nome\" para 50" e "aumentar orçamento da campanha \"nome\" em 10%". Para conversar livremente sobre campanhas, configure ANTHROPIC_API_KEY (ou OPENAI_API_KEY / GEMINI_API_KEY) no Render, ou use o agente dentro do Claude pelo conector "Agente de Tráfego". Os botões acima (Contas, Campanhas e Desempenho do Meta) também funcionam.', pending: pendingActions() };
   }
   if (iaComProblema()) return { reply: `A IA está indisponível agora. ${iaStatus.erro}\n\nOs comandos fixos continuam funcionando (criar pauta, ajustar criativo, listar pauta, pausar/ativar campanha e orçamento).`, pending: pendingActions() };
-  const lim = limiteIA();
+  const lim = limiteIA(clienteNome ? projetoDoCliente(store.cliente(clienteNome)?.id) || undefined : undefined);
   if (!lim.ok) return { reply: `${msgLimite(lim)}\n\nOs comandos fixos continuam funcionando (criar pauta, ajustar criativo, listar pauta, pausar/ativar campanha e orçamento).`, pending: pendingActions() };
   const history = sessions.get(sessionId) || [];
   history.push({ role: 'user', content: userMessage });
 
   let text = '';
   for (let turn = 0; turn < MAX_TURNS; turn++) {
-    const res = await chamarIA({ system: [sistemaEstavel(), sistemaVolatil(clienteNome)], tools: toolDefs, messages: history, max_tokens: 8000, effort: EFFORT_CHAT, buscaFerramentas: true }, { origem: 'chat', cliente: clienteNome ? store.cliente(clienteNome)?.id : undefined });
+    let res;
+    try { res = await chamarIA({ system: [sistemaEstavel(), sistemaVolatil(clienteNome)], tools: toolDefs, messages: history, max_tokens: 8000, effort: EFFORT_CHAT, buscaFerramentas: true }, { origem: 'chat', cliente: clienteNome ? store.cliente(clienteNome)?.id : undefined }); }
+    catch (e) {
+      if (e.code !== 'sem_ia' && e.code !== 'orcamento') throw e;
+      // nenhuma IA respondeu: o chat não quebra; o que já foi executado pelas ferramentas continua valendo
+      return { reply: `${text ? text + '\n\n' : ''}A IA está indisponível agora. ${e.message}\n\nOs comandos fixos continuam funcionando (criar pauta, ajustar criativo, listar pauta, pausar/ativar campanha e orçamento).`, pending: pendingActions(), ia_indisponivel: true };
+    }
     history.push({ role: 'assistant', content: res.content });
     const t = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
     if (t) text = t;
@@ -335,3 +325,145 @@ export async function chat(sessionId, userMessage, who = 'chat', clienteNome = '
 }
 
 export const resetSession = (id) => sessions.delete(id);
+
+// --- Recriar criativo (ex.: carrossel que saiu como uma imagem só, em grade) ---
+// 1) Garante o roteiro lâmina por lâmina: primeiro tenta ler do próprio briefing (sem gastar IA); só se não houver,
+//    pede à IA (modelo econômico) via ferramenta estruturada. 2) Gera as novas artes ANTES de tirar as antigas:
+//    se a geração falhar, a peça continua como estava. 3) Entrega para aprovação. Nunca mexe em peça publicada ou agendada.
+export function laminasDoBriefing(it) {
+  const linhas = String(it.briefing_arte || '').split(/\n+/);
+  const out = [];
+  for (const l of linhas) {
+    const m = l.match(/^\s*(?:[-*•]\s*)?(?:(?:l[âa]mina|slide|card|tela)\s*(\d{1,2})|(capa)|(\d{1,2}))\s*[:.)-]\s*(.+)$/i);
+    if (!m) continue;
+    const corpo = m[4].replace(/\*\*/g, '').trim();
+    const [titulo, ...resto] = corpo.split(/\s*[|—–]\s*|:\s+/);
+    out.push({ titulo: titulo.trim().slice(0, 120), texto: resto.join(' ').trim().slice(0, 600) });
+  }
+  return out.length >= 2 && out.length <= 10 ? out : null;
+}
+async function laminasPorIA(it) {
+  const ferramenta = { name: 'definir_laminas', description: 'Define o roteiro do carrossel, uma lâmina por item, na ordem.', input_schema: { type: 'object', properties: { laminas: { type: 'array', items: { type: 'string' }, description: 'De 5 a 8 itens no formato "Título curto | texto curto". 1ª = capa com gancho, última = chamada para ação.' } }, required: ['laminas'] } };
+  const res = await chamarIA({ complexidade: 'simples', model: process.env.AI_MODEL_RAPIDO || 'claude-haiku-5-5', max_tokens: 1500, system: ['Você é o Hugo, redator de conteúdo. Escreva roteiros de carrossel do Instagram em português do Brasil, no tom da marca. Responda só chamando a ferramenta.'], tools: [ferramenta], messages: [{ role: 'user', content: `Pauta: ${it.titulo}\nLegenda: ${String(it.legenda || '').slice(0, 1500)}\nBriefing: ${String(it.briefing_arte || '').slice(0, 1500)}\n\nChame definir_laminas.` }] }, { origem: 'auto_luiz_roteiro', cliente: it.cliente_id });
+  const arr = res.content.find((b) => b.type === 'tool_use')?.input?.laminas;
+  const lista = (Array.isArray(arr) ? arr : []).map((x) => { const [t, ...r] = String(x).split('|'); return { titulo: t.trim().slice(0, 120), texto: r.join('|').trim().slice(0, 600) }; }).filter((x) => x.titulo);
+  return lista.length >= 2 ? lista.slice(0, 10) : null;
+}
+export async function recriarCriativo(id, by = 'auto:luiz', opts = {}) {
+  const it = store.getContent(id);
+  if (!it) return { status: 'erro', definitivo: true, erro: 'Conteúdo não encontrado.' };
+  if (it.arquivado || ['publicado', 'agendado', 'cancelado', 'aprovado'].includes(it.status)) return { status: 'ignorado', motivo: `A peça está "${it.status}${it.arquivado ? ', arquivada' : ''}": não recrio arte de peça já aprovada, agendada ou publicada.` };
+  if (ehVideo(it)) return { status: 'ignorado', motivo: 'É vídeo: fica com o Vítor.' };
+  if (!config.openaiKey) return { status: 'aguardando_integracao', erro: 'OPENAI_API_KEY não configurada: a arte não pode ser gerada.' };
+  if (config.dryRun) return { status: 'aguardando_integracao', erro: 'DRY_RUN ligado: nenhuma imagem é gerada em simulação.' };
+  let roteiro_origem = 'existente';
+  if (ehCarrosselItem(it) && (it.slides || []).length < 2) {
+    const doBriefing = laminasDoBriefing(it);
+    if (doBriefing) { it.slides = doBriefing; roteiro_origem = 'briefing (sem IA)'; }
+    else {
+      if (!gerente.algumDisponivel()) return { status: 'aguardando_ia', erro: `O carrossel não tem roteiro lâmina por lâmina e nenhuma IA está disponível para escrevê-lo. ${gerente.motivoIndisponivel()}` };
+      const sl = await laminasPorIA(it); // SemProvedorError sobe para a fila, que guarda a tarefa
+      if (!sl) return { status: 'erro', erro: 'A IA não devolveu o roteiro das lâminas.' };
+      it.slides = sl; roteiro_origem = 'IA';
+    }
+    store.saveContent();
+  }
+  const t0 = Date.now();
+  let nova;
+  const parcial = ehCarrosselItem(it) && it.slides?.length >= 2 && Array.isArray(opts.laminas) && opts.laminas.length && it.arte_urls?.length === it.slides.length
+    ? [...new Set(opts.laminas.map((n) => Number(n) - 1))].filter((i) => i >= 0 && i < it.slides.length) : [];
+  if (parcial.length && parcial.length < it.slides.length) {
+    // só as lâminas afetadas pelo ajuste são geradas de novo; as outras ficam como estão
+    const n = it.slides.length; const urls = [...it.arte_urls];
+    for (const i of parcial) {
+      const g = await gerarImagem({ prompt: promptLamina(it, i, n), formato: 'retrato', modo: 'arte_completa', texto: [it.slides[i].titulo, it.slides[i].texto].filter(Boolean).join('\n').slice(0, 300), cliente: it.cliente_id }).catch((e) => ({ error: String(e.message || e) }));
+      if (g?.status !== 'ok') return { status: 'erro', erro: `Lâmina ${i + 1}: ${g?.error || g?.aviso || 'falha na geração'}` };
+      urls[i] = g.imagem_url;
+    }
+    nova = { arte_urls: urls, observacoes: opts.observacoes || `Lâmina(s) ${parcial.map((i) => i + 1).join(', ')} refeita(s). Confira antes de aprovar.` };
+  } else if (ehCarrosselItem(it) && it.slides.length >= 2) {
+    const c = await criarCarrossel(it);
+    if (c.status !== 'ok') return { status: 'erro', erro: c.erro };
+    nova = { arte_urls: c.urls, observacoes: opts.observacoes || `Carrossel recriado: ${c.urls.length} lâminas, uma imagem por lâmina (a versão anterior saiu errada). Confira o texto de cada uma antes de aprovar.` };
+  } else {
+    const g = await gerarImagem({ prompt: it.briefing_arte || it.titulo, formato: FORMATO_IMG[it.formato_midia] || 'retrato', modo: 'arte_completa', texto: textoArte(it), cliente: it.cliente_id });
+    if (g?.status !== 'ok') return { status: 'erro', erro: g?.error || g?.aviso || 'falha na geração' };
+    nova = { arte_url: g.imagem_url, observacoes: opts.observacoes || 'Criativo recriado automaticamente. Confira o texto da arte antes de aprovar.' };
+  }
+  // só agora a arte antiga sai: a peça volta para "em arte" por um instante e recebe a nova arte (vai para aprovação)
+  const antiga = { arte_url: it.arte_url || null, arte_urls: it.arte_urls || [] }; const statusAntes = it.status;
+  Object.assign(it, { status: 'em_arte', arte_url: null, arte_urls: [], arte_aviso: '', arte_anterior: antiga });
+  (it.historico ||= []).push({ at: new Date().toISOString(), by, text: opts.motivo || 'Arte anterior descartada (saiu errada); gerando a nova.' });
+  const r = await submitArt(id, nova, by);
+  if (r.error) { Object.assign(it, { status: opts.statusSeFalhar || (statusAntes === 'ajustes' ? 'ajustes' : 'aguardando_aprovacao'), ...antiga }); store.saveContent(); return { status: 'erro', erro: r.error }; }
+  store.log({ type: 'criativo_recriado', id, by, laminas: nova.arte_urls?.length || 1, roteiro: roteiro_origem, ms: Date.now() - t0 });
+  return { status: 'ok', laminas: nova.arte_urls?.length || 1, roteiro: roteiro_origem, ms: Date.now() - t0 };
+}
+/* ------------------------------------------------------------------ ajustes pedidos voltam para o time */
+// Quando alguém pede ajustes numa peça (botão "Pedir ajustes", chat ou comando "ajustar criativo"), o time aplica sozinho:
+// o Hugo reescreve só o que o ajuste pede (legenda, texto da arte, roteiro do carrossel, briefing) e o Luiz refaz a arte
+// (no carrossel, só as lâminas afetadas). A peça volta para Aprovação. Vídeo: o texto/roteiro é ajustado e o vídeo fica com o Vítor.
+const FERRAMENTA_AJUSTES = { name: 'aplicar_ajustes', description: 'Aplica na peça o ajuste pedido pelo cliente. Envie só os campos que mudam.', input_schema: { type: 'object', properties: {
+  titulo: { type: 'string', description: 'Título novo (só se o ajuste pedir)' },
+  legenda: { type: 'string', description: 'Legenda completa nova (só se o ajuste mexer na legenda)' },
+  texto_arte: { type: 'string', description: 'Peça de imagem única: texto exato novo que vai escrito na arte' },
+  briefing_arte: { type: 'string', description: 'Briefing visual novo, já incorporando o ajuste (foto, cores, composição, elementos)' },
+  slides: { type: 'array', items: { type: 'string' }, description: 'Carrossel: roteiro novo COMPLETO, "Título | texto" por lâmina, na ordem (inclua também as lâminas que não mudam)' },
+  laminas_refazer: { type: 'array', items: { type: 'integer' }, description: 'Carrossel: números das lâminas (1 = capa) cuja imagem precisa ser refeita. Vazio = todas.' },
+  roteiro: { type: 'string', description: 'Vídeo: roteiro novo, cena a cena' },
+  refazer_arte: { type: 'boolean', description: 'true se a imagem precisa ser gerada de novo (texto da arte, visual, foto, cores, layout, lâmina). false se o ajuste é só na legenda ou no título.' },
+  resumo: { type: 'string', description: 'Uma frase dizendo o que foi ajustado' },
+}, required: ['refazer_arte', 'resumo'] } };
+
+export async function aplicarAjustes(id, by = 'auto:time') {
+  const it = store.getContent(id);
+  if (!it) return { status: 'erro', definitivo: true, erro: 'Conteúdo não encontrado.' };
+  if (it.arquivado || it.status !== 'ajustes') return { status: 'ignorado', motivo: `A peça está "${it.status}${it.arquivado ? ', arquivada' : ''}": não há ajuste pendente.` };
+  const pedido = String(it.feedback || '').trim();
+  if (!pedido) return { status: 'ignorado', motivo: 'O ajuste não tem descrição.' };
+  const video = ehVideo(it);
+  const temArte = !!(it.arte_url || it.arte_urls?.length);
+  // A decisão do texto fica guardada: se a arte precisar esperar (OpenAI, simulação), a nova tentativa não chama a IA de novo.
+  let d = it.ajuste_em_andamento?.pedido === pedido ? it.ajuste_em_andamento.decisao : null;
+  if (!d) {
+    if (!gerente.algumDisponivel()) return { status: 'aguardando_ia', erro: gerente.motivoIndisponivel() };
+    const marca = store.cliente(it.cliente_id)?.marca || {};
+    const peca = { titulo: it.titulo, formato: it.formato_midia || it.formato, legenda: it.legenda, texto_arte: it.texto_arte, briefing_arte: it.briefing_arte,
+      slides: (it.slides || []).map((s, i) => `${i + 1}. ${s.titulo} | ${s.texto || ''}`), ...(video ? { roteiro: it.roteiro } : {}), tem_arte: temArte };
+    const res = await chamarIA({ complexidade: 'medio', max_tokens: 4000,
+      system: ['Você é o Hugo (texto) com o Luiz (arte) aplicando o ajuste que o cliente pediu numa peça de rede social, em português do Brasil e no tom da marca. Mude SOMENTE o que o ajuste pede e mantenha todo o resto igual. Nunca aprove nem publique. Responda só chamando a ferramenta aplicar_ajustes.',
+        `Marca: ${marca.nome || ''}. Tom de voz: ${String(marca.tom_de_voz || '').slice(0, 600)}`],
+      tools: [FERRAMENTA_AJUSTES], messages: [{ role: 'user', content: `AJUSTE PEDIDO PELO CLIENTE:\n${pedido}\n\nPEÇA ATUAL:\n${JSON.stringify(peca).slice(0, 9000)}\n\nChame aplicar_ajustes.` }] },
+      { origem: 'auto_ajustes', cliente: it.cliente_id });
+    d = res.content.find((b) => b.type === 'tool_use' && b.name === 'aplicar_ajustes')?.input;
+    if (!d) return { status: 'erro', erro: 'A IA não devolveu os ajustes.' };
+    const patch = {};
+    for (const k of ['titulo', 'legenda', 'texto_arte', 'briefing_arte', ...(video ? ['roteiro'] : [])]) if (typeof d[k] === 'string' && d[k].trim()) patch[k] = d[k].trim();
+    if (Array.isArray(d.slides) && d.slides.length >= 2) patch.slides = d.slides.map(String);
+    if (Object.keys(patch).length) { const e = editItem(id, patch, by); if (e.error) return { status: 'erro', definitivo: true, erro: e.error }; }
+    it.ajuste_em_andamento = { pedido, decisao: d, at: new Date().toISOString() };
+    store.saveContent();
+  }
+  const concluir = (texto, status) => {
+    if (status) it.status = status;
+    it.feedback_aplicado = pedido; it.feedback = ''; delete it.ajuste_em_andamento;
+    (it.historico ||= []).push({ at: new Date().toISOString(), by, text: texto });
+    store.saveContent(); store.log({ type: 'ajustes_aplicados', id, by, refez_arte: !!d.refazer_arte });
+  };
+  const resumo = String(d.resumo || 'Ajuste aplicado.').slice(0, 300);
+  if (video) {
+    if (d.refazer_arte || !temArte) { (it.historico ||= []).push({ at: new Date().toISOString(), by, text: `Texto/roteiro ajustado pelo Hugo: ${resumo} O vídeo fica com o Vítor para refazer.` }); delete it.ajuste_em_andamento; store.saveContent(); return { status: 'ok', video: true, pendente: 'vitor', resumo }; }
+    concluir(`Ajustes aplicados pelo time: ${resumo}`, 'aguardando_aprovacao');
+    return { status: 'ok', refez_arte: false, resumo };
+  }
+  if (!d.refazer_arte && temArte) { concluir(`Ajustes aplicados pelo time: ${resumo}`, 'aguardando_aprovacao'); return { status: 'ok', refez_arte: false, resumo }; }
+  const laminas = Array.isArray(d.laminas_refazer) ? d.laminas_refazer : [];
+  const r = await recriarCriativo(id, by, { laminas, motivo: `Refazendo a arte com o ajuste pedido: ${pedido.slice(0, 200)}`, observacoes: `Ajuste aplicado: ${resumo} Confira antes de aprovar.`, statusSeFalhar: 'ajustes' });
+  if (r.status !== 'ok') return r; // aguardando_integracao / aguardando_ia / erro: a fila guarda e tenta de novo
+  concluir(`Ajustes aplicados pelo time: ${resumo}`);
+  return { status: 'ok', refez_arte: true, laminas: r.laminas, resumo };
+}
+
+// Peças que provavelmente saíram erradas: carrossel com UMA imagem só, gerada automaticamente, ainda não aprovado.
+export const carrosseisErrados = () => store.content().filter((it) => !it.arquivado && ehCarrosselItem(it) && ['aguardando_aprovacao', 'ajustes'].includes(it.status)
+  && (it.arte_urls || []).length < 2 && !!it.arte_url && /gerado automaticamente/i.test(it.arte_nota || ''));
