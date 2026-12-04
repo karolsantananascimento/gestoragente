@@ -231,16 +231,21 @@ const promptLamina = (it, i, n) => [
   `Pode trazer a numeração discreta ${String(i + 1).padStart(2, '0')} / ${String(n).padStart(2, '0')} num canto.`,
 ].join('\n');
 async function criarCarrossel(it) {
-  const n = it.slides.length; const urls = new Array(n); const erros = [];
+  const n = it.slides.length; const erros = [];
+  // Lâminas que já saíram numa tentativa anterior são reaproveitadas: a nova tentativa só gera as que faltam.
+  const urls = Array.isArray(it.arte_parcial) && it.arte_parcial.length === n ? it.arte_parcial.slice() : new Array(n).fill(null);
+  const faltam = urls.map((u, i) => (u ? -1 : i)).filter((i) => i >= 0);
   let k = 0;
-  await Promise.all(Array.from({ length: Math.min(IMG_PARALELO, n) }, async () => {
-    while (k < n) {
-      const i = k++; const s = it.slides[i];
+  await Promise.all(Array.from({ length: Math.min(IMG_PARALELO, faltam.length) }, async () => {
+    while (k < faltam.length) {
+      const i = faltam[k++]; const s = it.slides[i];
       const g = await gerarImagem({ prompt: promptLamina(it, i, n), formato: 'retrato', modo: 'arte_completa', texto: [s.titulo, s.texto].filter(Boolean).join('\n').slice(0, 300), cliente: it.cliente_id }).catch((e) => ({ error: String(e.message || e) }));
       if (g?.status === 'ok') urls[i] = g.imagem_url; else erros.push(`lâmina ${i + 1}: ${g?.error || g?.aviso || g?.status}`);
     }
   }));
-  return erros.length ? { status: 'erro', erro: erros.join('; ').slice(0, 300) } : { status: 'ok', urls };
+  if (erros.length) { it.arte_parcial = urls; store.saveContent(); return { status: 'erro', erro: erros.join('; ').slice(0, 300), prontas: urls.filter(Boolean).length }; }
+  delete it.arte_parcial;
+  return { status: 'ok', urls };
 }
 export async function criarCriativos(ids = []) {
   const fila = ids.filter((id) => { const it = listItems().find((c) => c.id === id); return it && it.status === 'em_arte' && !ehVideo(it) && !it.arte_url; });
@@ -259,7 +264,7 @@ export async function criarCriativos(ids = []) {
       }
       if (ehCarrossel(it) && (it.slides || []).length >= 2) {
         const c = await criarCarrossel(it);
-        if (c.status !== 'ok') { out.push({ id, status: 'erro', erro: c.erro }); return; }
+        if (c.status !== 'ok') { out.push({ id, status: 'erro', erro: c.erro, prontas: c.prontas }); return; }
         const r = await submitArt(id, { arte_urls: c.urls, observacoes: `Carrossel gerado automaticamente: ${c.urls.length} lâminas, uma imagem por lâmina. Confira o texto de cada uma antes de aprovar.` }, 'auto:luiz');
         out.push({ id, status: r.error ? 'erro' : 'ok', erro: r.error, laminas: c.urls.length, ms: Date.now() - t0 });
         return;

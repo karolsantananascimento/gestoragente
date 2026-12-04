@@ -44,7 +44,7 @@ import { kitCompleto, getCliente, createItem, listItems, editItem, editarLegenda
 import { emailDoPedido, emailConfigurado } from './notificar.js';
 import { approveAction, rejectAction, pendingActions, proposeAction, recuperarAcoesIncertas } from './guardrails.js';
 import * as fila from './fila.js';
-import { pedirAtendimento, pedirRecriacao, recriarCarrosseisErrados, pedirAjustes } from './tarefas.js';
+import { pedirAtendimento, pedirRecriacao, recriarCarrosseisErrados, pedirAjustes, pedirCriativo, varrerCriativos } from './tarefas.js';
 import { ajustarArtesDoItem, ajustarArtesPendentes } from './enquadrar.js';
 import * as saude from './saude.js';
 import * as alertas from './alertas.js';
@@ -800,7 +800,7 @@ function dispararPedido(pedido) {
   const r = criarRascunhoDoPedido(pedido);
   if (r.error) return { modo: 'erro', texto: r.error };
   const comCriativo = !ehVideo(pedido) && criativoAuto();
-  if (comCriativo) criarCriativos([r.item.id]).catch(() => {});
+  if (comCriativo) pedirCriativo(r.item.id, { por: pedido.por || 'painel' });
   const previsao = comCriativo ? previsaoCriativo() : null;
   return { modo: 'rascunho', item: r.item, previsao, texto: `Pauta criada agora como rascunho automático${r.data ? ` (data ${r.data.split('T')[0].split('-').reverse().join('/')})` : ''}: revise o texto, o Hugo com IA pode refinar depois.${aviso} ${comCriativo ? `O criativo está sendo gerado: o post entra em Aprovação por volta de ${horaRecife(previsao.pronto_em)} (cerca de ${previsao.minutos} min).` : textoCriativo(pedido)}` };
 }
@@ -1129,6 +1129,9 @@ if (!store.settings().datas_1_por_dia_20261124) { // ajuste único pedido em 23/
 // --- Camada de execução contínua (independe da IA e do navegador aberto) ---
 { const n = recuperarAcoesIncertas(); if (n.length) console.log(`[acoes] ${n.length} ação(ões) marcadas como incertas após reinício`); }
 fila.iniciarWorker();
+// O time sempre termina: peça de imagem parada em "Em arte" sem arte entra na fila do Luiz (na partida e a cada 5 min).
+{ const varrer = () => { try { const v = varrerCriativos(); if (v.enfileiradas.length) console.log(`[criativos] ${v.enfileiradas.length} peça(s) sem arte na fila do Luiz`); } catch (e) { console.error('[criativos]', e.message); } };
+  setTimeout(varrer, 30_000).unref(); setInterval(varrer, 5 * 60e3).unref(); }
 // Pedidos abertos de todos os clientes entram na fila na partida (se a IA estiver fora, esperam nela).
 const agendarTodos = (completarMeta) => { const out = []; for (const c of store.clientes()) { if (c.arquivado || (completarMeta && !rotinaLiberada(c.id))) continue; if (!completarMeta && !listRequests('aberto', c.id).length) continue; out.push(pedirAtendimento(c.id, { completarMeta, por: completarMeta ? 'rotina 07h' : 'partida' }).tarefa.id); } return out; };
 if (autoDisponivel()) setTimeout(() => { try { const ids = agendarTodos(false); if (ids.length) console.log(`[fila] ${ids.length} cliente(s) com pedidos abertos na fila`); } catch (e) { console.error('[fila]', e.message); } }, 20_000).unref();
